@@ -11,6 +11,25 @@ export interface TeamSplitInput {
     members: { memberId: string; value: number; paidAt?: string }[];
 }
 
+/**
+ * Divide o total em centavos proporcional aos pesos, somando exatamente o total.
+ * Os centavos que sobram vão para as maiores frações; no empate, para quem vem
+ * primeiro na lista. Mesma regra de team_expense_rows (migration 048).
+ */
+export function splitCents(total: number, weights: number[]): number[] {
+    const totalCents = Math.round(total * 100);
+    const weightSum = weights.reduce((acc, weight) => acc + weight, 0);
+    const raw = weights.map((weight) => (weightSum > 0 ? (totalCents * weight) / weightSum : 0));
+    const cents = raw.map(Math.floor);
+    let leftover = totalCents - cents.reduce((acc, value) => acc + value, 0);
+    raw.map((value, index) => ({ index, fraction: value - cents[index] }))
+        .sort((a, b) => b.fraction - a.fraction || a.index - b.index)
+        .forEach(({ index }) => {
+            if (leftover-- > 0) cents[index] += 1;
+        });
+    return cents.map((value) => value / 100);
+}
+
 /** Monta a divisão ou explica o que falta; o Postgres revalida ao gravar. */
 export function buildTeamSplit({ teamId, kind = "expense", mode, categoryId, note, total, members }: TeamSplitInput): { teamExpense: TeamExpense } | { error: string } {
     const extra = note?.trim() ? { note: note.trim() } : {};

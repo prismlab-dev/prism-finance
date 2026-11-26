@@ -671,7 +671,13 @@ async function validateTeams() {
     await expectDatabaseError(() => commitPersonal(
         [group("team-income-bad", "expense", 10, { kind: "income", teamId, mode: "team", shares: [] })], [tx("team-income-bad", 10)],
     ), "TEAM_EXPENSE_INVALID");
+    // Centavos: 0,03 entre 2 soma o total (0,02 + 0,01), em vez de 2 x 0,02; o saldo não muda após a limpeza.
+    await commitPersonal([group("team-cents", "expense", 0.03, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-cents", 0.03)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const centShares = view.expenses.find((e) => e.group_id === "team-cents")?.shares.map((share) => Number(share.amount));
+    if (JSON.stringify(centShares) !== JSON.stringify([0.02, 0.01])) throw new Error(`cent split must sum the total: ${JSON.stringify(centShares)}`);
     await actAs(memberId);
+    await database.query("select public.remove_team_expense($1::uuid, $2::uuid, 'team-cents')", [teamId, ownerId]);
     await database.query("select public.remove_team_expense($1::uuid, $2::uuid, 'team-lunch')", [teamId, ownerId]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
     await actAs(ownerId);

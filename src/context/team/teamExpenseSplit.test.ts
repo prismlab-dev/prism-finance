@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildTeamSplit } from "./teamExpenseSplit";
+import { buildTeamSplit, splitCents } from "./teamExpenseSplit";
+
+describe("splitCents", () => {
+    it("distribui o resto em centavos e soma o total", () => {
+        expect(splitCents(0.02, [1, 1, 1])).toEqual([0.01, 0.01, 0]);
+        expect(splitCents(100, [1, 1, 1])).toEqual([33.34, 33.33, 33.33]);
+        expect(splitCents(10, [33.33, 33.33, 33.34])).toEqual([3.33, 3.33, 3.34]);
+        expect(splitCents(0.05, [10, 30])).toEqual([0.01, 0.04]);
+    });
+});
 
 describe("buildTeamSplit", () => {
     const base = { teamId: "t", categoryId: null, total: 90 };
