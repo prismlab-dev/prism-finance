@@ -4,7 +4,7 @@ import { useFinanceActions, useFinanceBeneficiaries, useFinanceCreditCards, useF
 import type { TeamSplitMode } from "../../../context/finance/teamExpense";
 import { useModal } from "../../../context/ModalContext";
 import { findTeamBeneficiary, syncedTeamBeneficiary, teamBeneficiaryId } from "../../../context/team/teamBeneficiary";
-import { buildTeamSplit } from "../../../context/team/teamExpenseSplit";
+import { buildTeamSplit, keepFormerMemberShares } from "../../../context/team/teamExpenseSplit";
 import type { TeamSummary } from "../../../context/teamTypes";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../../lib/currencyMask";
 import { getLocalDateFromOffset, getLocalTodayDate } from "../../../lib/localDate";
@@ -133,9 +133,13 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         if (!paymentId) return setError(isIncome ? "Escolha a carteira em que o dinheiro entrou." : "Escolha a carteira ou o cartão que pagou.");
         if (!title.trim()) return setError(isIncome ? "Descreva a receita." : "Descreva a despesa.");
 
-        const members = team.members
-            .filter((member) => split[member.uid]?.included)
-            .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt }));
+        const members = keepFormerMemberShares(
+            team.members
+                .filter((member) => split[member.uid]?.included)
+                .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt })),
+            existingExpense?.shares ?? [],
+            team.members.map((member) => member.uid),
+        );
         const built = buildTeamSplit({ teamId: team.id, kind, mode, categoryId: categoryId || null, note, total: amount, members });
         if ("error" in built) {
             setActiveTab("advanced");

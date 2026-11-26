@@ -37,4 +37,21 @@ begin
     execute revised;
 end; $$;
 
+-- Ex-membro: as partes que ele já tinha na despesa continuam valendo e podem ser
+-- quitadas ou editadas; parte nova (ou numa equipe diferente) exige membro atual.
+-- Compara com a linha já gravada, não com OLD: o upsert dispara o BEFORE INSERT antes do conflito.
+do $$ declare definition text; revised text;
+begin
+    definition := pg_get_functiondef('public.validate_team_expense()'::regprocedure);
+    revised := replace(definition,
+        'where not exists (select 1 from public.team_members m where m.team_id = target_team and m.user_id = (s ->> ''memberId'')::uuid)',
+        'where not exists (select 1 from public.team_members m where m.team_id = target_team and m.user_id = (s ->> ''memberId'')::uuid)
+              and not exists (select 1 from public.transaction_groups saved
+                               where saved.user_id = new.user_id and saved.id = new.id
+                                 and saved.team_expense ->> ''teamId'' = expense ->> ''teamId''
+                                 and saved.team_expense -> ''shares'' @> jsonb_build_array(jsonb_build_object(''memberId'', s ->> ''memberId'')))');
+    if revised = definition then raise exception 'Unexpected team expense validator shape: former member'; end if;
+    execute revised;
+end; $$;
+
 notify pgrst, 'reload schema';

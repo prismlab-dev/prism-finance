@@ -686,6 +686,19 @@ async function validateTeams() {
         throw new Error("removing from team must hide it for the team and keep it in the payer ledger");
     }
     await actAs(memberId);
+    // Ex-membro: a parte histórica continua e pode ser quitada; parte nova exige membro atual.
+    await actAs(ownerId);
+    const formerShares = [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }];
+    await commitPersonal([group("team-former", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: formerShares })], [tx("team-former", 40)]);
+    await database.query("select public.remove_team_member($1::uuid, $2::uuid)", [teamId, memberId]);
+    await commitPersonal([{ ...group("team-former", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: [formerShares[0], { memberId, value: 0, paidAt: "2026-02-03T00:00:00Z" }] }), title: "renomeada" }], [tx("team-former", 40)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (!view.expenses.find((e) => e.group_id === "team-former")?.shares.find((share) => share.memberId === memberId)?.paid) {
+        throw new Error(`former member share must stay and be settleable: ${JSON.stringify(view.expenses)}`);
+    }
+    await expectDatabaseError(() => commitPersonal(
+        [group("team-former-new", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: formerShares })], [tx("team-former-new", 40)],
+    ), "TEAM_EXPENSE_SHARES_INVALID");
     console.log("RUNTIME OK team expenses: split validation, balances, settlement, removal and narrow projection");
 }
 

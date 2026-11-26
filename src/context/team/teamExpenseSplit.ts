@@ -1,4 +1,4 @@
-import type { TeamExpense, TeamSplitMode } from "../finance/teamExpense";
+import type { TeamExpense, TeamExpenseShare, TeamSplitMode } from "../finance/teamExpense";
 
 export interface TeamSplitInput {
     teamId: string;
@@ -28,6 +28,19 @@ export function splitCents(total: number, weights: number[]): number[] {
             if (leftover-- > 0) cents[index] += 1;
         });
     return cents.map((value) => value / 100);
+}
+
+/**
+ * O formulário só lista quem está na equipe: a parte salva de um ex-membro volta
+ * como estava (valor e confirmação), na posição original, para a divisão não mudar.
+ */
+export function keepFormerMemberShares(members: TeamSplitInput["members"], saved: TeamExpenseShare[], activeIds: string[]): TeamSplitInput["members"] {
+    const former = saved.filter((share) => !activeIds.includes(share.memberId)).map(({ memberId, value, paidAt }) => ({ memberId, value, paidAt }));
+    const position = (memberId: string) => {
+        const index = saved.findIndex((share) => share.memberId === memberId);
+        return index < 0 ? saved.length : index;
+    };
+    return [...members, ...former].sort((a, b) => position(a.memberId) - position(b.memberId));
 }
 
 /** Monta a divisão ou explica o que falta; o Postgres revalida ao gravar. */
