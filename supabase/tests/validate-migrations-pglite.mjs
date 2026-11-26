@@ -2,6 +2,7 @@ import { validateRecurrenceRuntime } from "./recurrence-runtime.mjs";
 import { seedGoalsLegacy, validateGoalsRuntime } from "./goals-runtime.mjs";
 import { validateRecurrenceSyncRuntime } from "./recurrence-sync-runtime.mjs";
 import { validatePermanentDeletionRuntime } from "./permanent-deletion-runtime.mjs";
+import { validateFinanceSyncPagination } from "./finance-sync-pagination-runtime.mjs";
 import { seedLegacyRecurrences, validateLegacyRecurrences } from "./recurrence-legacy.mjs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -563,7 +564,11 @@ await validateRecurrenceSyncRuntime(database, projectRoot, expectDatabaseError);
 await validatePermanentDeletionRuntime(database, projectRoot);
 await validateTeams();
 await validateDeleteOwnAccount();
-await database.close();
+try {
+    await validateFinanceSyncPagination(database, expectDatabaseError);
+} finally {
+    await database.close();
+}
 
 async function validateTeams() {
     const ownerId = "10000000-0000-0000-0000-000000000001";
