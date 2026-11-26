@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LedgerEntry } from "../../../context/finance/domainTypes";
 import { fixtureWallet } from "../../../context/finance/financeTestFixtures";
 import { buildBalanceTimeline } from "./planningAccountReports";
 
-process.env.TZ = "America/Sao_Paulo";
+vi.stubEnv("TZ", "America/Sao_Paulo");
 
 const month = (monthKey: string) => ({ monthKey, label: monthKey, shortLabel: monthKey }) as Parameters<typeof buildBalanceTimeline>[0][number];
 const entry = (createdAt: string, balanceAfter: number) => ({ walletId: fixtureWallet.id, createdAt, balanceAfter }) as LedgerEntry;
