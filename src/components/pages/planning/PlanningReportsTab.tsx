@@ -51,7 +51,7 @@ export function PlanningReportsTab({ period, scope, transactions, creditCardInvo
                     today={today}
                 />
             ) : (
-                <PlanningReportsCombinedView dataset={dataset} transactions={transactions} creditCardInvoices={creditCardInvoices} wallets={scopedWallets} creditCards={scopedCreditCards} />
+                <PlanningReportsCombinedView dataset={dataset} creditCardInvoices={creditCardInvoices} wallets={scopedWallets} creditCards={scopedCreditCards} />
             )}
         </section>
     );

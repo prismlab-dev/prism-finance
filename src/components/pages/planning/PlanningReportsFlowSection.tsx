@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import type { Transaction } from "../../../context/FinanceContext";
+import { useState } from "react";
 import { BalancoMensal } from "../home/charts/BalancoMensal";
 import { PlanningReportsPanel, REPORT_MONO_STYLE } from "./PlanningReportsPanel";
 import { formatReportCurrency } from "./planningReportFormatting";
@@ -10,19 +9,12 @@ const compactFormatter = new Intl.NumberFormat("pt-BR", { notation: "compact", m
 
 interface PlanningReportsFlowSectionProps {
     monthReports: MonthReport[];
-    transactions: Transaction[];
-    walletIds: string[];
 }
 
-export function PlanningReportsFlowSection({ monthReports, transactions, walletIds }: PlanningReportsFlowSectionProps) {
-    const walletTransactions = useMemo(() => {
-        const ids = new Set(walletIds);
-        return transactions.filter((transaction) => ids.has(transaction.inWallet));
-    }, [transactions, walletIds]);
-
-    // Com um mês só, colunas não comparam nada: usa o mesmo balanço diário da Home.
+export function PlanningReportsFlowSection({ monthReports }: PlanningReportsFlowSectionProps) {
+    // Com um mês só, colunas não comparam nada: desenha o gráfico da Home com os mesmos lançamentos do resumo.
     if (monthReports.length === 1) {
-        return <BalancoMensal monthKey={monthReports[0].monthKey} transactions={walletTransactions} hideCaptions className="h-full" />;
+        return <BalancoMensal monthKey={monthReports[0].monthKey} daily={monthReports[0].daily} hideCaptions className="h-full" />;
     }
 
     return (

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { CreditCard, CreditCardInvoice, Transaction, Wallet } from "../../../context/FinanceContext";
+import type { CreditCard, CreditCardInvoice, Wallet } from "../../../context/FinanceContext";
 import { PlanningReportsCategoryList } from "./PlanningReportsCategoryList";
 import { PlanningReportsFlowSection } from "./PlanningReportsFlowSection";
 import { PlanningReportsMethodSection } from "./PlanningReportsMethodSection";
@@ -11,13 +11,12 @@ import type { ReportsDataset } from "./planningReportsUtils";
 
 interface PlanningReportsCombinedViewProps {
     dataset: ReportsDataset;
-    transactions: Transaction[];
     creditCardInvoices: CreditCardInvoice[];
     wallets: Wallet[];
     creditCards: CreditCard[];
 }
 
-export function PlanningReportsCombinedView({ dataset, transactions, creditCardInvoices, wallets, creditCards }: PlanningReportsCombinedViewProps) {
+export function PlanningReportsCombinedView({ dataset, creditCardInvoices, wallets, creditCards }: PlanningReportsCombinedViewProps) {
     const { monthReports, categoryReports, incomeCategoryReports, beneficiaryReports, tagReports, summary } = dataset;
     const balance = wallets.reduce((sum, wallet) => sum + wallet.balance, 0);
     const currentInvoice = useMemo(() => buildCardSummary(creditCardInvoices, creditCards).currentInvoice, [creditCardInvoices, creditCards]);
@@ -36,7 +35,7 @@ export function PlanningReportsCombinedView({ dataset, transactions, creditCardI
             />
             <div className="grid gap-4 lg:grid-cols-12">
                 <div className="lg:col-span-8">
-                    <PlanningReportsFlowSection monthReports={monthReports} transactions={transactions} walletIds={wallets.map((wallet) => wallet.id)} />
+                    <PlanningReportsFlowSection monthReports={monthReports} />
                 </div>
                 <div className="lg:col-span-4 lg:row-span-2">
                     <PlanningReportsCategoryList title="Despesas por categoria" emptyLabel="Nenhuma despesa no período." categoryReports={categoryReports} totalAmount={summary.spending} showPaymentSplit />
