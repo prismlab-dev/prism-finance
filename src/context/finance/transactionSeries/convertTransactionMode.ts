@@ -1,4 +1,4 @@
-import { getLocalTodayDate } from "../../../lib/localDate";
+import { getBusinessTodayDate } from "../../../lib/localDate";
 import { createFinanceSnapshot } from "../financeCore";
 import { createTransactionSnapshot } from "../transactionCreation/createTransactionSnapshot";
 import type { FinanceSnapshot, StoredTransaction, TransactionDraft, TransactionGroup } from "../domainTypes";
@@ -75,7 +75,7 @@ export function convertTransactionModeSnapshot(params: UpdateTransactionSeriesSn
     if (sourceGroup.type === "transfer") throw new Error("Transferências só podem ser transações únicas.");
 
     const now = params.now ?? new Date().toISOString();
-    const today = getLocalTodayDate(new Date(now));
+    const today = getBusinessTodayDate(new Date(now));
     const resolved = resolveDraft(snapshot, selected, sourceGroup, draft);
     const sourceSeriesId = sourceGroup.recurrenceRule?.seriesId ?? sourceGroup.id;
     const sourceGroups = sourceGroup.transactionMode === "recurring"

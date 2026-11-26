@@ -1,4 +1,4 @@
-import { addMonthsToLocalDate, getLocalTodayDate } from "../../../lib/localDate";
+import { addMonthsToLocalDate, getBusinessTodayDate } from "../../../lib/localDate";
 import { createLedgerEntriesForPaidTransaction, resolveTransactionBeneficiaryId, resolveTransactionCategoryId, resolveTransactionCreditCardId, resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId, resolveTransactionTitle } from "../financeCore";
 import type { StoredTransaction, TransactionGroup } from "../domainTypes";
 import { buildPatchedMetadataGroup, goalIdForWallets, resolveDraft } from "../transactionSeries/draft";
@@ -34,7 +34,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
     const selectedNumber = recurringOrdinal(selected, original);
     const resolved = resolveDraft(snapshot, selected, original, draft);
     const changes = seriesChanges(resolveDraft(snapshot, selected, original, {}), resolved);
-    const today = getLocalTodayDate(params.now ? new Date(params.now) : new Date());
+    const today = getBusinessTodayDate(params.now ? new Date(params.now) : new Date());
     const now = params.now ?? new Date().toISOString();
     const dateChanged = resolved.scheduledDate !== selected.scheduledDate;
     const amountChanged = resolved.amount !== selected.amount;
