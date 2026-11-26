@@ -24,7 +24,8 @@ interface TransactionAttachmentRow {
 interface SaveTransactionDetailsParams {
     userId: string;
     transactionId: string;
-    annotation: string;
+    /** `undefined` deixa a anotação gravada como está. */
+    annotation?: string;
     files: File[];
     attachmentsToRemove: TransactionAttachment[];
 }
@@ -142,18 +143,20 @@ async function removeAttachment(userId: string, attachment: TransactionAttachmen
 export async function saveTransactionDetails({ userId, transactionId, annotation, files, attachmentsToRemove }: SaveTransactionDetailsParams): Promise<TransactionDetails> {
     const client = getSupabaseClient();
     await waitForTransactionPersistence(userId, transactionId);
-    const detailsResult = await client.from(DETAILS_TABLE).upsert(
-        {
-            user_id: userId,
-            transaction_id: transactionId,
-            annotation: annotation.trim() || null,
-            updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id,transaction_id" },
-    );
+    if (annotation !== undefined) {
+        const detailsResult = await client.from(DETAILS_TABLE).upsert(
+            {
+                user_id: userId,
+                transaction_id: transactionId,
+                annotation: annotation.trim() || null,
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id,transaction_id" },
+        );
 
-    if (detailsResult.error) {
-        throw detailsResult.error;
+        if (detailsResult.error) {
+            throw detailsResult.error;
+        }
     }
 
     const uploadedIds = new Set<string>();

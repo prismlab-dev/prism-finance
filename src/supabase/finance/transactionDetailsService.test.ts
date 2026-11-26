@@ -51,9 +51,15 @@ describe("saveTransactionDetails", () => {
         const existing = { id, transactionId: "tx", fileName: file.name, storagePath: `u/tx/${id}-recibo.pdf`, mimeType: file.type, sizeBytes: file.size, createdAt: "2026-01-01" };
         tables.transaction_attachments = [{ user_id: "u", id, transaction_id: "tx", file_name: file.name, storage_path: existing.storagePath, mime_type: file.type, size_bytes: file.size, created_at: existing.createdAt }];
 
-        const details = await saveTransactionDetails({ userId: "u", transactionId: "tx", annotation: "", files: [file], attachmentsToRemove: [existing] });
+        const details = await saveTransactionDetails({ userId: "u", transactionId: "tx", files: [file], attachmentsToRemove: [existing] });
 
         expect(details.attachments.map((item) => item.id)).toEqual([id]);
     });
 
+    it("leaves the annotation untouched when it was not edited", async () => {
+        tables.transaction_details = [{ user_id: "u", transaction_id: "tx", annotation: "nota" }];
+        const details = await saveTransactionDetails({ userId: "u", transactionId: "tx", files: [], attachmentsToRemove: [] });
+        expect(upserts.filter((item) => item.table === "transaction_details")).toEqual([]);
+        expect(details.annotation).toBe("nota");
+    });
 });

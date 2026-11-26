@@ -1,5 +1,5 @@
 import { useFinanceActions } from "../../context/FinanceContext";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createTransactionAttachmentDownloadUrl, loadTransactionDetails, saveTransactionDetails } from "../../supabase/finance/transactionDetailsService";
 import type { TransactionAttachment } from "../../types/transactionDetails";
 
@@ -20,6 +20,9 @@ export interface TransactionDetailsController {
     stagedFiles: File[];
     loading: boolean;
     error: string;
+    /** A leitura dos detalhes falhou; `retryLoad` tenta de novo. */
+    loadFailed: boolean;
+    retryLoad: () => void;
     disabled: boolean;
     setAnnotation: (value: string) => void;
     addFiles: (files: File[]) => void;
@@ -45,18 +48,27 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
     const [attachmentsToRemove, setAttachmentsToRemove] = useState<TransactionAttachment[]>([]);
     const [loading, setLoading] = useState(loadExisting);
     const [error, setError] = useState("");
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    // Sem edição, a anotação na tela pode não ser a gravada (leitura falhou) e não deve ser enviada.
+    const annotationTouched = useRef(false);
     // Rascunho novo: trocar o tipo troca o ID, mas a anotação e os anexos são do rascunho; a gravação usa o ID atual.
     const detailsKey = loadExisting ? transactionId : null;
 
     useEffect(() => {
-        let cancelled = false;
         // Transação nova pode chegar com a anotação preenchida (ex.: reembolso da equipe).
         setAnnotation(detailsKey ? "" : prefilledAnnotation);
         setInitialAnnotation("");
+        annotationTouched.current = false;
         setAttachments([]);
         setStagedFiles([]);
         setAttachmentsToRemove([]);
         setError("");
+    }, [detailsKey, prefilledAnnotation, userId]);
+
+    useEffect(() => {
+        let cancelled = false;
+        setLoadFailed(false);
 
         if (!detailsKey || !userId) {
             setLoading(false);
@@ -71,13 +83,17 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
                 if (cancelled) {
                     return;
                 }
-                setAnnotation(details.annotation);
+                if (!annotationTouched.current) {
+                    setAnnotation(details.annotation);
+                }
                 setInitialAnnotation(details.annotation);
                 setAttachments(details.attachments);
+                setError("");
             })
             .catch((loadError: unknown) => {
                 if (!cancelled) {
                     setError(formatLoadError(loadError));
+                    setLoadFailed(true);
                 }
             })
             .finally(() => {
@@ -89,7 +105,12 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
         return () => {
             cancelled = true;
         };
-    }, [detailsKey, prefilledAnnotation, userId]);
+    }, [detailsKey, loadAttempt, userId]);
+
+    const editAnnotation = (value: string) => {
+        annotationTouched.current = true;
+        setAnnotation(value);
+    };
 
     const visibleAttachmentCount = useMemo(() => attachments.length + stagedFiles.length, [attachments.length, stagedFiles.length]);
 
@@ -136,7 +157,7 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
     };
 
     const commit = async () => {
-        const annotationChanged = annotation.trim() !== initialAnnotation.trim();
+        const annotationChanged = (annotationTouched.current || !detailsKey) && annotation.trim() !== initialAnnotation.trim();
         if (!annotationChanged && stagedFiles.length === 0 && attachmentsToRemove.length === 0) {
             return;
         }
@@ -152,12 +173,13 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
         const details = await saveTransactionDetails({
             userId,
             transactionId,
-            annotation,
+            annotation: annotationChanged ? annotation : undefined,
             files: stagedFiles,
             attachmentsToRemove,
         });
         setAnnotation(details.annotation);
         setInitialAnnotation(details.annotation);
+        annotationTouched.current = false;
         setAttachments(details.attachments);
         setStagedFiles([]);
         setAttachmentsToRemove([]);
@@ -170,8 +192,10 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
         stagedFiles,
         loading,
         error,
+        loadFailed,
+        retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
         disabled: !userId,
-        setAnnotation,
+        setAnnotation: editAnnotation,
         addFiles,
         removeStagedFile,
         removeAttachment: removePersistedAttachment,

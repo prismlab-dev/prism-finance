@@ -112,7 +112,16 @@ export function TransactionDetailsField({ details, disabled = false }: Transacti
                     />
                 </label>
                 {details.disabled ? <p className="mt-2 text-[10px] text-amber-100/55">Disponível para usuários conectados.</p> : null}
-                {details.error ? <p className="mt-2 text-[10px] leading-4 text-red-200/75">{details.error}</p> : null}
+                {details.error ? (
+                    <p className="mt-2 text-[10px] leading-4 text-red-200/75">
+                        {details.error}
+                        {details.loadFailed ? (
+                            <button type="button" className="ml-2 underline" onClick={details.retryLoad}>
+                                Tentar novamente
+                            </button>
+                        ) : null}
+                    </p>
+                ) : null}
             </div>
         </div>
     );
