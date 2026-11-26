@@ -45,18 +45,20 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
     const [attachmentsToRemove, setAttachmentsToRemove] = useState<TransactionAttachment[]>([]);
     const [loading, setLoading] = useState(loadExisting);
     const [error, setError] = useState("");
+    // Rascunho novo: trocar o tipo troca o ID, mas a anotação e os anexos são do rascunho; a gravação usa o ID atual.
+    const detailsKey = loadExisting ? transactionId : null;
 
     useEffect(() => {
         let cancelled = false;
         // Transação nova pode chegar com a anotação preenchida (ex.: reembolso da equipe).
-        setAnnotation(loadExisting ? "" : prefilledAnnotation);
+        setAnnotation(detailsKey ? "" : prefilledAnnotation);
         setInitialAnnotation("");
         setAttachments([]);
         setStagedFiles([]);
         setAttachmentsToRemove([]);
         setError("");
 
-        if (!loadExisting || !userId) {
+        if (!detailsKey || !userId) {
             setLoading(false);
             return () => {
                 cancelled = true;
@@ -64,7 +66,7 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
         }
 
         setLoading(true);
-        void loadTransactionDetails(userId, transactionId)
+        void loadTransactionDetails(userId, detailsKey)
             .then((details) => {
                 if (cancelled) {
                     return;
@@ -87,7 +89,7 @@ export function useTransactionDetails({ transactionId, userId, loadExisting, ini
         return () => {
             cancelled = true;
         };
-    }, [loadExisting, prefilledAnnotation, transactionId, userId]);
+    }, [detailsKey, prefilledAnnotation, userId]);
 
     const visibleAttachmentCount = useMemo(() => attachments.length + stagedFiles.length, [attachments.length, stagedFiles.length]);
 
