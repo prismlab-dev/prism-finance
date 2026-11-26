@@ -42,6 +42,7 @@ export function CommandPalette() {
         function handleShortcut(event: KeyboardEvent) {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
                 event.preventDefault();
+                if (event.repeat) return;
                 setIsOpen((current) => !current);
                 setQuery("");
                 setActiveIndex(0);
