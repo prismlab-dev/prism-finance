@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { isExpiredAuthLink } from "./auth/expiredLink";
+import { consumePostLoginPath } from "./auth/postLoginRedirect";
 import { usePasswordRecoveryPending } from "./auth/passwordRecovery";
 import { AuthShell } from "./components/layout/AuthShell";
 import { LoadingPage, PageSkeletonScreen } from "./components/pages/Loading";
@@ -144,6 +145,14 @@ function MainApp() {
 
         document.title = user ? `Silus ・ ${PAGE_TITLES[currentPage]}` : "Silus ・ Entrar";
     }, [user, currentPage, mustResetPassword, showExpiredLink]);
+
+    const signedInUid = user?.uid;
+    useEffect(() => {
+        if (!signedInUid) return;
+        // Retoma o destino guardado antes do login com Google (o OAuth volta à raiz).
+        const destination = consumePostLoginPath();
+        if (destination) navigate(destination, { replace: true });
+    }, [signedInUid, navigate]);
 
     if (showExpiredLink) {
         return (

@@ -1,5 +1,6 @@
 import type { Session, User, UserIdentity } from "@supabase/supabase-js";
 import type { AppUser } from "../../auth/appUser";
+import { savePostLoginPath } from "../../auth/postLoginRedirect";
 import { getSupabaseClient } from "../supabaseClient";
 
 function asOptionalString(value: unknown): string | null {
@@ -94,6 +95,8 @@ export async function resendSignUpConfirmation(email: string): Promise<void> {
 }
 
 export async function signInWithGoogle(): Promise<void> {
+    // O OAuth volta sempre à raiz; guarda o destino (ex.: link compartilhado) para retomar depois do login.
+    savePostLoginPath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
     const { error } = await getSupabaseClient().auth.signInWithOAuth({
         provider: "google",
         options: {
