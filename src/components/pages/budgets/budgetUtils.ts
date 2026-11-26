@@ -11,7 +11,16 @@ export type BudgetStatus = "ok" | "warning" | "at_risk" | "exceeded";
 
 export interface BudgetHistoryPoint {
     monthKey: string;
+    /** Realizado + previsto. */
     amount: number;
+    /** Só o realizado; é ele que decide se o mês passou do teto. */
+    spent: number;
+}
+
+/** exceeded: o realizado passou do teto · at_risk: só o previsto leva o mês acima. */
+export function getBudgetHistoryPointStatus(point: BudgetHistoryPoint, cap: number): "ok" | "at_risk" | "exceeded" {
+    if (point.spent > cap) return "exceeded";
+    return point.amount > cap ? "at_risk" : "ok";
 }
 
 export interface BudgetTransactionEntry {
@@ -167,10 +176,10 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
             usedPercent: budget.amount > 0 ? (spent / budget.amount) * 100 : 0,
             status: resolveStatus(spent, projected, budget),
             dailyAllowance: daysLeft === null ? null : roundToCents(Math.max(0, budget.amount - projected) / daysLeft),
-            history: historyMonthKeys.map((historyMonthKey) => ({
-                monthKey: historyMonthKey,
-                amount: sumValues(matched.filter((transaction) => isInMonth(transaction, historyMonthKey, invoices))),
-            })),
+            history: historyMonthKeys.map((historyMonthKey) => {
+                const monthMatched = matched.filter((transaction) => isInMonth(transaction, historyMonthKey, invoices));
+                return { monthKey: historyMonthKey, amount: sumValues(monthMatched), spent: sumValues(monthMatched.filter((transaction) => !isForecast(transaction))) };
+            }),
             entries,
             sharedCount: entries.filter((entry) => entry.alsoInBudgetIds.length > 0).length,
         };

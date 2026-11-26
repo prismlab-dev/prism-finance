@@ -3,10 +3,11 @@ import { useState } from "react";
 import { PlanningReportsPanel, REPORT_MONO_STYLE } from "../planning/PlanningReportsPanel";
 import { formatReportCurrency } from "../planning/planningReportFormatting";
 import { formatMonthLabel } from "../statement/statementPageShared";
-import type { BudgetHistoryPoint } from "./budgetUtils";
+import { getBudgetHistoryPointStatus, type BudgetHistoryPoint } from "./budgetUtils";
 
 const GRID_LINES = 4;
 const OVER_COLOR = "#f87171";
+const AT_RISK_COLOR = "#fbbf24";
 const CHART_HEIGHT_CLASS = "h-56";
 const compactFormatter = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
@@ -30,12 +31,16 @@ export function BudgetHistoryChart({ history, cap, color }: BudgetHistoryChartPr
     const focused = history.find((point) => point.monthKey === activeKey) ?? history[history.length - 1];
     const pastMonths = history.slice(0, -1);
     const average = pastMonths.length > 0 ? pastMonths.reduce((sum, point) => sum + point.amount, 0) / pastMonths.length : null;
-    const monthsOver = history.filter((point) => point.amount > cap).length;
+    const monthsOver = history.filter((point) => getBudgetHistoryPointStatus(point, cap) === "exceeded").length;
+    const monthsAtRisk = history.filter((point) => getBudgetHistoryPointStatus(point, cap) === "at_risk").length;
     const fill = color ?? "#e5e5e5";
     const focusedDiff = focused ? cap - focused.amount : 0;
+    const focusedStatus = focused ? getBudgetHistoryPointStatus(focused, cap) : "ok";
+    const overSummary = monthsOver === 0 ? "Nenhum mês acima do teto" : `${monthsOver} ${monthsOver === 1 ? "mês" : "meses"} acima do teto`;
+    const atRiskSummary = monthsAtRisk === 0 ? "" : ` · ${monthsAtRisk} pode${monthsAtRisk === 1 ? "" : "m"} passar`;
 
     return (
-        <PlanningReportsPanel title="Últimos meses" aside={<span className="text-xs text-white/45">{monthsOver === 0 ? "Nenhum mês acima do teto" : `${monthsOver} ${monthsOver === 1 ? "mês" : "meses"} acima do teto`}</span>}>
+        <PlanningReportsPanel title="Últimos meses" aside={<span className="text-xs text-white/45">{overSummary + atRiskSummary}</span>}>
             <dl className="mb-6 grid grid-cols-3 gap-4" aria-live="polite">
                 <div className="min-w-0 border-l-2 pl-3" style={{ borderColor: fill }}>
                     <dt className="truncate text-xs capitalize text-white/45">{focused ? formatMonthLabel(focused.monthKey) : "—"}</dt>
@@ -44,8 +49,8 @@ export function BudgetHistoryChart({ history, cap, color }: BudgetHistoryChartPr
                     </dd>
                 </div>
                 <div className="min-w-0 border-l-2 border-white/30 pl-3">
-                    <dt className="text-xs text-white/45">{focusedDiff >= 0 ? "Sobrou do teto" : "Passou do teto"}</dt>
-                    <dd className={`mt-1 truncate text-base @md:text-lg ${focusedDiff >= 0 ? "text-emerald-200" : "text-rose-300"}`} style={REPORT_MONO_STYLE}>
+                    <dt className="text-xs text-white/45">{focusedStatus === "exceeded" ? "Passou do teto" : focusedStatus === "at_risk" ? "Vai passar do teto" : "Sobrou do teto"}</dt>
+                    <dd className={`mt-1 truncate text-base @md:text-lg ${focusedStatus === "exceeded" ? "text-rose-300" : focusedStatus === "at_risk" ? "text-amber-200" : "text-emerald-200"}`} style={REPORT_MONO_STYLE}>
                         {formatReportCurrency(Math.abs(focusedDiff))}
                     </dd>
                 </div>
@@ -79,7 +84,9 @@ export function BudgetHistoryChart({ history, cap, color }: BudgetHistoryChartPr
                     <ol className="relative flex gap-1.5">
                         {history.map((point, index) => {
                             const isActive = point.monthKey === focused?.monthKey;
-                            const isOver = point.amount > cap;
+                            const status = getBudgetHistoryPointStatus(point, cap);
+                            const isOver = status !== "ok";
+                            const overColor = status === "exceeded" ? OVER_COLOR : AT_RISK_COLOR;
                             const dimmed = activeKey !== null && !isActive;
 
                             return (
@@ -110,8 +117,8 @@ export function BudgetHistoryChart({ history, cap, color }: BudgetHistoryChartPr
                                                 {isOver ? (
                                                     <span
                                                         className="block shrink-0 border-b-2 border-surface"
-                                                        style={{ height: `${((point.amount - cap) / point.amount) * 100}%`, background: `linear-gradient(to top, ${OVER_COLOR}99, ${OVER_COLOR})` }}
-                                                        title={`${formatReportCurrency(point.amount - cap)} acima do teto`}
+                                                        style={{ height: `${((point.amount - cap) / point.amount) * 100}%`, background: `linear-gradient(to top, ${overColor}99, ${overColor})` }}
+                                                        title={`${formatReportCurrency(point.amount - cap)} acima do teto${status === "at_risk" ? " (previsto)" : ""}`}
                                                     />
                                                 ) : null}
                                             </motion.span>

@@ -3,7 +3,7 @@ import type { Category, PlanningBudget, Transaction } from "../../../context/Fin
 import { normalizePlanningBudgets } from "../../../context/finance/planningBudgets";
 import { normalizeCreditCardInvoice, type CreditCardInvoice } from "../../../context/financeTypes";
 import { buildBudgetRuleContext, matchesBudgetRules } from "./budgetRules";
-import { buildBudgetsOverview, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
+import { buildBudgetsOverview, getBudgetHistoryPointStatus, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
 
 function category(id: string, parentId: string | null = null): Category {
     return {
@@ -133,7 +133,7 @@ describe("buildBudgetsOverview", () => {
         ]);
         // 150 livres / 19 dias restantes (13 a 31, inclusive)
         expect(bills.dailyAllowance).toBeCloseTo(7.89, 2);
-        expect(bills.history[bills.history.length - 2]).toEqual({ monthKey: "2026-09", amount: 90 });
+        expect(bills.history[bills.history.length - 2]).toEqual({ monthKey: "2026-09", amount: 90, spent: 90 });
         expect(subs).toMatchObject({ spent: 50, status: "warning" });
         expect(overview).toMatchObject({ budgeted: 560, spent: 170, projected: 400, unbudgetedSpent: 40, exceededCount: 0, attentionCount: 1 });
     });
@@ -295,5 +295,18 @@ describe("receitas do mês", () => {
         const settlement = spending("settlement", 100, "2026-10-06", { type: "income", systemKind: "team_settlement" });
         const overview = buildBudgetsOverview({ budgets: [], categories, groups: [], transactions: [salary, settlement], creditCardInvoices: [], monthKey: "2026-10", today: "2026-10-20" });
         expect(overview.income).toBe(1000);
+    });
+});
+
+describe("histórico do orçamento", () => {
+    it("despesa só prevista acima do teto é risco, não estouro", () => {
+        const pending = spending("pending", 100, "2026-10-25", { status: "pending" });
+        const cap = budget("water", { include: [{ kind: "category", categoryId: "water" }], exclude: [] }, 80);
+        const [progress] = buildBudgetsOverview({ budgets: [cap], categories, groups: [], transactions: [pending], creditCardInvoices: [], monthKey: "2026-10", today: "2026-10-20" }).progresses;
+        expect(progress.status).toBe("at_risk");
+        const point = progress.history[progress.history.length - 1];
+        expect(point).toMatchObject({ amount: 100, spent: 0 });
+        expect(getBudgetHistoryPointStatus(point, 80)).toBe("at_risk");
+        expect(getBudgetHistoryPointStatus({ ...point, spent: 90 }, 80)).toBe("exceeded");
     });
 });
