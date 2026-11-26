@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { parseDateOnlyToLocalDate } from "../lib/localDate";
 
 export type AppPage =
     | "home"
@@ -88,7 +89,11 @@ export function buildTransactionLink(transaction: { id: string; date: string; ty
 export function readTransactionLinkParams(search: string): { transactionId: string; selectedMonth: string | undefined } | null {
     const params = new URLSearchParams(search);
     const transactionId = params.get(TRANSACTION_LINK_PARAM);
-    return transactionId ? { transactionId, selectedMonth: params.get(MONTH_LINK_PARAM) ?? undefined } : null;
+    if (!transactionId) return null;
+
+    const month = params.get(MONTH_LINK_PARAM)?.trim();
+    const selectedMonth = month && parseDateOnlyToLocalDate(`${month}-01`) ? month : undefined;
+    return { transactionId, selectedMonth };
 }
 
 function readTransactionLink(pathname: string, search: string): PageNavigationIntent | null {
