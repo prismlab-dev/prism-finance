@@ -17,6 +17,8 @@ export interface RecurrenceRule {
     sourceWalletId?: string | null;
     destinationWalletId?: string | null;
     creditCardId?: string | null;
+    /** Meta das ocorrências ainda não gravadas; validada contra a carteira ao materializar. */
+    goalId?: string | null;
 }
 
 export interface OccurrencePeriod {

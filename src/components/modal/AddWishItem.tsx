@@ -1,13 +1,15 @@
-import { CircleDollarSign, Flag, Image as ImageIcon, Link2, Trash2 } from "lucide-react";
+import { CalendarClock, CircleDollarSign, Flag, Image as ImageIcon, Link2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
-import type { Category, WishItem, WishItemPriority } from "../../context/FinanceContext";
-import { SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID, useFinanceActions, useFinanceCategories, useFinanceWishItems } from "../../context/FinanceContext";
+import type { Category, Wallet, WishItem, WishItemPriority } from "../../context/FinanceContext";
+import { SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID, useFinanceActions, useFinanceCategories, useFinanceWallets, useFinanceWishItems } from "../../context/FinanceContext";
+import { formatGoalMonth, shiftGoalMonth } from "../pages/goals/goalFormat";
+import { getCurrentMonthKey } from "../pages/planning/planningTimelineUtils";
 import { DEFAULT_EXPENSE_CATEGORY_ID } from "../../context/finance/constants";
 import { useModal } from "../../context/ModalContext";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../lib/currencyMask";
 import { WISH_ITEM_PRIORITY_OPTIONS } from "../../lib/wishlistPriority";
-import { CategoryOptionContent } from "../transactions/TransactionFormParts";
+import { CategoryOptionContent, WalletOptionContent } from "../transactions/TransactionFormParts";
 import { FIELD_EMBEDDED_INPUT_CLASS, FIELD_ICON_CONTROL_CLASS } from "../transactions/transactionForm.constants";
 import { IconTextField } from "../transactions/IconTextField";
 import { TransactionFieldIcon } from "../transactions/TransactionFieldIcon";
@@ -21,6 +23,13 @@ interface CategoryOption extends ComboboxOptionBase {
     rootCategoryId: string;
     categoryId: string;
 }
+
+interface WalletChoice extends ComboboxOptionBase {
+    wallet: Wallet | null;
+}
+
+const NO_VALUE = "none";
+const TARGET_MONTH_RANGE = 120;
 
 interface AddWishItemProps {
     mode?: "create" | "edit";
@@ -52,6 +61,9 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
     const [description, setDescription] = useState("");
     const [link, setLink] = useState("");
     const [imageUrl, setImageUrl] = useState("");
+    const [targetMonth, setTargetMonth] = useState(NO_VALUE);
+    const [walletId, setWalletId] = useState(NO_VALUE);
+    const wallets = useFinanceWallets();
     const [submitting, setSubmitting] = useState(false);
 
     const editingWishItem = useMemo(() => {
@@ -115,6 +127,21 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
             });
     }, [availableCategories]);
 
+    const monthOptions = useMemo<ComboboxOptionBase[]>(() => {
+        const current = getCurrentMonthKey();
+        const keys = Array.from({ length: TARGET_MONTH_RANGE }, (_, index) => shiftGoalMonth(current, index));
+        if (targetMonth !== NO_VALUE && !keys.includes(targetMonth)) keys.unshift(targetMonth);
+        return [{ id: NO_VALUE, label: "Sem mês alvo", searchText: "sem mes alvo" }, ...keys.map((key) => ({ id: key, label: formatGoalMonth(key), searchText: `${formatGoalMonth(key)} ${key}` }))];
+    }, [targetMonth]);
+
+    const walletChoices = useMemo<WalletChoice[]>(
+        () => [
+            { id: NO_VALUE, label: "Sem carteira (desejo)", searchText: "sem carteira desejo", wallet: null },
+            ...wallets.filter((wallet) => wallet.isActive || wallet.id === walletId).map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name, wallet })),
+        ],
+        [walletId, wallets],
+    );
+
     const selectedCategoryOptionId = useMemo(() => {
         if (!categoryId) {
             return "";
@@ -139,6 +166,8 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
             setDescription(editingWishItem.description);
             setLink(editingWishItem.link ?? "");
             setImageUrl(editingWishItem.imageUrl ?? "");
+            setTargetMonth(editingWishItem.targetMonth ?? NO_VALUE);
+            setWalletId(editingWishItem.walletId ?? NO_VALUE);
             return;
         }
 
@@ -148,6 +177,8 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
         setDescription("");
         setLink("");
         setImageUrl("");
+        setTargetMonth(NO_VALUE);
+        setWalletId(NO_VALUE);
     }, [editingWishItem]);
 
     const handleCategorySelect = (optionId: string) => {
@@ -186,6 +217,12 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
             }
 
             await addWishItem({
+                status: "active",
+                completedAt: null,
+                paidAmount: null,
+                completionTransactionId: null,
+                countsInHeader: null,
+                ...targetWishItem,
                 id: targetWishItem?.id ?? uuidv4(),
                 userId: targetWishItem?.userId ?? null,
                 value: amountValue,
@@ -194,6 +231,8 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
                 description: normalizedDescription,
                 link: normalizedLink,
                 imageUrl: normalizedImageUrl,
+                targetMonth: targetMonth === NO_VALUE ? null : targetMonth,
+                walletId: walletId === NO_VALUE ? null : walletId,
                 isActive: targetWishItem?.isActive ?? true,
                 createdAt: targetWishItem?.createdAt ?? new Date().toISOString(),
             });
@@ -214,12 +253,12 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
     return (
         <ModalStructure height="auto" width="620px">
             <ModalPanel>
-                <ModalHeader title={isEditMode ? "Editando desejo" : "Novo desejo"} disabled={submitting} />
+                <ModalHeader title={isEditMode ? "Editando meta" : "Nova meta"} disabled={submitting} />
 
                 <ModalBody className="flex flex-col gap-2">
                     {mode === "edit" && !editingWishItem ? <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">Item não encontrado.</p> : null}
 
-                    <IconTextField ariaLabel="Descrição" value={description} onChange={setDescription} placeholder="O que você quer comprar? Ex.: Kindle, tênis novo" />
+                    <IconTextField ariaLabel="Descrição" value={description} onChange={setDescription} placeholder="Qual é a meta? Ex.: Viagem, carro, Kindle" />
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <label className={`${FIELD_ICON_CONTROL_CLASS} flex min-h-[50px] items-center gap-2`}>
@@ -244,6 +283,30 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
                             options={categoryOptions}
                             onChange={handleCategorySelect}
                             renderOptionContent={(option) => <CategoryOptionContent option={option} />}
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <SingleSelectCombobox
+                            label="Mês alvo"
+                            hideLabel
+                            value={targetMonth}
+                            placeholder="Mês alvo"
+                            emptyMessage="Nenhum mês encontrado."
+                            options={monthOptions}
+                            onChange={setTargetMonth}
+                            leadingIcon={<CalendarClock size={16} />}
+                            renderOptionContent={(option) => <span className="truncate">{option.label}</span>}
+                        />
+                        <SingleSelectCombobox
+                            label="Carteira"
+                            hideLabel
+                            value={walletId}
+                            placeholder="Carteira onde vai guardar"
+                            emptyMessage="Nenhuma carteira encontrada."
+                            options={walletChoices}
+                            onChange={setWalletId}
+                            renderOptionContent={(option) => (option.wallet ? <WalletOptionContent option={{ label: option.label, wallet: option.wallet }} /> : <span className="truncate">{option.label}</span>)}
                         />
                     </div>
 

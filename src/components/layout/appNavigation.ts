@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BarChart3, CreditCard, FileText, Gift, Home, LayoutGrid, PiggyBank, Tag, TrendingUp, UserRound, Users, Wallet, WalletCards } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BarChart3, CreditCard, FileText, Goal, Home, LayoutGrid, PiggyBank, Tag, TrendingUp, UserRound, Users, Wallet, WalletCards } from "lucide-react";
 import type { NavSubitem } from "./NavSubitems";
 import { type AppPage, getPathForPage } from "../../context/PageContext";
 
@@ -48,10 +48,10 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
         description: "Fluxo, categorias e rankings de um período.",
     },
     {
-        label: "Lista de desejos",
-        page: "wishlist",
-        icon: createElement(Gift, { size: 20 }),
-        description: "Itens desejados e prioridades de compra.",
+        label: "Metas",
+        page: "goals",
+        icon: createElement(Goal, { size: 20 }),
+        description: "Metas, quanto guardar por mês e desejos de compra.",
     },
     {
         label: "Cadastros",

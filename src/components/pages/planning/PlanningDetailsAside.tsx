@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, CalendarClock, CreditCard as CreditCardIcon, Gift, Gauge, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import type { PlanningWishlistSelection, WishItem } from "../../../context/FinanceContext";
+import type { WishItem } from "../../../context/FinanceContext";
 import type { BudgetProjectionItem, IncomeItem, InheritedExpenseItem, MonthProjection, PlanningPanel, SimulatedExpenseItem, SimulatedIncomeItem } from "./planningTimelineTypes";
 import { IconTextField } from "../../transactions/IconTextField";
 import { PlanningDetailsHeader } from "./PlanningDetailsHeader";
@@ -15,7 +15,6 @@ interface PlanningDetailsAsideProps {
     fallbackMonth: MonthProjection | null;
     selectedPanel: PlanningPanel;
     activeWishItems: WishItem[];
-    wishlistSelectionByWishItemId: Map<string, PlanningWishlistSelection>;
     onAddIncome: (month: MonthProjection) => void;
     onDeleteExpense: (expenseId: string) => void;
     onDeleteIncome: (income: SimulatedIncomeItem) => void;
@@ -89,7 +88,6 @@ export function PlanningDetailsAside({
     fallbackMonth,
     selectedPanel,
     activeWishItems,
-    wishlistSelectionByWishItemId,
     onAddIncome,
     onDeleteExpense,
     onDeleteIncome,
@@ -254,7 +252,7 @@ export function PlanningDetailsAside({
         const movedInvoiceItems = selectedMonth.movedInvoiceItems.filter((item) => matchesSearch(item.label));
         const simulatedIncomeItems = selectedMonth.simulatedIncomeItems.filter((item) => matchesSearch(item.label));
         const simulatedExpenseItems = selectedMonth.simulatedExpenseItems.filter((item) => matchesSearch(item.description));
-        const wishItems = activeWishItems.filter((item) => matchesSearch(item.description.trim() || "Desejo"));
+        const wishItems = activeWishItems.filter((item) => matchesSearch(item.description.trim() || "Meta"));
         const visibleBudgetItems = budgetItems.filter((item) => matchesSearch(item.label));
         const activeBudgetIds = new Set(selectedMonth.budgetExpenseItems.map((item) => item.budgetId));
         const noResults = normalizedQuery ? <p className={EMPTY_STATE_CLASS_NAME}>Nada encontrado para “{searchQuery.trim()}”.</p> : null;
@@ -400,25 +398,24 @@ export function PlanningDetailsAside({
                 ) : null}
 
                 {hasWishlistItems ? (
-                    <PlanningDetailsSection title="Lista de desejos" tone="wishlist">
+                    <PlanningDetailsSection title="Metas" tone="wishlist">
                         {wishItems.map((item) => {
-                            const selection = wishlistSelectionByWishItemId.get(item.id);
                             return (
                                 <PlanningToggleRow
                                     key={item.id}
                                     toggleId={item.id}
-                                    label={item.description.trim() || "Desejo"}
+                                    label={item.description.trim() || "Meta"}
                                     amount={item.value}
                                     iconName={null}
                                     iconTone="wishlist"
                                     customIcon={Gift}
-                                    active={selection?.monthKey === selectedMonth.monthKey}
+                                    active={item.targetMonth === selectedMonth.monthKey}
                                     onToggle={onToggleWishlistSelection}
                                     onContextMenu={(event) =>
                                         handleProjectionContextMenu(event, {
                                             itemType: "wishlist",
                                             wishItemId: item.id,
-                                            isActive: selection?.monthKey === selectedMonth.monthKey,
+                                            isActive: item.targetMonth === selectedMonth.monthKey,
                                         })
                                     }
                                 />

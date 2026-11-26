@@ -9,6 +9,8 @@ import {
     FinanceCreditCardsContext,
     FinanceFavoriteWalletContext,
     FinanceFavoriteCreditCardContext,
+    FinanceGoalBalancesContext,
+    FinanceGoalSettingsContext,
     FinanceLedgerEntriesContext,
     FinancePlanningContext,
     FinanceSessionContext,
@@ -50,6 +52,8 @@ export function FinanceProvider({ children, teamId }: { children: ReactNode; tea
         [store.balance, store.despesas, store.receitas],
     );
 
+    const goalBalancesValue = useMemo(() => new Map(store.goalBalances.map((item) => [item.goalId, item])), [store.goalBalances]);
+
     const actionsValue = useMemo<FinanceActionsValue>(
         () => withActionLog<FinanceActionsValue>({
             setStartBalance: store.setStartBalance,
@@ -68,6 +72,7 @@ export function FinanceProvider({ children, teamId }: { children: ReactNode; tea
             deleteTransactionWithScope: store.deleteTransactionWithScope,
             updateInvoicePaymentTransaction: store.updateInvoicePaymentTransaction,
             updatePlanningState: store.updatePlanningState,
+            updateGoalSettings: store.updateGoalSettings,
             clearTransactions: store.clearTransactions,
             addWallet: store.addWallet,
             addBeneficiary: store.addBeneficiary,
@@ -91,6 +96,7 @@ export function FinanceProvider({ children, teamId }: { children: ReactNode; tea
             payCreditCardInvoice: store.payCreditCardInvoice,
             setCreditCardInvoicesPaidState: store.setCreditCardInvoicesPaidState,
             removeWishItem: store.removeWishItem,
+            completeGoal: store.completeGoal,
             createFamily: store.createFamily,
             generateFamilyInvite: store.generateFamilyInvite,
             joinFamilyByCode: store.joinFamilyByCode,
@@ -110,6 +116,7 @@ export function FinanceProvider({ children, teamId }: { children: ReactNode; tea
             store.deleteTransactionWithScope,
             store.updateInvoicePaymentTransaction,
             store.updatePlanningState,
+            store.updateGoalSettings,
             store.materializeTransaction,
             store.markTransactionAsPaid,
             store.setTransactionStatus,
@@ -135,6 +142,7 @@ export function FinanceProvider({ children, teamId }: { children: ReactNode; tea
             store.payCreditCardInvoice,
             store.setCreditCardInvoicesPaidState,
             store.removeWishItem,
+            store.completeGoal,
             store.createFamily,
             store.generateFamilyInvite,
             store.joinFamilyByCode,
@@ -162,11 +170,15 @@ export function FinanceProvider({ children, teamId }: { children: ReactNode; tea
                                                                     <FinanceLedgerEntriesContext.Provider value={store.ledgerEntries}>
                                                                         <FinanceTransactionsContext.Provider value={store.transactions}>
                                                                             <FinancePlanningContext.Provider value={store.planning}>
-                                                                                <FinanceSummaryContext.Provider value={summaryValue}>
-                                                                                    <FinanceActionsContext.Provider value={actionsValue}>
-                                                                                        <FinanceSyncContext.Provider value={store.sync}>{children}</FinanceSyncContext.Provider>
-                                                                                    </FinanceActionsContext.Provider>
-                                                                                </FinanceSummaryContext.Provider>
+                                                                                <FinanceGoalBalancesContext.Provider value={goalBalancesValue}>
+                                                                                    <FinanceGoalSettingsContext.Provider value={store.goalSettings}>
+                                                                                        <FinanceSummaryContext.Provider value={summaryValue}>
+                                                                                            <FinanceActionsContext.Provider value={actionsValue}>
+                                                                                                <FinanceSyncContext.Provider value={store.sync}>{children}</FinanceSyncContext.Provider>
+                                                                                            </FinanceActionsContext.Provider>
+                                                                                        </FinanceSummaryContext.Provider>
+                                                                                    </FinanceGoalSettingsContext.Provider>
+                                                                                </FinanceGoalBalancesContext.Provider>
                                                                             </FinancePlanningContext.Provider>
                                                                         </FinanceTransactionsContext.Provider>
                                                                     </FinanceLedgerEntriesContext.Provider>

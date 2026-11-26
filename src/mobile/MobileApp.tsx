@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CreditCard, FileText, Home, Menu, Plus, Settings } from "lucide-react";
 import { Suspense, lazy, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAVIGATION_ITEMS } from "../components/layout/appNavigation";
 import { AddCardSpending } from "../components/modal/AddCardSpending";
 import { AddTransactionModal } from "../components/modal/AddTransaction";
@@ -15,7 +15,7 @@ import { MobileSheet } from "./MobileSheet";
 import { MobileRegistry } from "./registry/MobileRegistry";
 import { MobileStatement } from "./MobileStatement";
 import { MobileTransactions } from "./MobileTransactions";
-import { MobileWishlist } from "./MobileWishlist";
+import { MobileGoals } from "./MobileGoals";
 
 const TAB_PAGES = new Set(["home", "transactions", "statement"]);
 const MORE_ITEMS = APP_NAVIGATION_ITEMS.filter((item) => !TAB_PAGES.has(item.page));
@@ -53,7 +53,12 @@ export function MobileApp({ routes }: { routes: ReactNode }) {
                             ))}
                             <Route path="/statement" element={<MobileStatement />} />
                             <Route path="/fatura" element={<MobileStatement />} />
-                            <Route path="/wishlist" element={<MobileWishlist />} />
+                            {["/metas", "/goals"].map((path) => (
+                                <Route key={path} path={path} element={<MobileGoals />} />
+                            ))}
+                            {["/wishlist", "/lista-de-desejos"].map((path) => (
+                                <Route key={path} path={path} element={<Navigate to="/metas" replace />} />
+                            ))}
                             {["/planning", "/planejamento", "/analises"].map((path) => (
                                 <Route key={path} path={path} element={<MobilePlanning />} />
                             ))}

@@ -25,7 +25,7 @@ export type PlanningLocalPreferences = Pick<
     | "reportsPeriod"
 >;
 
-export type SyncedPlanningPayload = Pick<PlanningState, "simulatedExpenses" | "simulatedIncomes" | "wishlistSelections" | "revenueOverrides" | "budgets">;
+export type SyncedPlanningPayload = Pick<PlanningState, "simulatedExpenses" | "simulatedIncomes" | "revenueOverrides" | "budgets">;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -119,7 +119,6 @@ export function toSyncedPlanningPayload(planning: PlanningState): SyncedPlanning
     return {
         simulatedExpenses: planning.simulatedExpenses,
         simulatedIncomes: planning.simulatedIncomes,
-        wishlistSelections: planning.wishlistSelections,
         revenueOverrides: planning.revenueOverrides,
         budgets: planning.budgets ?? [],
     };

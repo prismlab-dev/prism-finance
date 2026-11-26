@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { createFinanceSnapshot, DEFAULT_PLANNING_STATE } from "../../context/financeTypes";
-import type { StoredTransaction, TransactionGroup, Wallet } from "../../context/financeTypes";
+import type { StoredTransaction, TransactionGroup, Wallet, WishItem } from "../../context/financeTypes";
 import type { SupabaseFinanceData } from "./financeService";
 import { buildFinanceChangesPayload } from "./financeChanges";
+import { applySupabaseFinanceChangesPage, type SupabaseFinanceChangesPage } from "./financeIncrementalService";
+import { fromWishItemRow, toWishItemRow } from "./financeRowMappers";
+
+const USER_ID = "00000000-0000-0000-0000-000000000001";
+
+const goal: WishItem = {
+    id: "goal-1", userId: USER_ID, value: 500, categoryId: "cat", priority: 1, description: "Viagem", link: null, imageUrl: null,
+    isActive: true, createdAt: "2026-01-01T00:00:00.000Z", targetMonth: null, walletId: null, status: "active",
+    completedAt: null, paidAmount: null, completionTransactionId: null, countsInHeader: null,
+};
+
+function goalPage(changes: Partial<SupabaseFinanceChangesPage["changes"]>): SupabaseFinanceChangesPage {
+    return {
+        from_revision: 1, until_revision: 2, current_revision: 2, has_more: false, requires_full_reload: false,
+        changes: {
+            preferences: null, wallets: [], credit_cards: [], beneficiaries: [], categories: [], tags: [], wish_items: [],
+            transaction_groups: [], credit_card_invoices: [], transactions: [], ledger_entries: [], transaction_tags: [], tombstones: [],
+            ...changes,
+        },
+    };
+}
 
 function emptyData(): SupabaseFinanceData {
     return {
@@ -76,5 +97,50 @@ describe("buildFinanceChangesPayload", () => {
             { entity_type: "transaction_group", entity_id: "other-group" },
             { entity_type: "transaction", entity_id: "unrelated" },
         ]);
+    });
+
+    it("sends goal fields of an edited wish item and the transaction goal tag", () => {
+        const base = emptyData();
+        base.wishItems = [goal];
+        base.transactions = [{ id: "tx-1", groupId: "g-1", goalId: null } as StoredTransaction];
+        const target = emptyData();
+        target.wishItems = [{ ...goal, targetMonth: "2027-03", walletId: "wallet-1" }];
+        target.transactions = [{ ...base.transactions[0], goalId: "goal-1" }];
+
+        const changes = buildFinanceChangesPayload(USER_ID, base, target);
+
+        expect(changes.upserts.wish_items).toEqual([expect.objectContaining({ id: "goal-1", target_month: "2027-03-01", wallet_id: "wallet-1" })]);
+        expect(changes.upserts.transactions).toEqual([expect.objectContaining({ id: "tx-1", goal_id: "goal-1" })]);
+        expect(fromWishItemRow(toWishItemRow(USER_ID, target.wishItems[0])).targetMonth).toBe("2027-03");
+    });
+
+    it("never sends goal balances and sends goal settings only when changed", () => {
+        const base = emptyData();
+        const target = emptyData();
+        target.goalBalances = [{ goalId: "goal-1", taggedNet: 10, autoDeducted: 0, balance: 10 }];
+
+        const unchanged = buildFinanceChangesPayload(USER_ID, base, target);
+        expect(unchanged.upserts).not.toHaveProperty("goal_balances");
+        expect(unchanged.upserts.goal_settings).toEqual([]);
+        expect(unchanged.preferences.planning).not.toHaveProperty("wishlistSelections");
+
+        target.goalSettings = { deductionRule: "fixed_goal", deductionGoalId: "goal-1", headerBalanceMode: "free_only" };
+        const changed = buildFinanceChangesPayload(USER_ID, base, target);
+        expect(changed.upserts.goal_settings).toEqual([{ deduction_rule: "fixed_goal", deduction_goal_id: "goal-1", header_balance_mode: "free_only" }]);
+        expect(changed.upserts).not.toHaveProperty("goal_balances");
+    });
+
+    it("reads goal balances and settings from changes and applies goal_balance tombstones", () => {
+        const base = emptyData();
+        base.goalBalances = [{ goalId: "old", taggedNet: 5, autoDeducted: 0, balance: 5 }];
+
+        const next = applySupabaseFinanceChangesPage(base, goalPage({
+            goal_balances: [{ goal_id: "goal-1", tagged_net: "100.50", auto_deducted: "20", balance: "80.50" }],
+            goal_settings: { deduction_rule: "proportional", deduction_goal_id: null, header_balance_mode: "total" },
+            tombstones: [{ entity_type: "goal_balance", entity_id: "old", related_id: "", version: 2, deleted_at: "2026-01-02T00:00:00.000Z", deleted_by: null }],
+        }));
+
+        expect(next.goalBalances).toEqual([{ goalId: "goal-1", taggedNet: 100.5, autoDeducted: 20, balance: 80.5 }]);
+        expect(next.goalSettings.deductionRule).toBe("proportional");
     });
 });

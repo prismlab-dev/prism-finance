@@ -92,6 +92,7 @@ export function createTransactionSnapshot(before: FinanceSnapshot, newTransactio
                   sourceWalletId,
                   destinationWalletId,
                   creditCardId: resolvedGroupCreditCardId,
+                  goalId: newTransaction.goalId ?? null,
               })
             : null;
     const group = normalizeTransactionGroup({
@@ -154,5 +155,5 @@ export function createTransactionSnapshot(before: FinanceSnapshot, newTransactio
     if (!options.deferInvoiceMutationValidation) assertInvoiceMutation(before, snapshot);
     return createFinanceSnapshot(snapshot.wallets, snapshot.creditCards, snapshot.creditCardInvoices, snapshot.favoriteCreditCardId,
         snapshot.transactionGroups, snapshot.transactions, snapshot.ledgerEntries, snapshot.beneficiaries, snapshot.categories, snapshot.tags,
-        snapshot.wishItems, snapshot.transactionTags, snapshot.planning);
+        snapshot.wishItems, snapshot.transactionTags, snapshot.planning, snapshot.goalBalances, snapshot.goalSettings);
 }

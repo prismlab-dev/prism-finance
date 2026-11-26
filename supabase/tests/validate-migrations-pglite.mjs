@@ -1,4 +1,5 @@
 import { validateRecurrenceRuntime } from "./recurrence-runtime.mjs";
+import { seedGoalsLegacy, validateGoalsRuntime } from "./goals-runtime.mjs";
 import { validateRecurrenceSyncRuntime } from "./recurrence-sync-runtime.mjs";
 import { validatePermanentDeletionRuntime } from "./permanent-deletion-runtime.mjs";
 import { seedLegacyRecurrences, validateLegacyRecurrences } from "./recurrence-legacy.mjs";
@@ -96,11 +97,14 @@ const migrationNames = [
     "040_team_expense_projection_payload.sql",
     "041_team_income.sql",
     "043_team_expense_rows_index.sql",
+    "045_goals.sql",
+    "046_goal_completion_guard.sql",
 ];
 
 let legacyRecurrences;
 for (const migrationName of migrationNames) {
     if (migrationName === "018_recurrence_occurrences.sql") legacyRecurrences = await seedLegacyRecurrences(database);
+    if (migrationName === "045_goals.sql") await seedGoalsLegacy(database);
     if (migrationName === "006_finance_integrity_and_versions.sql") {
         await database.exec(`
             insert into auth.users(id, email, created_at, updated_at)
@@ -554,6 +558,7 @@ if (
 
 console.log(`RUNTIME OK family RLS/share, CAS, batched ${bulkSize}-row projection (${bulkElapsedMs.toFixed(0)}ms), compact commits, cascades, direct transaction deletion, tombstones, safe legacy adapter, gap fallback and atomic load`);
 await validateRecurrenceRuntime(database, expectDatabaseError);
+await validateGoalsRuntime(database, expectDatabaseError);
 await validateRecurrenceSyncRuntime(database, projectRoot, expectDatabaseError);
 await validatePermanentDeletionRuntime(database, projectRoot);
 await validateTeams();

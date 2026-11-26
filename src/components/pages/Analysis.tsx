@@ -24,7 +24,6 @@ export function PlanningPage() {
         handleSelectPanel,
         currentMonth,
         activeWishItems,
-        wishlistSelectionByWishItemId,
         openSimulationModal,
         handleDeleteExpense,
         handleDeleteIncome,
@@ -80,7 +79,6 @@ export function PlanningPage() {
                     fallbackMonth={currentMonth}
                     selectedPanel={selectedPanel}
                     activeWishItems={activeWishItems}
-                    wishlistSelectionByWishItemId={wishlistSelectionByWishItemId}
                     onAddIncome={(month) => openSimulationModal(month, "income")}
                     onDeleteExpense={handleDeleteExpense}
                     onDeleteIncome={handleDeleteIncome}

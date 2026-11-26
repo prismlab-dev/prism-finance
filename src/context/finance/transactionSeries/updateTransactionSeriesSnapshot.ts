@@ -3,7 +3,7 @@ import { resolveTransactionCreditCardId } from "../financeCore";
 import type { FinanceSnapshot, StoredTransaction, TransactionDraft, TransactionSeriesScope } from "../domainTypes";
 import { updateRecurringSeries } from "../recurrence/updateRecurringSeries";
 import { assertInvoiceMutation } from "../invoiceMutations";
-import { buildPatchedMetadataGroup, resolveDraft } from "./draft";
+import { buildPatchedMetadataGroup, goalIdForWallets, resolveDraft } from "./draft";
 import { recalculateGroupTotals, replaceTransactionTags } from "./helpers";
 import { updateLedger } from "./updateLedger";
 import { validateTransactionSeriesUpdateInvariants } from "./invariants";
@@ -104,6 +104,7 @@ export function updateTransactionSeriesSnapshot(params: UpdateTransactionSeriesS
             paidAt: status === "paid" ? transaction.paidAt ?? now : null,
             invoiceId, title: rowDraft.title, notes: rowDraft.notes, categoryId: rowDraft.categoryId, beneficiaryId: rowDraft.beneficiaryId,
             sourceWalletId: rowDraft.sourceWalletId, destinationWalletId: rowDraft.destinationWalletId, creditCardId: rowDraft.creditCardId,
+            goalId: goalIdForWallets(snapshot, rowDraft.goalId, rowDraft.sourceWalletId, rowDraft.destinationWalletId),
         };
     });
     // A edição pela página da equipe reenvia a divisão e a categoria da equipe.

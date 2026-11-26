@@ -20,7 +20,7 @@ const GROUP_HUE: Record<string, string> = {
     Carteiras: "#6ee7b7",
     Orçamentos: "#fcd34d",
     Projeções: "#67e8f9",
-    "Lista de desejos": "#fda4af",
+    Metas: "#fda4af",
     Categorias: "#bef264",
     Beneficiários: "#fdba74",
     Tags: "#a5b4fc",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SharedWishlistSnapshot, WishItem } from "../../../context/FinanceContext";
-import { useFinanceCategories, useFinanceFamily, useFinancePlanning, useFinanceSession, useFinanceSharedWishlists, useFinanceWishItems } from "../../../context/FinanceContext";
+import { useFinanceCategories, useFinanceFamily, useFinanceSession, useFinanceSharedWishlists, useFinanceWishItems } from "../../../context/FinanceContext";
 import { resolveUserDisplayName } from "../../../lib/userProfile";
 import { getCurrentMonthKey } from "../planning/planningTimelineUtils";
 import { buildWishlistProjectionMonthByItemId } from "./wishlistProjectionMonths";
@@ -23,7 +23,6 @@ export function useWishlistTabs() {
     const family = useFinanceFamily();
     const wishItems = useFinanceWishItems();
     const sharedWishlists = useFinanceSharedWishlists();
-    const planning = useFinancePlanning();
     const categories = useFinanceCategories();
     const [activeOwnerUid, setActiveOwnerUid] = useState("");
 
@@ -132,7 +131,7 @@ export function useWishlistTabs() {
         [activeOwnerUid, ownWishlistSnapshot, wishlistTabs],
     );
 
-    const projectionMonthByWishItemId = useMemo(() => buildWishlistProjectionMonthByItemId(planning, getCurrentMonthKey()), [planning]);
+    const projectionMonthByWishItemId = useMemo(() => buildWishlistProjectionMonthByItemId(wishItems, getCurrentMonthKey()), [wishItems]);
 
     return { wishlistTabs, activeWishlist, setActiveOwnerUid, wishItemById, projectionMonthByWishItemId };
 }

@@ -8,7 +8,7 @@ async function capture(database, migrated = false) {
     for (const table of preservedTables) {
         // Backfill and canonical recomputation legitimately touch update stamps.
         const baseExpression = table === "transactions" || table === "ledger_entries" ? "to_jsonb(t) - 'updated_at'" : "to_jsonb(t)";
-        const expression = table === "transactions" && migrated ? `${baseExpression} - 'occurrence_number' - 'commitment' - 'routing_override'` : baseExpression;
+        const expression = table === "transactions" && migrated ? `${baseExpression} - 'occurrence_number' - 'commitment' - 'routing_override' - 'goal_id'` : baseExpression;
         result[table] = (await database.query(`select ${expression} as row from public.${table} t where user_id=$1 order by (${expression})::text`, [userId])).rows;
     }
     return result;

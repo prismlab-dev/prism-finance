@@ -1,5 +1,6 @@
 import type { SupabaseFinanceData } from "../../supabase/finance";
 import { createLedgerEntriesForPaidTransaction } from "./financeCore";
+import { reconcileGoalMerge } from "./goals/goalSyncMerge";
 import { mergeSeriesRevisions } from "./recurrence/mergeSeriesRevisions";
 import { rebaseLocalDeletions } from "./rebaseLocalDeletions";
 import { reconcileInvoicePaymentMerge } from "./reconcileInvoicePaymentMerge";
@@ -120,6 +121,11 @@ export function mergeSupabaseFinanceData(params: {
         wishItems: mergeByKey({ baseItems: baseData.wishItems, remoteItems: remoteData.wishItems, targetItems: targetData.wishItems, getKey: getId }),
         transactionTags: mergeByKey({ baseItems: baseData.transactionTags, remoteItems: remoteData.transactionTags, targetItems: targetData.transactionTags, getKey: getTransactionTagKey }),
         planning: mergeValue(baseData.planning, remoteData.planning, targetData.planning),
+        // Server projection: the committed snapshot always wins.
+        goalBalances: remoteData.goalBalances,
+        // mergeValue merges these records per field; a base without settings
+        // (persisted before goals) has no local edit, so the server wins.
+        goalSettings: baseData.goalSettings ? mergeValue(baseData.goalSettings, remoteData.goalSettings, targetData.goalSettings) : remoteData.goalSettings,
         favoriteWalletId: mergeValue(baseData.favoriteWalletId, remoteData.favoriteWalletId, targetData.favoriteWalletId),
     };
     Object.assign(merged, mergeSeriesRevisions(baseData, remoteData, targetData, merged));
@@ -141,5 +147,5 @@ export function mergeSupabaseFinanceData(params: {
         const group = merged.transactionGroups.find((item) => item.id === transaction.groupId);
         if (group) merged.ledgerEntries.push(...createLedgerEntriesForPaidTransaction(transaction, group));
     }
-    return reconcileInvoicePaymentMerge(merged, remoteData);
+    return reconcileInvoicePaymentMerge(reconcileGoalMerge({ merged, baseData, remoteData, targetData }), remoteData);
 }

@@ -1,10 +1,12 @@
-import { createFinanceSnapshot } from "../../context/financeTypes";
+import { createFinanceSnapshot, DEFAULT_GOAL_SETTINGS } from "../../context/financeTypes";
 import { getSupabaseClient } from "../supabaseClient";
 import {
     fromBeneficiaryRow,
     fromCategoryRow,
     fromCreditCardInvoiceRow,
     fromCreditCardRow,
+    fromGoalBalanceRow,
+    fromGoalSettingsRow,
     fromLedgerEntryRow,
     fromTagRow,
     fromTransactionGroupRow,
@@ -20,6 +22,8 @@ import type {
     CreditCardInvoiceRow,
     CreditCardRow,
     FinancePreferenceRow,
+    GoalBalanceRow,
+    GoalSettingsRow,
     LedgerEntryRow,
     TagRow,
     TransactionGroupRow,
@@ -42,6 +46,8 @@ interface SupabaseFinanceRowChanges {
     transactions: TransactionRow[];
     ledger_entries: LedgerEntryRow[];
     transaction_tags: TransactionTagRow[];
+    goal_settings?: GoalSettingsRow | null;
+    goal_balances?: GoalBalanceRow[];
     tombstones: FinanceTombstone[];
 }
 
@@ -118,6 +124,15 @@ export function applySupabaseFinanceChangesPage(baseData: SupabaseFinanceData, p
         entityType: "transaction_tag",
         getKey: (item) => `${item.transactionId}:${item.tagId}`,
     });
+    const goalBalances = mergeCollection({
+        // Pending syncs persisted before goals existed lack this field.
+        baseItems: baseData.goalBalances ?? [],
+        changedItems: (changes.goal_balances ?? []).map(fromGoalBalanceRow),
+        tombstones: changes.tombstones,
+        entityType: "goal_balance",
+        getKey: (item) => item.goalId,
+    });
+    goalBalances.sort((left, right) => compareText(left.goalId, right.goalId));
     wallets.sort((left, right) => compareText(left.id, right.id));
     creditCards.sort((left, right) => compareText(left.id, right.id));
     invoices.sort((left, right) => compareText(left.dueDate, right.dueDate) || compareText(left.id, right.id));
@@ -146,6 +161,8 @@ export function applySupabaseFinanceChangesPage(baseData: SupabaseFinanceData, p
         wishItems,
         transactionTags,
         (preferences?.planning as typeof baseData.planning | undefined) ?? baseData.planning,
+        goalBalances,
+        changes.goal_settings ? fromGoalSettingsRow(changes.goal_settings) : baseData.goalSettings ?? DEFAULT_GOAL_SETTINGS,
     );
 
     return {

@@ -96,7 +96,7 @@ export function MobilePlanning() {
     const planning = usePlanningPage();
     const { projection, selectedMonth, selectedPanel, compareMode, handleSelectPanel } = planning;
     const [searchParams] = useSearchParams();
-    // Arriving from the wishlist (?panel=projections) opens the month's details right away.
+    // Arriving from the goals page (?panel=projections) opens the month's details right away.
     const [drawerOpen, setDrawerOpen] = useState(() => searchParams.has("panel"));
     const closeDrawer = useCallback(() => setDrawerOpen(false), []);
     const currentIndex = projection.months.findIndex((month) => month.isCurrentMonth);
@@ -166,7 +166,6 @@ export function MobilePlanning() {
                     fallbackMonth={planning.currentMonth}
                     selectedPanel={selectedPanel}
                     activeWishItems={planning.activeWishItems}
-                    wishlistSelectionByWishItemId={planning.wishlistSelectionByWishItemId}
                     onAddIncome={(month) => planning.openSimulationModal(month, "income")}
                     onDeleteExpense={planning.handleDeleteExpense}
                     onDeleteIncome={planning.handleDeleteIncome}

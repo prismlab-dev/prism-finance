@@ -69,6 +69,7 @@ export interface TransactionFormState {
     rootCategoryId: string;
     subCategoryId: string;
     beneficiaryId: string;
+    goalId: string;
     selectedTagIds: string[];
     date: string;
     resolvedType: TransactionType;
@@ -91,6 +92,7 @@ export interface TransactionFormState {
     setRootCategoryId: (value: string) => void;
     setSubCategoryId: (value: string) => void;
     setBeneficiaryId: (value: string) => void;
+    setGoalId: (value: string) => void;
     setSelectedTagIds: (value: string[]) => void;
     setDate: (value: string) => void;
     setDateOffset: (offsetInDays: number) => void;
@@ -232,6 +234,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
     const [rootCategoryId, setRootCategoryId] = useState("");
     const [subCategoryId, setSubCategoryId] = useState("");
     const [beneficiaryId, setBeneficiaryId] = useState(transaction?.beneficiaryId ?? prefill?.initialBeneficiaryId ?? "");
+    const [goalId, setGoalId] = useState(transaction?.goalId ?? "");
     const [selectedTagIds, setSelectedTagIds] = useState<string[]>(transaction?.tagIds ?? prefill?.initialTagIds ?? []);
     const [date, setDate] = useState(transaction?.date ?? resolveInitialDate(prefill?.initialDate));
     const [transactionMode, setTransactionModeState] = useState<TransactionMode>(() => sourceGroup?.transactionMode ?? "single");
@@ -318,6 +321,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
         setDescription(transaction.description ?? "");
         setWalletId(transaction.inWallet ?? favoriteWalletId);
         setBeneficiaryId(transaction.beneficiaryId ?? "");
+        setGoalId(transaction.goalId ?? "");
         setSelectedTagIds(transaction.tagIds ?? []);
         setDate(transaction.date ?? getLocalTodayDate());
         setTransactionModeState(sourceGroup?.transactionMode ?? "single");
@@ -493,6 +497,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
             creditCardId: null,
             categoryId: selectedCategoryId,
             beneficiaryId: beneficiaryId || null,
+            goalId: goalId || null,
             tagIds: selectedTagIds,
             description: trimmedDescription || fallbackDescription,
             status: finalStatus,
@@ -642,6 +647,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
         rootCategoryId,
         subCategoryId,
         beneficiaryId,
+        goalId,
         selectedTagIds,
         date,
         resolvedType,
@@ -664,6 +670,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
         setRootCategoryId,
         setSubCategoryId,
         setBeneficiaryId,
+        setGoalId,
         setSelectedTagIds,
         setDate,
         setDateOffset,

@@ -35,7 +35,7 @@ export function buildPlanningProjectionContextActions({
         actions.push({
             id: "toggle",
             itemType,
-            label: isActive ? "Desativar" : "Ativar",
+            label: itemType === "wishlist" ? (isActive ? "Remover mês alvo" : "Definir como mês alvo") : isActive ? "Desativar" : "Ativar",
         });
     }
 

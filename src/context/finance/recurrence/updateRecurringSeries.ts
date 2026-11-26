@@ -1,7 +1,7 @@
 import { addMonthsToLocalDate, getLocalTodayDate } from "../../../lib/localDate";
 import { createLedgerEntriesForPaidTransaction, resolveTransactionBeneficiaryId, resolveTransactionCategoryId, resolveTransactionCreditCardId, resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId, resolveTransactionTitle } from "../financeCore";
 import type { StoredTransaction, TransactionGroup } from "../domainTypes";
-import { buildPatchedMetadataGroup, resolveDraft } from "../transactionSeries/draft";
+import { buildPatchedMetadataGroup, goalIdForWallets, resolveDraft } from "../transactionSeries/draft";
 import { monthDistance, recalculateGroupTotals, replaceTransactionTags } from "../transactionSeries/helpers";
 import type { TransactionSeriesUpdateResult, UpdateTransactionSeriesSnapshotParams } from "../transactionSeries/updateTransactionSeriesSnapshot";
 import { requireRecurrenceRule } from "./rule";
@@ -44,7 +44,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
         if (changes.status === "paid") throw new Error("Registre o pagamento ou recebimento de cada ocorrência individualmente.");
         const defaults = resolveDraft(snapshot, { ...selected, amount: originalRule.amount, title: null, notes: originalRule.notes,
             categoryId: null, beneficiaryId: null, sourceWalletId: originalRule.sourceWalletId ?? null, destinationWalletId: originalRule.destinationWalletId ?? null,
-            creditCardId: originalRule.creditCardId ?? null }, original, changes);
+            creditCardId: originalRule.creditCardId ?? null, goalId: originalRule.goalId ?? null }, original, changes);
         const activeSegments = seriesGroups.filter((item) => (item.recurrenceRule?.stopNumber ?? Infinity) >= (item.recurrenceRule?.startNumber ?? 1));
         const lastSegment = [...activeSegments].sort((a, b) => (b.recurrenceRule?.startNumber ?? 1) - (a.recurrenceRule?.startNumber ?? 1))[0] ?? original;
         const end = draft.recurrenceRule?.end ?? lastSegment.recurrenceRule!.end;
@@ -62,6 +62,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
                 excludedDates: remapExcludedDates(originalRule, targetAnchor, targetStart),
                 notes: defaults.notes, tagIds: changes.tagIds ?? originalRule.tagIds,
                 sourceWalletId: defaults.sourceWalletId, destinationWalletId: defaults.destinationWalletId, creditCardId: defaults.creditCardId,
+                goalId: goalIdForWallets(snapshot, defaults.goalId, defaults.sourceWalletId, defaults.destinationWalletId),
             }),
             createdAt: now,
         };
@@ -112,6 +113,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
             invoiceId,
             title: rowDraft.title, notes: rowDraft.notes, categoryId: rowDraft.categoryId, beneficiaryId: rowDraft.beneficiaryId,
             sourceWalletId, destinationWalletId: rowDraft.destinationWalletId, creditCardId,
+            goalId: goalIdForWallets(snapshot, rowDraft.goalId, sourceWalletId, rowDraft.destinationWalletId),
         };
         if (rowDraft.commitment === "posted" && transaction.commitment === "forecast" && resolved.creditCardId && scheduledDate > today) throw new Error("Confirme a cobrança a partir da data prevista.");
         const financialChange = transaction.commitment !== changed.commitment || transaction.amount !== changed.amount || transaction.scheduledDate !== changed.scheduledDate || transaction.status !== changed.status || transaction.invoiceId !== changed.invoiceId
@@ -122,7 +124,8 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
         if (financialChange) financiallyAffectedTransactionIds.add(transaction.id);
         // Avoid rewriting a historical individual row when nothing changed.
         if (!financialChange && resolveTransactionTitle(transaction, oldGroup) === resolved.title && resolveTransactionCategoryId(transaction, oldGroup) === resolved.categoryId
-            && resolveTransactionBeneficiaryId(transaction, oldGroup) === resolved.beneficiaryId && transaction.notes === resolved.notes && !seriesScope) return [transaction];
+            && resolveTransactionBeneficiaryId(transaction, oldGroup) === resolved.beneficiaryId && transaction.notes === resolved.notes
+            && (transaction.goalId ?? null) === changed.goalId && !seriesScope) return [transaction];
         return [changed];
     });
     const nextIds = new Set(nextTransactions.map((item) => item.id));

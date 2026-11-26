@@ -17,6 +17,7 @@ export function seriesChanges(before: ResolvedDraft, after: ResolvedDraft): Tran
         patch.creditCardId = after.creditCardId;
     }
     if (before.status !== after.status) patch.status = after.status;
+    if (before.goalId !== after.goalId) patch.goalId = after.goalId;
     if ([...before.tagIds].sort().join("\u0000") !== [...after.tagIds].sort().join("\u0000")) patch.tagIds = after.tagIds;
     return patch;
 }

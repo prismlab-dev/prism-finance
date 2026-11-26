@@ -2,6 +2,7 @@ export {
     normalizeCreditCard,
     normalizeCreditCardInvoice,
     findDefaultCategoryId,
+    normalizeGoalSettings,
     normalizePlanningState,
     normalizeBeneficiary,
     normalizeCategory,

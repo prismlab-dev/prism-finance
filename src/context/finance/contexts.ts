@@ -5,6 +5,8 @@ import type {
     Category,
     CreditCard,
     CreditCardInvoice,
+    GoalBalance,
+    GoalSettings,
     LedgerEntry,
     PlanningState,
     StoredTransaction,
@@ -34,6 +36,8 @@ export const FinanceStoredTransactionsContext = createContext<StoredTransaction[
 export const FinanceTransactionTagsContext = createContext<TransactionTag[] | undefined>(undefined);
 export const FinanceLedgerEntriesContext = createContext<LedgerEntry[] | undefined>(undefined);
 export const FinanceTransactionsContext = createContext<Transaction[] | undefined>(undefined);
+export const FinanceGoalBalancesContext = createContext<Map<string, GoalBalance> | undefined>(undefined);
+export const FinanceGoalSettingsContext = createContext<GoalSettings | undefined>(undefined);
 export const FinancePlanningContext = createContext<PlanningState | undefined>(undefined);
 export const FinanceSummaryContext = createContext<FinanceSummaryValue | undefined>(undefined);
 export const FinanceActionsContext = createContext<FinanceActionsValue | undefined>(undefined);

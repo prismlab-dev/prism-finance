@@ -32,7 +32,7 @@ const SettingsPage = lazy(() => import("./components/pages/Settings").then((modu
 const TransactionsPage = lazy(() => import("./components/pages/TransactionsPage").then((module) => ({ default: module.TransactionsPage })));
 const MobileApp = lazy(() => import("./mobile/MobileApp").then((module) => ({ default: module.MobileApp })));
 const TeamPage = lazy(() => import("./components/pages/Team").then((module) => ({ default: module.TeamPage })));
-const WishlistPage = lazy(() => import("./components/pages/Wishlist").then((module) => ({ default: module.WishlistPage })));
+const GoalsPage = lazy(() => import("./components/pages/Goals").then((module) => ({ default: module.GoalsPage })));
 
 // Shared by the desktop shell and the mobile app (which overrides some paths with its own pages).
 const pageRoutes = (
@@ -58,7 +58,10 @@ const pageRoutes = (
         <Route path="/orcamentos" element={<BudgetsPage />} />
         <Route path="/budgets/:budgetId" element={<BudgetsPage />} />
         <Route path="/orcamentos/:budgetId" element={<BudgetsPage />} />
-        <Route path="/wishlist" element={<WishlistPage />} />
+        <Route path="/metas" element={<GoalsPage />} />
+        <Route path="/goals" element={<GoalsPage />} />
+        <Route path="/wishlist" element={<Navigate to="/metas" replace />} />
+        <Route path="/lista-de-desejos" element={<Navigate to="/metas" replace />} />
         <Route path="/registry" element={<RegistryPage />} />
         <Route path="/registry/carteiras" element={<RegistryPage />} />
         <Route path="/registry/wallets" element={<RegistryPage />} />
@@ -113,7 +116,7 @@ const PAGE_TITLES: Record<AppPage, string> = {
     tags: "Tags",
     statement: "Fatura",
     registry: "Cadastros",
-    wishlist: "Lista de desejos",
+    goals: "Metas",
     team: "Equipe",
     teamTransactions: "Transações da equipe",
     teamBudgets: "Orçamentos da equipe",

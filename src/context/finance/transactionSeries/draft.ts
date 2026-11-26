@@ -17,6 +17,7 @@ export interface ResolvedDraft {
     invoiceId: string | null;
     commitment: "forecast" | "posted";
     tagIds: string[];
+    goalId: string | null;
 }
 
 export interface StructuralChanges {
@@ -78,7 +79,17 @@ export function resolveDraft(snapshot: FinanceSnapshot, selected: StoredTransact
     const currentTagIds = snapshot.transactionTags.filter((link) => link.transactionId === selected.id).map((link) => link.tagId);
     const tagIds = Array.from(new Set(draft.tagIds ?? currentTagIds)).filter((tagId) => snapshot.tags.some((tag) => tag.id === tagId));
 
-    return { amount, scheduledDate, status, title, notes, categoryId, beneficiaryId, sourceWalletId, destinationWalletId, creditCardId, invoiceId, commitment, tagIds };
+    // Sem a chave no rascunho, a meta fica como está.
+    const goalId = draft.goalId !== undefined ? draft.goalId || null : selected.goalId ?? null;
+
+    return { amount, scheduledDate, status, title, notes, categoryId, beneficiaryId, sourceWalletId, destinationWalletId, creditCardId, invoiceId, commitment, tagIds, goalId };
+}
+
+/** Uma meta só vale em linhas que tocam a carteira dela; o banco rejeitaria (GOAL_WALLET_MISMATCH). */
+export function goalIdForWallets(snapshot: FinanceSnapshot, goalId: string | null, sourceWalletId: string | null, destinationWalletId: string | null): string | null {
+    if (!goalId) return null;
+    const walletId = snapshot.wishItems.find((goal) => goal.id === goalId)?.walletId;
+    return walletId && (walletId === sourceWalletId || walletId === destinationWalletId) ? goalId : null;
 }
 
 export function buildPatchedMetadataGroup(snapshot: FinanceSnapshot, group: TransactionGroup, resolved: ResolvedDraft): TransactionGroup {

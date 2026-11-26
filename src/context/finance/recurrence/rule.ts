@@ -37,6 +37,7 @@ export function parseRecurrenceRule(value: unknown): RecurrenceRule | null {
         ...(Object.prototype.hasOwnProperty.call(value, "sourceWalletId") ? { sourceWalletId: typeof value.sourceWalletId === "string" ? value.sourceWalletId : null } : {}),
         ...(Object.prototype.hasOwnProperty.call(value, "destinationWalletId") ? { destinationWalletId: typeof value.destinationWalletId === "string" ? value.destinationWalletId : null } : {}),
         ...(Object.prototype.hasOwnProperty.call(value, "creditCardId") ? { creditCardId: typeof value.creditCardId === "string" ? value.creditCardId : null } : {}),
+        ...(typeof value.goalId === "string" ? { goalId: value.goalId } : {}),
     };
 }
 

@@ -40,12 +40,13 @@ import type {
     TransactionTag,
     PlanningSimulatedExpense,
     PlanningSimulatedIncome,
-    PlanningWishlistSelection,
     PlanningRevenueOverride,
     ReportPeriod,
     PlanningState,
     FinanceSnapshot,
     InvoicePaymentMeta,
+    GoalBalance,
+    GoalSettings,
  } from "./domainTypes";
 export type * from "./domainTypes";
 
@@ -82,10 +83,6 @@ interface PlanningSimulatedExpenseInput extends Partial<PlanningSimulatedExpense
 }
 
 interface PlanningSimulatedIncomeInput extends Partial<PlanningSimulatedIncome> {
-    id?: string;
-}
-
-interface PlanningWishlistSelectionInput extends Partial<PlanningWishlistSelection> {
     id?: string;
 }
 
@@ -134,10 +131,34 @@ function buildDefaultReportsPeriod(referenceDate = new Date()): ReportPeriod {
     };
 }
 
+export const DEFAULT_GOAL_SETTINGS: GoalSettings = {
+    deductionRule: "lowest_priority_first",
+    deductionGoalId: null,
+    headerBalanceMode: "total",
+};
+
+export function normalizeGoalSettings(raw: unknown): GoalSettings {
+    if (!isRecord(raw)) return DEFAULT_GOAL_SETTINGS;
+    const rule = raw.deductionRule;
+    return {
+        deductionRule: rule === "proportional" || rule === "fixed_goal" ? rule : "lowest_priority_first",
+        deductionGoalId: asNullableString(raw.deductionGoalId, null),
+        headerBalanceMode: raw.headerBalanceMode === "free_only" ? "free_only" : "total",
+    };
+}
+
+/** Cache local (backup) da projeção do servidor; nunca é enviado de volta. */
+function normalizeGoalBalances(raw: unknown): GoalBalance[] {
+    return asArray(raw).flatMap((item) =>
+        isRecord(item) && typeof item.goalId === "string"
+            ? [{ goalId: item.goalId, taggedNet: asNumber(item.taggedNet, 0), autoDeducted: asNumber(item.autoDeducted, 0), balance: asNumber(item.balance, 0) }]
+            : [],
+    );
+}
+
 export const DEFAULT_PLANNING_STATE: PlanningState = {
     simulatedExpenses: [],
     simulatedIncomes: [],
-    wishlistSelections: [],
     revenueOverrides: [],
     budgets: [],
     disabledInheritedExpenseIds: [],
@@ -653,6 +674,13 @@ export function normalizeWishItem(wishItem: WishItemInput): WishItem {
         imageUrl: asNullableString(wishItem.imageUrl, null)?.trim() || null,
         isActive: asBoolean(wishItem.isActive, true),
         createdAt: asDateTimeString(wishItem.createdAt, getNowIso()),
+        targetMonth: wishItem.targetMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(wishItem.targetMonth) ? wishItem.targetMonth : null,
+        walletId: asNullableString(wishItem.walletId, null),
+        status: wishItem.status === "completed" ? "completed" : "active",
+        completedAt: asNullableString(wishItem.completedAt, null),
+        paidAmount: typeof wishItem.paidAmount === "number" && Number.isFinite(wishItem.paidAmount) ? roundToCents(wishItem.paidAmount) : null,
+        completionTransactionId: asNullableString(wishItem.completionTransactionId, null),
+        countsInHeader: typeof wishItem.countsInHeader === "boolean" ? wishItem.countsInHeader : null,
     };
 }
 
@@ -714,6 +742,7 @@ export function normalizeStoredTransaction(transaction: Partial<StoredTransactio
             transaction.paymentForInvoiceId,
             parseInvoicePaymentNote(transaction.notes ?? null)?.invoiceId ?? null,
         ),
+        goalId: asNullableString(transaction.goalId, null),
         notes: asNullableString(transaction.notes, null),
         title: asNullableString(transaction.title, null),
         categoryId: asNullableString(transaction.categoryId, null),
@@ -787,17 +816,6 @@ function normalizePlanningRevenueOverride(input: PlanningRevenueOverrideInput): 
     };
 }
 
-function normalizePlanningWishlistSelection(input: PlanningWishlistSelectionInput, index: number): PlanningWishlistSelection {
-    const now = getNowIso();
-
-    return {
-        id: asString(input.id, `planning-wishlist-${index}-${Date.now()}`),
-        wishItemId: asString(input.wishItemId, "").trim(),
-        monthKey: normalizePlanningMonthKey(input.monthKey),
-        createdAt: asDateTimeString(input.createdAt, now),
-    };
-}
-
 export function normalizeInvoiceMonthOverrides(value: unknown): Record<string, string> {
     if (!isRecord(value) || Array.isArray(value)) {
         return {};
@@ -853,34 +871,6 @@ export function normalizePlanningState(rawPlanning: unknown): PlanningState {
         incomesById.set(income.id, income);
     });
 
-    const wishlistSelectionsByWishItemId = new Map<string, PlanningWishlistSelection>();
-    asArray(rawPlanning.wishlistSelections).forEach((rawSelection, index) => {
-        if (!isRecord(rawSelection)) {
-            return;
-        }
-
-        const selection = normalizePlanningWishlistSelection(rawSelection, index);
-        if (!selection.wishItemId) {
-            return;
-        }
-
-        const existingSelection = wishlistSelectionsByWishItemId.get(selection.wishItemId);
-        if (!existingSelection) {
-            wishlistSelectionsByWishItemId.set(selection.wishItemId, selection);
-            return;
-        }
-
-        const shouldReplaceExisting =
-            selection.createdAt > existingSelection.createdAt ||
-            (selection.createdAt === existingSelection.createdAt &&
-                (selection.monthKey > existingSelection.monthKey ||
-                    (selection.monthKey === existingSelection.monthKey && selection.id > existingSelection.id)));
-
-        if (shouldReplaceExisting) {
-            wishlistSelectionsByWishItemId.set(selection.wishItemId, selection);
-        }
-    });
-
     const rawTimelineMonthCount = asNumber(rawPlanning.timelineMonthCount, DEFAULT_PLANNING_STATE.timelineMonthCount);
     const normalizedTimelineMonthCount =
         rawTimelineMonthCount === 3 || rawTimelineMonthCount === 6 || rawTimelineMonthCount === 9 || rawTimelineMonthCount === 12
@@ -919,15 +909,6 @@ export function normalizePlanningState(rawPlanning: unknown): PlanningState {
         }),
         simulatedIncomes: Array.from(incomesById.values()).sort((a, b) => {
             if (a.monthKey === b.monthKey) {
-                return a.createdAt.localeCompare(b.createdAt);
-            }
-            return a.monthKey.localeCompare(b.monthKey);
-        }),
-        wishlistSelections: Array.from(wishlistSelectionsByWishItemId.values()).sort((a, b) => {
-            if (a.monthKey === b.monthKey) {
-                if (a.createdAt === b.createdAt) {
-                    return a.id.localeCompare(b.id);
-                }
                 return a.createdAt.localeCompare(b.createdAt);
             }
             return a.monthKey.localeCompare(b.monthKey);
@@ -1323,6 +1304,7 @@ export function toTransactionList(
             creditCardId: resolvedCreditCardId,
             systemKind,
             paymentForInvoiceId,
+            goalId: transaction.goalId ?? null,
             isNonCashSettlement: Boolean(paymentForInvoiceId && !resolveTransactionSourceWalletId(transaction, group)),
             invoicePaymentMeta,
             meta: {
@@ -1354,6 +1336,8 @@ export function createFinanceSnapshot(
     wishItems: WishItem[] = [],
     transactionTags: TransactionTag[] = [],
     planning: PlanningState = DEFAULT_PLANNING_STATE,
+    goalBalances: GoalBalance[] = [],
+    goalSettings: GoalSettings = DEFAULT_GOAL_SETTINGS,
 ): FinanceSnapshot {
     const withLedgerApplied = applyLedgerToWallets(wallets, ledgerEntries);
     const summary = calculateFinanceSummary(wallets, transactionGroups, transactions);
@@ -1374,6 +1358,8 @@ export function createFinanceSnapshot(
         wishItems,
         transactionTags,
         planning: normalizePlanningState(planning),
+        goalBalances,
+        goalSettings,
     };
 }
 
@@ -2118,6 +2104,13 @@ export function normalizeFinanceSnapshot(rawFinance: unknown, userId: string | n
             imageUrl: asNullableString(rawWishItem.imageUrl, null),
             isActive: asBoolean(rawWishItem.isActive, true),
             createdAt: asDateTimeString(rawWishItem.createdAt, now),
+            targetMonth: asNullableString(rawWishItem.targetMonth, null),
+            walletId: asNullableString(rawWishItem.walletId, null),
+            status: rawWishItem.status === "completed" ? "completed" : "active",
+            completedAt: asNullableString(rawWishItem.completedAt, null),
+            paidAmount: typeof rawWishItem.paidAmount === "number" ? rawWishItem.paidAmount : null,
+            completionTransactionId: asNullableString(rawWishItem.completionTransactionId, null),
+            countsInHeader: typeof rawWishItem.countsInHeader === "boolean" ? rawWishItem.countsInHeader : null,
         });
 
         if (!normalizedWishItem.categoryId || normalizedWishItem.value <= 0 || !normalizedWishItem.description) {
@@ -2218,6 +2211,7 @@ export function normalizeFinanceSnapshot(rawFinance: unknown, userId: string | n
                 destinationWalletId: asNullableString(rawTransaction.destinationWalletId, null),
                 creditCardId: asNullableString(rawTransaction.creditCardId, null),
                 paymentForInvoiceId: asNullableString(rawTransaction.paymentForInvoiceId, null),
+                goalId: asNullableString(rawTransaction.goalId, null),
                 installmentNumber: asNumber(rawTransaction.installmentNumber, NaN),
                 amount: asNumber(rawTransaction.amount, asNumber(rawTransaction.value, 0)),
                 scheduledDate: asDateString(rawTransaction.scheduledDate ?? rawTransaction.date, today),
@@ -2498,6 +2492,8 @@ export function normalizeFinanceSnapshot(rawFinance: unknown, userId: string | n
             normalizedWishItems,
             cleanedTransactionTags.links,
             normalizePlanningState(financeRecord.planning),
+            normalizeGoalBalances(financeRecord.goalBalances),
+            normalizeGoalSettings(financeRecord.goalSettings),
         ),
         changed,
     };

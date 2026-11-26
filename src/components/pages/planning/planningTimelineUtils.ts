@@ -391,7 +391,6 @@ export function buildTimelineProjection(params: {
     const revenueOverridesByMonth = new Map(params.planning.revenueOverrides.map((override) => [override.monthKey, override]));
     const simulatedExpensesByMonth = new Map<string, Omit<SimulatedExpenseItem, "isDisabled">[]>();
     const simulatedIncomesByMonth = new Map<string, PlanningSimulatedIncome[]>();
-    const activeWishItemsById = new Map(params.wishItems.filter((item) => item.isActive).map((item) => [item.id, item]));
     const wishlistSelectionsByMonth = new Map<string, WishlistProjectionItem[]>();
 
     params.planning.simulatedExpenses.forEach((expense) => {
@@ -409,19 +408,19 @@ export function buildTimelineProjection(params: {
         pushPlanningItemByMonth(simulatedIncomesByMonth, income);
     });
 
-    params.planning.wishlistSelections.forEach((selection) => {
-        const wishItem = activeWishItemsById.get(selection.wishItemId);
-        if (!wishItem) {
+    // Cada meta ativa com mês alvo entra como saída prevista naquele mês.
+    params.wishItems.forEach((wishItem) => {
+        if (!isPlannableGoal(wishItem) || !wishItem.targetMonth) {
             return;
         }
 
         pushPlanningItemByMonth(wishlistSelectionsByMonth, {
-            id: selection.id,
-            wishItemId: selection.wishItemId,
-            monthKey: selection.monthKey,
-            label: wishItem.description.trim() || "Desejo",
+            id: `planning-wishlist-${wishItem.id}`,
+            wishItemId: wishItem.id,
+            monthKey: wishItem.targetMonth,
+            label: wishItem.description.trim() || "Meta",
             amount: roundToCents(wishItem.value),
-            createdAt: selection.createdAt,
+            createdAt: wishItem.createdAt,
         });
     });
 
@@ -513,11 +512,15 @@ export function buildTimelineProjection(params: {
     };
 }
 
+/** Metas que o Planejamento considera: ativas e não concluídas. */
+export function isPlannableGoal(item: WishItem): boolean {
+    return item.isActive && item.status === "active";
+}
+
 export function mergePlanningUpdate(planning: PlanningState, update: Partial<PlanningState>): PlanningState {
     return {
         simulatedExpenses: update.simulatedExpenses ?? planning.simulatedExpenses,
         simulatedIncomes: update.simulatedIncomes ?? planning.simulatedIncomes,
-        wishlistSelections: update.wishlistSelections ?? planning.wishlistSelections,
         revenueOverrides: update.revenueOverrides ?? planning.revenueOverrides,
         budgets: update.budgets ?? planning.budgets ?? [],
         disabledInheritedExpenseIds: update.disabledInheritedExpenseIds ?? planning.disabledInheritedExpenseIds ?? [],

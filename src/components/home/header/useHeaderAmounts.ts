@@ -1,5 +1,14 @@
 import { useMemo } from "react";
-import { useFinanceCreditCardInvoices, useFinanceSummary, useFinanceTransactions, useFinanceWallets } from "../../../context/FinanceContext";
+import {
+    useFinanceCreditCardInvoices,
+    useFinanceGoalBalances,
+    useFinanceGoalSettings,
+    useFinanceSummary,
+    useFinanceTransactions,
+    useFinanceWallets,
+    useFinanceWishItems,
+} from "../../../context/FinanceContext";
+import { headerBalanceExcludingGoals } from "../../../context/finance/goals/goalDeductionNotices";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { getLocalTodayDate } from "../../../lib/localDate";
 
@@ -15,6 +24,9 @@ export function useHeaderAmounts(): HeaderAmounts {
     const creditCardInvoices = useFinanceCreditCardInvoices();
     const transactions = useFinanceTransactions();
     const wallets = useFinanceWallets();
+    const goals = useFinanceWishItems();
+    const goalBalances = useFinanceGoalBalances();
+    const { headerBalanceMode } = useFinanceGoalSettings();
 
     const pendingInvoicesAmount = useMemo(
         () =>
@@ -68,13 +80,19 @@ export function useHeaderAmounts(): HeaderAmounts {
         };
     }, [transactions, walletInclusionById]);
 
+    const balance = useMemo(() => {
+        // Só metas em carteiras que entram no saldo principal podem ser descontadas dele.
+        const goalsInTotals = goals.filter((goal) => goal.walletId !== null && (walletInclusionById.get(goal.walletId) ?? true));
+        return Number(headerBalanceExcludingGoals(summary.balance, goalsInTotals, goalBalances, headerBalanceMode).toFixed(2));
+    }, [goalBalances, goals, headerBalanceMode, summary.balance, walletInclusionById]);
+
     return useMemo(
         () => ({
-            balance: summary.balance,
+            balance,
             receitas: monthlySummary.receitas,
             despesas: monthlySummary.despesas,
             pendingInvoices: pendingInvoicesAmount,
         }),
-        [monthlySummary.despesas, monthlySummary.receitas, pendingInvoicesAmount, summary.balance],
+        [balance, monthlySummary.despesas, monthlySummary.receitas, pendingInvoicesAmount],
     );
 }

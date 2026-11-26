@@ -128,7 +128,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
         }
 
         for (const item of wishItems) {
-            items.push({ id: `wish:${item.id}`, group: "Lista de desejos", label: item.description, hint: "Desejo", keywords: "desejo wishlist", icon: categoryIcon(categoryById.get(item.categoryId)?.icon, "expense"), color: categoryById.get(item.categoryId)?.color ?? undefined, amount: { value: item.value, tone: "neutral" }, target: { page: "wishlist" } });
+            items.push({ id: `wish:${item.id}`, group: "Metas", label: item.description, hint: "Meta", keywords: "meta desejo wishlist goal", icon: categoryIcon(categoryById.get(item.categoryId)?.icon, "expense"), color: categoryById.get(item.categoryId)?.color ?? undefined, amount: { value: item.value, tone: "neutral" }, target: { page: "goals" } });
         }
 
         for (const category of categories) {

@@ -4,7 +4,6 @@ import { useSearchParams } from "react-router-dom";
 import {
     type PlanningSimulatedExpense,
     type PlanningSimulatedIncome,
-    type PlanningWishlistSelection,
     useFinanceActions,
     useFinanceBeneficiaries,
     useFinanceCategories,
@@ -26,7 +25,7 @@ import { PlanningInvoiceMonthModal } from "../../modal/PlanningInvoiceMonthModal
 import { PlanningSimulationModal, type PlanningSimulationModalDraft } from "../../modal/PlanningSimulationModal";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "../budgets/budgetRuleOptions";
 import { DEFAULT_TIMELINE_MONTHS, type BudgetProjectionItem, type InheritedExpenseItem, type MonthProjection, type PlanningPanel, type SimulatedExpenseItem, type SimulatedIncomeItem } from "./planningTimelineTypes";
-import { buildTimelineProjection, getCurrentMonthKey, mergePlanningUpdate, parseCurrencyInput } from "./planningTimelineUtils";
+import { buildTimelineProjection, getCurrentMonthKey, isPlannableGoal, mergePlanningUpdate, parseCurrencyInput } from "./planningTimelineUtils";
 import {
     getAllCreditCardIds,
     getAllWalletIds,
@@ -67,7 +66,7 @@ export function usePlanningPage() {
     const groups = useFinanceTransactionGroups();
     const tags = useFinanceTags();
     const beneficiaries = useFinanceBeneficiaries();
-    const { updatePlanningState } = useFinanceActions();
+    const { updatePlanningState, addWishItem } = useFinanceActions();
     const { openModal } = useModal();
     const { goToPage } = usePage();
     const [searchParams] = useSearchParams();
@@ -80,8 +79,7 @@ export function usePlanningPage() {
     );
     const [selectedPanel, setSelectedPanel] = useState<PlanningPanel>(() => (isPlanningPanel(requestedPanel) ? requestedPanel : "income"));
 
-    const activeWishItems = useMemo(() => wishItems.filter((item) => item.isActive).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)), [wishItems]);
-    const wishlistSelectionByWishItemId = useMemo(() => new Map(planning.wishlistSelections.map((selection) => [selection.wishItemId, selection])), [planning.wishlistSelections]);
+    const activeWishItems = useMemo(() => wishItems.filter(isPlannableGoal).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)), [wishItems]);
     const walletIds = useMemo(() => getAllWalletIds(wallets), [wallets]);
     const creditCardIds = useMemo(() => getAllCreditCardIds(creditCards), [creditCards]);
     const timelineSelectedWalletIds = useMemo(() => resolveSelectedIds(walletIds, planning.timelineSelectedWalletIds ?? []), [planning.timelineSelectedWalletIds, walletIds]);
@@ -335,33 +333,15 @@ export function usePlanningPage() {
         );
     };
 
+    /** Liga/desliga a meta no mês selecionado: define ou limpa o mês alvo. */
     const handleToggleWishlistSelection = (wishItemId: string) => {
-        if (!selectedMonth) {
+        const wishItem = wishItems.find((item) => item.id === wishItemId);
+        if (!selectedMonth || !wishItem) {
             return;
         }
 
-        const existingSelection = planning.wishlistSelections.find((selection) => selection.wishItemId === wishItemId) ?? null;
-        if (existingSelection?.monthKey === selectedMonth.monthKey) {
-            void updatePlanningState(
-                mergePlanningUpdate(planning, {
-                    wishlistSelections: planning.wishlistSelections.filter((selection) => selection.wishItemId !== wishItemId),
-                }),
-            );
-            return;
-        }
-
-        const nextSelection: PlanningWishlistSelection = {
-            id: existingSelection?.id ?? `planning-wishlist-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`,
-            wishItemId,
-            monthKey: selectedMonth.monthKey,
-            createdAt: new Date().toISOString(),
-        };
-
-        void updatePlanningState(
-            mergePlanningUpdate(planning, {
-                wishlistSelections: [...planning.wishlistSelections.filter((selection) => selection.wishItemId !== wishItemId), nextSelection],
-            }),
-        );
+        const targetMonth = wishItem.targetMonth === selectedMonth.monthKey ? null : selectedMonth.monthKey;
+        void addWishItem({ ...wishItem, targetMonth });
     };
 
     const commitEditedIncome = async (income: SimulatedIncomeItem, draft: PlanningSimulationModalDraft) => {
@@ -510,7 +490,7 @@ export function usePlanningPage() {
     };
 
     const openWishlistItemOnWishlistPage = (wishItemId: string) => {
-        goToPage("wishlist");
+        goToPage("goals");
         window.setTimeout(() => {
             openModal(<AddWishItem mode="edit" wishItemId={wishItemId} />);
         }, 0);
@@ -611,7 +591,6 @@ export function usePlanningPage() {
         handleSelectPanel,
         currentMonth,
         activeWishItems,
-        wishlistSelectionByWishItemId,
         openSimulationModal,
         handleDeleteExpense,
         handleDeleteIncome,

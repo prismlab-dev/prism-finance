@@ -39,6 +39,7 @@ export interface TransactionEntity {
     creditCardId: string | null;
     systemKind: TransactionSystemKind | null;
     paymentForInvoiceId?: string | null;
+    goalId?: string | null;
     isNonCashSettlement?: boolean;
     invoicePaymentMeta: InvoicePaymentMeta | null;
     meta: {
@@ -79,6 +80,8 @@ export interface StoredTransaction {
     paidAt: string | null;
     invoiceId: string | null;
     paymentForInvoiceId?: string | null;
+    /** Meta (wish item) à qual o dinheiro desta transação pertence. */
+    goalId?: string | null;
     notes: string | null;
     title: string | null;
     categoryId: string | null;
@@ -217,6 +220,29 @@ export interface WishItem {
     imageUrl: string | null;
     isActive: boolean;
     createdAt: string;
+    /** Mês alvo (yyyy-MM); null = sem mês planejado. */
+    targetMonth: string | null;
+    walletId: string | null;
+    status: "active" | "completed";
+    completedAt: string | null;
+    paidAmount: number | null;
+    completionTransactionId: string | null;
+    /** null = segue a regra global de `GoalSettings.headerBalanceMode`. */
+    countsInHeader: boolean | null;
+}
+
+/** Projeção somente leitura calculada no Postgres; o cliente nunca a envia. */
+export interface GoalBalance {
+    goalId: string;
+    taggedNet: number;
+    autoDeducted: number;
+    balance: number;
+}
+
+export interface GoalSettings {
+    deductionRule: "lowest_priority_first" | "proportional" | "fixed_goal";
+    deductionGoalId: string | null;
+    headerBalanceMode: "free_only" | "total";
 }
 
 export interface TransactionTag {
@@ -239,13 +265,6 @@ export interface PlanningSimulatedIncome {
     monthKey: string;
     description: string;
     amount: number;
-    createdAt: string;
-}
-
-export interface PlanningWishlistSelection {
-    id: string;
-    wishItemId: string;
-    monthKey: string;
     createdAt: string;
 }
 
@@ -292,7 +311,6 @@ export interface ReportPeriod {
 export interface PlanningState {
     simulatedExpenses: PlanningSimulatedExpense[];
     simulatedIncomes: PlanningSimulatedIncome[];
-    wishlistSelections: PlanningWishlistSelection[];
     revenueOverrides: PlanningRevenueOverride[];
     budgets: PlanningBudget[];
     disabledInheritedExpenseIds: string[];
@@ -329,6 +347,8 @@ export interface FinanceSnapshot {
     wishItems: WishItem[];
     transactionTags: TransactionTag[];
     planning: PlanningState;
+    goalBalances: GoalBalance[];
+    goalSettings: GoalSettings;
 }
 
 export interface TransactionDraft {
@@ -366,6 +386,8 @@ export interface TransactionDraft {
     recurrenceEndDate?: string | null;
     /** Despesa ou acerto da equipe, gravado no grupo pessoal. */
     teamExpense?: TeamExpense;
+    /** Meta à qual a transação pertence; o banco exige que ela toque a carteira da meta. */
+    goalId?: string | null;
 }
 
 

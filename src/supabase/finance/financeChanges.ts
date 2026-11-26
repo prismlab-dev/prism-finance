@@ -4,6 +4,7 @@ import {
     toCategoryRow,
     toCreditCardInvoiceRow,
     toCreditCardRow,
+    toGoalSettingsRow,
     toLedgerEntryRow,
     toPreferenceRow,
     toTagRow,
@@ -149,6 +150,12 @@ export function buildFinanceChangesPayload(userId: string, baseData: SupabaseFin
         toRow: (item) => toTransactionTagRow(userId, item),
         toDelete: (item) => ({ entity_id: item.transactionId, related_id: item.tagId }),
     }, upserts, deletes);
+
+    // goal_settings is a single row, sent whole when it changed; goal_balances is
+    // a server projection and is never part of a delta.
+    // A base persisted before goals existed has no settings: treat as unchanged
+    // so a pending sync never overwrites the server's settings with defaults.
+    upserts.goal_settings = !baseData.goalSettings || isSameValue(baseData.goalSettings, targetData.goalSettings) ? [] : [toGoalSettingsRow(targetData.goalSettings)];
 
     return {
         protocol_version: 2,

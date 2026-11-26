@@ -1,12 +1,15 @@
 import type { AppUser } from "../../auth/appUser";
 import type { UserProfileData } from "../../lib/userProfile";
 import type { FamilyInvite, FamilySummary, SharedWishlistSnapshot } from "../familyTypes";
+import type { GoalPayment } from "./goals/goalCompletion";
 import type {
     Beneficiary,
     Category,
     CreditCard,
     CreditCardInvoice,
     FinanceSnapshot,
+    GoalBalance,
+    GoalSettings,
     LedgerEntry,
     PlanningState,
     StoredTransaction,
@@ -100,6 +103,7 @@ export interface FinanceActionsValue {
     deleteTransactionWithScope: (transaction: Transaction, scope?: TransactionSeriesScope) => Promise<void>;
     updateInvoicePaymentTransaction: (draft: UpdateInvoicePaymentTransactionDraft) => Promise<void>;
     updatePlanningState: (planning: PlanningState) => Promise<void>;
+    updateGoalSettings: (settings: GoalSettings) => void;
     clearTransactions: () => Promise<void>;
     addWallet: (newWallet: Wallet) => Promise<void>;
     addBeneficiary: (newBeneficiary: Beneficiary) => Promise<void>;
@@ -123,6 +127,8 @@ export interface FinanceActionsValue {
     payCreditCardInvoice: (draft: PayCreditCardInvoiceDraft) => Promise<void>;
     setCreditCardInvoicesPaidState: (draft: SetCreditCardInvoicesPaidStateDraft) => Promise<void>;
     removeWishItem: (wishItemId: string) => Promise<void>;
+    /** Registra a compra e conclui a meta num único commit. */
+    completeGoal: (goalId: string, paidAmount: number, payment: GoalPayment, date?: string) => Promise<void>;
     createFamily: (familyName?: string) => Promise<void>;
     generateFamilyInvite: () => Promise<FamilyInvite>;
     joinFamilyByCode: (code: string) => Promise<void>;
@@ -170,6 +176,7 @@ export interface PersistFields {
     creditCardInvoices?: CreditCardInvoice[];
     favoriteCreditCardId?: string | null;
     planning?: PlanningState;
+    goalSettings?: GoalSettings;
 }
 
 export interface FinanceStoreValue extends FinanceActionsValue {
@@ -194,6 +201,8 @@ export interface FinanceStoreValue extends FinanceActionsValue {
     ledgerEntries: LedgerEntry[];
     transactions: Transaction[];
     planning: PlanningState;
+    goalBalances: GoalBalance[];
+    goalSettings: GoalSettings;
     despesas: number;
     receitas: number;
     balance: number;

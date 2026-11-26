@@ -1,4 +1,5 @@
 import { createTransactionSnapshot } from "./transactionCreation/createTransactionSnapshot";
+import { buildGoalCompletion, type GoalPayment } from "./goals/goalCompletion";
 import { getNextSortOrder, compareBySortOrderNameAndId, compareCategoriesByTypeParentSort } from "./registryOrdering";
 import { recalculateGroupTotals } from "./transactionSeries/helpers";
 import { deleteTransactionsSnapshot } from "./transactionSeries/deleteTransactions";
@@ -23,11 +24,14 @@ import {
     createFinanceSnapshot,
     createLedgerEntriesForPaidTransaction,
     DEFAULT_BENEFICIARY_NAME,
+    DEFAULT_GOAL_SETTINGS,
     DEFAULT_PLANNING_STATE,
     DEFAULT_WALLET,
     DEFAULT_WALLET_ID,
     parseInvoicePaymentNote,
     type FinanceSnapshot,
+    type GoalBalance,
+    type GoalSettings,
     type LedgerEntry,
     type PlanningState,
     normalizeBeneficiary,
@@ -162,6 +166,7 @@ function prepareFinanceSnapshot(params: {
         source.wallets, source.creditCards, source.creditCardInvoices, source.favoriteCreditCardId,
         source.transactionGroups, source.transactions, source.ledgerEntries, source.beneficiaries,
         source.categories, source.tags, source.wishItems, source.transactionTags, source.planning,
+        source.goalBalances, source.goalSettings,
     ) : normalizeFinanceSnapshot(null, params.userId, {
         defaultBeneficiaryName: params.profile.displayName,
         defaultBeneficiaryAvatarImage: params.profile.photoURL,
@@ -243,6 +248,8 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const [transactionTags, setTransactionTags] = useState<TransactionTag[]>([]);
     const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
     const [planning, setPlanning] = useState<PlanningState>(DEFAULT_PLANNING_STATE);
+    const [goalBalances, setGoalBalances] = useState<GoalBalance[]>([]);
+    const [goalSettings, setGoalSettings] = useState<GoalSettings>(DEFAULT_GOAL_SETTINGS);
     const [financeLoading, setFinanceLoading] = useState(true);
 
     const profileRef = useRef(profile);
@@ -262,6 +269,8 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const transactionTagsRef = useRef(transactionTags);
     const ledgerEntriesRef = useRef(ledgerEntries);
     const planningRef = useRef(planning);
+    const goalBalancesRef = useRef(goalBalances);
+    const goalSettingsRef = useRef(goalSettings);
     const financeClientId = useMemo(() => getFinanceClientId(), []);
     const currentRevisionRef = useRef(0);
     const lastAcknowledgedDataRef = useRef<SupabaseFinanceData | null>(null);
@@ -348,6 +357,8 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
         transactionTagsRef.current = snapshot.transactionTags;
         ledgerEntriesRef.current = snapshot.ledgerEntries;
         planningRef.current = snapshot.planning;
+        goalBalancesRef.current = snapshot.goalBalances;
+        goalSettingsRef.current = snapshot.goalSettings;
 
         setWallets(snapshot.wallets);
         setCreditCards(snapshot.creditCards);
@@ -362,6 +373,8 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
         setTransactionTags(snapshot.transactionTags);
         setLedgerEntries(snapshot.ledgerEntries);
         setPlanning(snapshot.planning);
+        setGoalBalances(snapshot.goalBalances);
+        setGoalSettings(snapshot.goalSettings);
     }, []);
 
     const setFamilyState = useCallback((nextFamily: FamilySummary | null, nextSharedWishlists: SharedWishlistSnapshot[]) => {
@@ -405,6 +418,8 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             overrides.wishItems ?? wishItemsRef.current,
             overrides.transactionTags ?? transactionTagsRef.current,
             overrides.planning ?? planningRef.current,
+            overrides.goalBalances ?? goalBalancesRef.current,
+            overrides.goalSettings ?? goalSettingsRef.current,
         );
     }, []);
 
@@ -767,6 +782,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 wishItems: fields.wishItems,
                 transactionTags: fields.transactionTags,
                 planning: fields.planning,
+                goalSettings: fields.goalSettings,
             });
 
             const resolvedFavoriteWalletId = fields.favoriteWalletId ?? favoriteWalletIdRef.current;
@@ -798,6 +814,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 wishItems: snapshot.wishItems,
                 transactionTags: snapshot.transactionTags,
                 planning: snapshot.planning,
+                goalSettings: snapshot.goalSettings,
                 favoriteWalletId: favoriteWalletIdRef.current,
             });
         },
@@ -874,6 +891,18 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             }
         },
         [buildSnapshot, persistFinanceFields, setSnapshotState, user?.uid],
+    );
+
+    const updateGoalSettings = useCallback(
+        (nextSettings: GoalSettings) => {
+            if (!user) {
+                return;
+            }
+            const snapshot = buildSnapshot({ goalSettings: nextSettings });
+            setSnapshotState(snapshot);
+            persistFinanceFields({ goalSettings: snapshot.goalSettings });
+        },
+        [buildSnapshot, persistFinanceFields, setSnapshotState, user],
     );
 
     const setStartBalance = useCallback(
@@ -1512,6 +1541,11 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 userId: newWishItem.userId ?? user?.uid ?? null,
                 isActive: newWishItem.isActive ?? true,
                 createdAt: existingWishItem?.createdAt ?? newWishItem.createdAt ?? new Date().toISOString(),
+                // A conclusão só muda por `completeGoal`; uma edição com cópia velha não a sobrescreve.
+                ...(existingWishItem ? {
+                    status: existingWishItem.status, completedAt: existingWishItem.completedAt,
+                    paidAmount: existingWishItem.paidAmount, completionTransactionId: existingWishItem.completionTransactionId,
+                } : {}),
             });
 
             if (!wishItem.categoryId.trim() || !wishItem.description.trim() || wishItem.value <= 0) {
@@ -1940,6 +1974,21 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
         setSnapshotState(snapshot);
     }, [buildSnapshot, persistFullSnapshot, setSnapshotState, user]);
 
+    const completeGoal = useCallback(async (goalId: string, paidAmount: number, payment: GoalPayment, date?: string) => {
+        const before = buildSnapshot();
+        const goal = before.wishItems.find((item) => item.id === goalId);
+        if (!goal || goal.status === "completed") return;
+        const balance = before.goalBalances.find((item) => item.goalId === goalId)?.balance ?? 0;
+        const completed = buildGoalCompletion({
+            snapshot: before, goal, balance, paidAmount, payment, date: date ?? getTodayDate(), now: new Date().toISOString(),
+            userId: user?.uid, displayName: user ? buildUserProfileData(user).displayName : DEFAULT_BENEFICIARY_NAME,
+        });
+        assertInvoiceMutation(before, completed);
+        const snapshot = buildSnapshot(completed);
+        persistFullSnapshot(snapshot);
+        setSnapshotState(snapshot);
+    }, [buildSnapshot, persistFullSnapshot, setSnapshotState, user]);
+
     const materializeTransaction = useCallback(async (transactionId: string) => {
         const before = buildSnapshot();
         const next = materializeOccurrence(before, transactionId);
@@ -2105,6 +2154,8 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             ledgerEntries,
             transactions,
             planning,
+            goalBalances,
+            goalSettings,
             despesas: summary.despesas,
             receitas: summary.receitas,
             balance,
@@ -2125,6 +2176,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             deleteTransactionWithScope,
             updateInvoicePaymentTransaction,
             updatePlanningState,
+            updateGoalSettings,
             clearTransactions,
             addWallet,
             addBeneficiary,
@@ -2148,6 +2200,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             payCreditCardInvoice,
             setCreditCardInvoicesPaidState,
             removeWishItem,
+            completeGoal,
             createFamily,
             generateFamilyInvite,
             joinFamilyByCode,
@@ -2195,6 +2248,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             removeFamilyMember,
             setCreditCardInvoicesPaidState,
             removeWishItem,
+            completeGoal,
             planning,
             profileVersion,
             reorderBeneficiaries,
@@ -2220,6 +2274,9 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             transactions,
             updateFinance,
             updatePlanningState,
+            updateGoalSettings,
+            goalBalances,
+            goalSettings,
             user,
             wallets,
         ],

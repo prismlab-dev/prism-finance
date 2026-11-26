@@ -27,6 +27,7 @@ import {
 } from "../transactions/transactionsPageShared";
 import { BulkHeaderCheckbox, BulkRowCheckbox, FloatingTransactionBulkFooter } from "../../transactions/TransactionBulkSelectionControls";
 import { TransactionDetailIndicators, useTransactionDetailFlags } from "../../transactions/TransactionDetailIndicators";
+import { TransactionGoalLink } from "../../transactions/TransactionGoalLink";
 import { TransactionContextMenu, type TransactionContextMenuState } from "../../transactions/TransactionContextMenu";
 import { InfoTag } from "../../transactions/InfoTag";
 import { buildTransactionContextActions, type TransactionContextAction } from "../../transactions/transactionContextActions";
@@ -781,6 +782,7 @@ export function StatementContentPanel({
                                                             <div className="flex min-w-0 max-w-full items-center gap-1.5">
                                                                 <span className="truncate">{transaction.description || "Sem descricao"}</span>
                                                                 <TransactionDetailIndicators flags={detailFlags} transactionId={transaction.id} />
+                                                                <TransactionGoalLink transaction={transaction} />
                                                                 {isTeamSplitEntry(group?.teamExpense) && (
                                                                     <span className="inline-flex shrink-0 text-sky-300" role="img" title="Despesa da equipe" aria-label="Despesa da equipe">
                                                                         <Users size={13} />

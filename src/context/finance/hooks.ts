@@ -12,12 +12,13 @@ import {
     type CreditCard,
     type CreditCardInvoice,
     type FinanceSnapshot,
+    type GoalBalance,
+    type GoalSettings,
     type InvoiceStatus,
     type PaymentMethod,
     type PlanningRevenueOverride,
     type PlanningSimulatedExpense,
     type PlanningSimulatedIncome,
-    type PlanningWishlistSelection,
     type PlanningState,
     type ResolvedTransactionCategory,
     type Tag,
@@ -42,6 +43,8 @@ import {
     FinanceCreditCardsContext,
     FinanceFavoriteWalletContext,
     FinanceFavoriteCreditCardContext,
+    FinanceGoalBalancesContext,
+    FinanceGoalSettingsContext,
     FinanceLedgerEntriesContext,
     FinancePlanningContext,
     FinanceSessionContext,
@@ -66,12 +69,13 @@ export type {
     CreditCard,
     CreditCardInvoice,
     FinanceSnapshot,
+    GoalBalance,
+    GoalSettings,
     InvoiceStatus,
     PaymentMethod,
     PlanningRevenueOverride,
     PlanningSimulatedExpense,
     PlanningSimulatedIncome,
-    PlanningWishlistSelection,
     PlanningState,
     ResolvedTransactionCategory,
     SharedWishlistSnapshot,
@@ -178,6 +182,14 @@ export function useFinancePlanning() {
     return useRequiredContext(FinancePlanningContext, "useFinancePlanning");
 }
 
+export function useFinanceGoalBalances(): Map<string, GoalBalance> {
+    return useRequiredContext(FinanceGoalBalancesContext, "useFinanceGoalBalances");
+}
+
+export function useFinanceGoalSettings(): GoalSettings {
+    return useRequiredContext(FinanceGoalSettingsContext, "useFinanceGoalSettings");
+}
+
 export function useFinanceSummary() {
     return useRequiredContext(FinanceSummaryContext, "useFinanceSummary");
 }
@@ -210,6 +222,8 @@ export function useFinance(): FinanceContextType {
     const ledgerEntries = useFinanceLedgerEntries();
     const transactions = useFinanceTransactions();
     const planning = useFinancePlanning();
+    const goalBalancesById = useFinanceGoalBalances();
+    const goalSettings = useFinanceGoalSettings();
     const { despesas, receitas, balance } = useFinanceSummary();
     const actions = useFinanceActions();
     const sync = useFinanceSync();
@@ -232,8 +246,10 @@ export function useFinance(): FinanceContextType {
             wishItems,
             transactionTags,
             planning,
+            Array.from(goalBalancesById.values()),
+            goalSettings,
         );
-    }, [beneficiaries, categories, canonicalInvoices, creditCards, favoriteCreditCardId, ledgerEntries, planning, storedTransactions, tags, transactionGroups, transactionTags, user, wallets, wishItems]);
+    }, [beneficiaries, categories, canonicalInvoices, creditCards, favoriteCreditCardId, goalBalancesById, goalSettings, ledgerEntries, planning, storedTransactions, tags, transactionGroups, transactionTags, user, wallets, wishItems]);
 
     return useMemo(
         () => ({

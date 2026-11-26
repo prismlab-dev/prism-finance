@@ -1,5 +1,6 @@
 import type { FinanceSnapshot } from "../domainTypes";
 import { monthPeriod } from "./period";
+import { withValidGoal } from "./materializeOccurrence";
 import { projectOccurrences } from "./projectOccurrences";
 
 /** Matches the longest planning timeline, so every planned month has stored occurrences. */
@@ -24,7 +25,7 @@ export function materializeSeriesHorizon(snapshot: FinanceSnapshot, today: strin
     // A closed-and-paid invoice cannot receive new rows; those stay projected.
     const created = projection.transactions
         .filter((item) => item.isProjected && !(item.invoiceId && paidInvoiceIds.has(item.invoiceId)))
-        .map(({ isProjected: _isProjected, ...transaction }) => transaction);
+        .map(({ isProjected: _isProjected, ...transaction }) => withValidGoal(snapshot, transaction));
     if (created.length === 0) return snapshot;
     const createdIds = new Set(created.map((item) => item.id));
     return {

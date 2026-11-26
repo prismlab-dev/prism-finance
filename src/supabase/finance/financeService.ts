@@ -5,6 +5,8 @@ import {
     fromCategoryRow,
     fromCreditCardInvoiceRow,
     fromCreditCardRow,
+    fromGoalBalanceRow,
+    fromGoalSettingsRow,
     fromLedgerEntryRow,
     fromTagRow,
     fromTransactionGroupRow,
@@ -19,6 +21,8 @@ import {
     type CreditCardInvoiceRow,
     type CreditCardRow,
     type FinancePreferenceRow,
+    type GoalBalanceRow,
+    type GoalSettingsRow,
     type LedgerEntryRow,
     type TagRow,
     type TransactionGroupRow,
@@ -111,6 +115,8 @@ interface AtomicFinanceSnapshotRow {
         transactions?: TransactionRow[];
         ledger_entries?: LedgerEntryRow[];
         transaction_tags?: TransactionTagRow[];
+        goal_settings?: GoalSettingsRow | null;
+        goal_balances?: GoalBalanceRow[];
     } | null;
 }
 
@@ -188,6 +194,8 @@ function fromAtomicFinanceSnapshot(atomicSnapshot: AtomicFinanceSnapshotRow): Su
         wishItemRows.map(fromWishItemRow),
         transactionTagRows.map(fromTransactionTagRow),
         readPlanning(preferences?.planning),
+        (rows?.goal_balances ?? []).map(fromGoalBalanceRow),
+        rows?.goal_settings ? fromGoalSettingsRow(rows.goal_settings) : undefined,
     );
 
     return {

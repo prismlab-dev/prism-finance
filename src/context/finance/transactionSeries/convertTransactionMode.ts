@@ -29,6 +29,8 @@ function rebuildSnapshot(snapshot: FinanceSnapshot, groups: TransactionGroup[], 
         snapshot.wishItems,
         snapshot.transactionTags.filter((link) => !removedIds.has(link.transactionId)),
         snapshot.planning,
+        snapshot.goalBalances,
+        snapshot.goalSettings,
     );
 }
 

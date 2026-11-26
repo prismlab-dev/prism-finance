@@ -18,7 +18,7 @@ export type AppPage =
     | "transactions"
     | "transfer"
     | "registry"
-    | "wishlist"
+    | "goals"
     | "team"
     | "teamTransactions"
     | "teamBudgets"
@@ -67,7 +67,7 @@ const PAGE_PATHS: Record<AppPage, string> = {
     statement: "/statement",
     transactions: "/transactions",
     registry: "/registry",
-    wishlist: "/wishlist",
+    goals: "/metas",
     team: "/equipe",
     teamTransactions: "/equipe/transacoes",
     teamBudgets: "/equipe/orcamentos",
@@ -134,7 +134,7 @@ export function getPageFromPathname(pathname: string): AppPage {
     if (path === "/reports" || path === "/relatorios") return "reports";
     if (path === "/budgets" || path === "/orcamentos" || path.startsWith("/budgets/") || path.startsWith("/orcamentos/")) return "budgets";
     if (path === "/statement" || path === "/fatura") return "statement";
-    if (path === "/wishlist") return "wishlist";
+    if (path === "/metas" || path === "/goals" || path === "/wishlist" || path === "/lista-de-desejos") return "goals";
     if (path === "/equipe" || path === "/team") return "team";
     if (path === "/equipe/transacoes" || path === "/team/transactions") return "teamTransactions";
     if (path === "/equipe/orcamentos" || path === "/team/budgets") return "teamBudgets";

@@ -63,7 +63,6 @@ function makePlanningState(): PlanningState {
     return {
         simulatedExpenses: [],
         simulatedIncomes: [],
-        wishlistSelections: [],
         revenueOverrides: [],
         budgets: [],
         disabledInheritedExpenseIds: [],
