@@ -25,7 +25,7 @@ import { BudgetsOverviewPanel } from "./budgets/BudgetsOverviewPanel";
 import { BudgetsToolbar } from "./budgets/BudgetsToolbar";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "./budgets/budgetRuleOptions";
 import type { BudgetRuleSet } from "./budgets/budgetRules";
-import { BUDGET_HISTORY_MONTHS, buildBudgetsOverview, previewBudgetRules, suggestBudgetAmount } from "./budgets/budgetUtils";
+import { BUDGET_HISTORY_MONTHS, buildBudgetsOverview, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgets/budgetUtils";
 import { PlanningPageHeader } from "./planning/PlanningPageHeader";
 import { mergePlanningUpdate } from "./planning/planningTimelineUtils";
 import { formatMonthLabel, getCurrentMonthKey } from "./statement/statementPageShared";
@@ -54,7 +54,9 @@ export function BudgetsPage() {
     const { labelOf, visualOf } = useMemo(() => createBudgetRuleResolver(ruleOptions), [ruleOptions]);
     const budgetNameById = useMemo(() => new Map(budgets.map((budget) => [budget.id, getBudgetDisplayName(budget, labelOf)])), [budgets, labelOf]);
 
-    const saveBudgets = (nextBudgets: PlanningBudget[]) => updatePlanningState(mergePlanningUpdate(planning, { budgets: nextBudgets }));
+    // O modal guarda o render em que abriu; a alteração vale por id sobre o planejamento mais recente.
+    const saveBudgets = (change: (current: PlanningBudget[]) => PlanningBudget[]) =>
+        updatePlanningState((current) => mergePlanningUpdate(current, { budgets: change(current.budgets ?? []) }));
 
     const handleSubmitBudget = (editingBudget: PlanningBudget | undefined, draft: BudgetFormDraft) => {
         const nextBudget: PlanningBudget = {
@@ -63,7 +65,7 @@ export function BudgetsPage() {
             ...draft,
         };
 
-        return saveBudgets(editingBudget ? budgets.map((budget) => (budget.id === editingBudget.id ? nextBudget : budget)) : [...budgets, nextBudget]);
+        return saveBudgets((current) => upsertBudgetById(current, nextBudget));
     };
 
     const openBudgetForm = (editingBudget?: PlanningBudget) => {
@@ -94,7 +96,7 @@ export function BudgetsPage() {
                 description={`O orçamento "${budgetNameById.get(budget.id) ?? "sem nome"}" será removido. Suas transações não são alteradas.`}
                 confirmLabel="Excluir"
                 onConfirm={async () => {
-                    await saveBudgets(budgets.filter((item) => item.id !== budget.id));
+                    await saveBudgets((current) => removeBudgetById(current, budget.id));
                     if (budgetId === budget.id) backToList();
                 }}
             />,

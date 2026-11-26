@@ -3,7 +3,7 @@ import type { Category, PlanningBudget, Transaction } from "../../../context/Fin
 import { normalizePlanningBudgets } from "../../../context/finance/planningBudgets";
 import { normalizeCreditCardInvoice, type CreditCardInvoice } from "../../../context/financeTypes";
 import { buildBudgetRuleContext, matchesBudgetRules } from "./budgetRules";
-import { buildBudgetsOverview, previewBudgetRules, suggestBudgetAmount } from "./budgetUtils";
+import { buildBudgetsOverview, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
 
 function category(id: string, parentId: string | null = null): Category {
     return {
@@ -276,5 +276,15 @@ describe("parcelas no cartão", () => {
     it("usam o vencimento da fatura vinculada mesmo quando o id não traz o ciclo", () => {
         const invoice = normalizeCreditCardInvoice({ id: "legacy-b", creditCardId: "card", cycleKey: "2026-12", dueDate: "2026-12-17", totalAmount: 100 }, new Set(["card"]));
         expect(amounts([installment(3, "legacy-b")], [invoice])).toEqual([0, 100, 0]);
+    });
+});
+
+describe("alterações por id", () => {
+    it("salvar ou excluir um orçamento preserva o criado em outra aba depois de abrir o formulário", () => {
+        const latest = [billsWithoutSubscriptions, subscriptions];
+        const edited = { ...billsWithoutSubscriptions, amount: 600 };
+        expect(upsertBudgetById(latest, edited)).toEqual([edited, subscriptions]);
+        expect(removeBudgetById(latest, "bills")).toEqual([subscriptions]);
+        expect(upsertBudgetById([subscriptions], billsWithoutSubscriptions)).toEqual([subscriptions, billsWithoutSubscriptions]);
     });
 });

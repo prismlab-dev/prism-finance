@@ -193,6 +193,15 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
     };
 }
 
+/** Troca (ou acrescenta) só o orçamento com esse id, preservando os demais da lista atual. */
+export function upsertBudgetById(budgets: PlanningBudget[], budget: PlanningBudget): PlanningBudget[] {
+    return budgets.some((item) => item.id === budget.id) ? budgets.map((item) => (item.id === budget.id ? budget : item)) : [...budgets, budget];
+}
+
+export function removeBudgetById(budgets: PlanningBudget[], budgetId: string): PlanningBudget[] {
+    return budgets.filter((item) => item.id !== budgetId);
+}
+
 export interface BudgetRulesPreview {
     entries: BudgetTransactionEntry[];
     spent: number;
