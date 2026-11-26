@@ -157,6 +157,23 @@ describe("buildBudgetsOverview", () => {
             ["warn", "warning", null],
         ]);
     });
+
+    it.each([
+        [100.04, 75.02, "ok"],
+        [100.04, 75.03, "warning"],
+        [100.01, 75, "ok"],
+    ])("classifica teto %s e gasto %s com alerta de 75%% como %s", (cap, spent, status) => {
+        const overview = buildBudgetsOverview({
+            budgets: [{ ...billsWithoutSubscriptions, amount: cap, alertPercent: 75 }],
+            categories,
+            transactions: [spending("water", spent, "2026-10-05")],
+            creditCardInvoices: [],
+            monthKey: "2026-10",
+            today: "2026-10-13",
+        });
+
+        expect(overview.progresses[0].status).toBe(status);
+    });
 });
 
 describe("previewBudgetRules", () => {
