@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { Storage } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser } from "../../auth/appUser";
 import type { SupabaseFinanceData } from "../../supabase/finance";
@@ -104,7 +105,8 @@ async function renderLoadedStore() {
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    window.localStorage?.clear();
+    // Node 25 exposes its own localStorage on the test global.
+    vi.stubGlobal("localStorage", new Storage());
     mocks.auth.user = USER;
     mocks.remote.data = buildRemoteData();
     mocks.remote.revision = 3;
@@ -128,6 +130,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
 });
 
 describe("useFinanceStore — carregamento", () => {
