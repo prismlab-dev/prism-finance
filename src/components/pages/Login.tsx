@@ -269,9 +269,11 @@ export function LoginPage() {
                                         </IconButton>
                                     </span>
                                     {!isSignUpMode ? (
-                                        <Button variant="link" className="ml-auto mt-2 text-xs! text-neutral-500! underline-offset-4" type="button" onClick={() => void handlePasswordReset()} disabled={isLoading}>
-                                            Esqueci minha senha
-                                        </Button>
+                                        <div className="mt-2 flex justify-end">
+                                            <Button variant="link" className="text-xs! text-neutral-500! underline-offset-4" type="button" onClick={() => void handlePasswordReset()} disabled={isLoading}>
+                                                Esqueci minha senha
+                                            </Button>
+                                        </div>
                                     ) : null}
                                 </div>
 
