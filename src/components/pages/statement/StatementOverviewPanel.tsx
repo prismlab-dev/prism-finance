@@ -3,8 +3,7 @@ import { Calendar, CircleSlash, Lock, RotateCcw, Wallet } from "lucide-react";
 import type { CreditCard, CreditCardInvoice } from "../../../context/FinanceContext";
 import { MonthPickerControl } from "../../common/MonthPickerControl";
 import { WalletAvatar } from "../../common/WalletAvatar";
-import { MultiSelectCombobox } from "../../transactions/MultiSelectCombobox";
-import { type ComboboxOptionBase } from "../../transactions/SingleSelectCombobox";
+import { SingleSelectCombobox, type ComboboxOptionBase } from "../../transactions/SingleSelectCombobox";
 import {
     formatCurrency,
     formatMonthLabel,
@@ -55,7 +54,7 @@ export function StatementOverviewPanel({
     onPayInvoice,
     onInvoiceStateAdjustment,
 }: StatementOverviewPanelProps) {
-    // ponytail: seletor é multiselect na UI, mas fechamento/vencimento/fatura seguem escopados no primeiro cartão selecionado; agregação real entre vários cartões fica para quando for pedida.
+    // O extrato opera por cartão: seleção única.
     const selectedCard = creditCards.find((card) => card.id === selectedCardIds[0]) ?? null;
     const focusedInvoice = summary.focusedInvoice;
     const cardOptions = useMemo<CreditCardOption[]>(() => creditCards.map((card) => ({ id: card.id, label: card.name, searchText: card.name, card })), [creditCards]);
@@ -74,16 +73,15 @@ export function StatementOverviewPanel({
 
             {/* Seletor de cartao */}
             <div className="relative">
-                <MultiSelectCombobox
+                <SingleSelectCombobox
                     hideLabel
                     label="Cartão"
-                    values={selectedCardIds}
-                    placeholder="Todos os cartões"
+                    value={selectedCard?.id ?? ""}
+                    placeholder="Selecione um cartão"
                     emptyMessage="Nenhum cartao encontrado."
                     options={cardOptions}
-                    onChange={onCardIdsChange}
+                    onChange={(cardId) => onCardIdsChange([cardId])}
                     renderOptionContent={(option) => <CardOptionContent option={option} />}
-                    renderSelectedSummary={(selected) => <CardSelectedSummary options={selected} />}
                     triggerClassName="flex w-full items-center justify-between rounded-xl border border-white/[0.1] bg-black/35 px-3 py-2.5 text-left text-sm text-white transition-colors hover:border-white/[0.2]"
                 />
             </div>
@@ -218,24 +216,6 @@ function CardOptionContent({ option }: { option: CreditCardOption }) {
         <span className="flex min-w-0 items-center gap-2">
             <WalletAvatar wallet={option.card} className="h-7 w-7 shrink-0 rounded-lg border border-white/[0.12]" iconSize={14} />
             <span className="truncate text-sm text-white">{option.label}</span>
-        </span>
-    );
-}
-
-// Espelha o trigger do seletor de cartão do modal de transação (avatar + nome), mas somando "+N" quando há mais de um selecionado.
-function CardSelectedSummary({ options }: { options: CreditCardOption[] }) {
-    const [first, ...rest] = options;
-    if (!first) {
-        return null;
-    }
-
-    return (
-        <span className="flex min-w-0 items-center gap-2">
-            <WalletAvatar wallet={first.card} className="h-7 w-7 shrink-0 rounded-lg border border-white/[0.12]" iconSize={14} />
-            <span className="truncate text-sm text-white">
-                {first.label}
-                {rest.length > 0 ? ` +${rest.length}` : ""}
-            </span>
         </span>
     );
 }

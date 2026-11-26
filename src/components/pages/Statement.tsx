@@ -28,6 +28,7 @@ import {
     compareInvoicesByDueDate,
     resolveCurrentInvoiceMonth,
     INITIAL_STATEMENT_FILTER_STATE,
+    normalizeStatementFilterState,
     resolveDefaultStatementFilters,
     selectInvoicePayments,
     type StatementFilterState,
@@ -35,28 +36,6 @@ import {
 import { StatementOverviewPanel } from "./statement/StatementOverviewPanel";
 
 const STATEMENT_PAGE_PREFERENCES_SECTION = "statement";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function normalizeStatementFilterState(value: unknown): StatementFilterState {
-    if (!isRecord(value)) {
-        return INITIAL_STATEMENT_FILTER_STATE;
-    }
-
-    const selectedMonth = typeof value.selectedMonth === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.selectedMonth) ? value.selectedMonth : INITIAL_STATEMENT_FILTER_STATE.selectedMonth;
-    const selectedCardIds = Array.isArray(value.selectedCardIds)
-        ? value.selectedCardIds.filter((cardId): cardId is string => typeof cardId === "string")
-        : typeof value.selectedCardId === "string" && value.selectedCardId
-          ? [value.selectedCardId]
-          : INITIAL_STATEMENT_FILTER_STATE.selectedCardIds;
-
-    return {
-        selectedMonth,
-        selectedCardIds,
-    };
-}
 
 export function StatementPage() {
     const creditCards = useFinanceCreditCards();
@@ -129,7 +108,7 @@ export function StatementPage() {
     }, [creditCardInvoices, creditCards, favoriteCreditCardId, sessionLoading, setFilters]);
 
     const { selectedMonth: selectedDueMonth, selectedCardIds } = filters;
-    // ponytail: só o primeiro cartão selecionado escopa fatura/resumo; o multiselect no overview é preparo para agregação futura, ainda não pedida.
+    // O extrato opera por cartão; filtros antigos com vários cartões valem só pelo primeiro.
     const selectedCardId = selectedCardIds[0] ?? "";
 
     const setFilter = <K extends keyof StatementFilterState>(key: K, value: StatementFilterState[K]) => {
