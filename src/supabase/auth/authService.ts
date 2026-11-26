@@ -111,7 +111,8 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 export async function signOutSupabase(): Promise<void> {
-    const { error } = await getSupabaseClient().auth.signOut();
+    // Só este dispositivo: o escopo global derrubaria as sessões dos outros aparelhos.
+    const { error } = await getSupabaseClient().auth.signOut({ scope: "local" });
 
     if (error) {
         throw error;
