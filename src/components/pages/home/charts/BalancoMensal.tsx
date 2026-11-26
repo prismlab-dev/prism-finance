@@ -93,6 +93,8 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
         });
     };
     const spendingLine = cumulative(dailySpending);
+    // No primeiro dia ainda não há um segundo ponto para desenhar as linhas.
+    const regularPointRadius = today === 1 ? 3 : 0;
 
     const chartData: ChartData<"line", (number | null)[]> = {
         labels: Array.from({ length: daysInMonth }, (_, index) => String(index + 1)),
@@ -105,7 +107,7 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
                 fill: "origin",
                 stepped: true,
                 borderWidth: 2,
-                pointRadius: 0,
+                pointRadius: regularPointRadius,
                 pointHoverRadius: 4,
             },
             {
@@ -116,8 +118,8 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
                 fill: "origin",
                 stepped: true,
                 borderWidth: 2,
-                pointRadius: dailyInvoice.map((value) => (value > 0 ? 4.5 : 0)),
-                pointBackgroundColor: INVOICE_COLOR,
+                pointRadius: dailyInvoice.map((value) => (value > 0 ? 4.5 : regularPointRadius)),
+                pointBackgroundColor: dailyInvoice.map((value) => (value > 0 ? INVOICE_COLOR : SPENDING_COLOR)),
                 pointBorderColor: "#111111",
                 pointBorderWidth: 2,
                 pointHoverRadius: 5,

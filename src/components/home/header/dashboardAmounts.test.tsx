@@ -25,7 +25,7 @@ function HeaderTotals() {
 function makePaidTransaction() {
     const date = getLocalTodayDate();
     const group = fixtureGroup();
-    const transaction = fixtureTransaction({ scheduledDate: date, paidAt: date, status: "paid" });
+    const transaction = fixtureTransaction({ scheduledDate: date, paidAt: new Date().toISOString(), status: "paid" });
     return toTransactionList([transaction], [group], [], [], [], [])[0];
 }
 
