@@ -9,6 +9,7 @@ import { CategoryIconPicker } from "../common/CategoryIconPicker";
 import { ConfirmActionModal } from "./ConfirmActionModal";
 import { ModalStructure } from "./ModalStructure";
 import { ModalBody, ModalCancelButton, ModalFooter, ModalFooterAction, ModalHeader, ModalPanel, ModalPrimaryButton } from "./ModalChrome";
+import { selectableParentCategories } from "../../context/finance/categoryTree";
 import { FIELD_EMBEDDED_INPUT_CLASS, FIELD_ICON_CONTROL_CLASS } from "../transactions/transactionForm.constants";
 import { TransactionFieldIcon } from "../transactions/TransactionFieldIcon";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "../transactions/SingleSelectCombobox";
@@ -116,9 +117,8 @@ export function AddCategory({ mode = "create", categoryId, initialCategory }: Ad
     }, [categories, editingCategory]);
 
     const availableParents = useMemo(() => {
-        const currentParentId = editingCategory?.parentId ?? parentId;
-        return categories.filter((item) => item.type === type && !blockedParentIds.has(item.id) && !isInvoicePaymentCategoryId(item.id) && (item.isActive || item.id === currentParentId));
-    }, [blockedParentIds, categories, editingCategory?.parentId, parentId, type]);
+        return selectableParentCategories(categories, type, editingCategory ?? null, blockedParentIds.size > 1).filter((item) => !isInvoicePaymentCategoryId(item.id));
+    }, [blockedParentIds, categories, editingCategory, type]);
     const parentOptions = useMemo<ParentOption[]>(
         () => [
             { id: NO_PARENT_OPTION_ID, label: "Sem categoria maior", searchText: "sem categoria maior nenhuma", category: null },

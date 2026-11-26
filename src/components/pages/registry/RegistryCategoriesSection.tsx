@@ -1,6 +1,7 @@
 import { Reorder } from "framer-motion";
 import { GripVertical } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { groupCategoriesByRoot } from "../../../context/finance/categoryTree";
 import { type Category, useFinanceActions, useFinanceCategories } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
@@ -35,19 +36,7 @@ export function RegistryCategoriesSection() {
     const groupedCategories = useMemo(() => {
         const visibleCategories = categories.filter((item) => showInactive || item.isActive);
         const roots = visibleCategories.filter((item) => item.parentId === null);
-        const childrenByParent = new Map<string, Category[]>();
-
-        visibleCategories
-            .filter((item) => item.parentId !== null)
-            .forEach((item) => {
-                const parentId = item.parentId as string;
-                const existing = childrenByParent.get(parentId);
-                if (existing) {
-                    existing.push(item);
-                } else {
-                    childrenByParent.set(parentId, [item]);
-                }
-            });
+        const childrenByParent = groupCategoriesByRoot(categories, visibleCategories);
 
         return {
             expense: roots.filter((item) => item.type === "expense"),

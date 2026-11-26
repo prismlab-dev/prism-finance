@@ -1,5 +1,6 @@
 import { ChevronDown, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
+import { groupCategoriesByRoot } from "../../context/finance/categoryTree";
 import { AddCategory } from "../../components/modal/AddCategory";
 import { type Category, useFinanceCategories } from "../../context/FinanceContext";
 import { useModal } from "../../context/ModalContext";
@@ -25,11 +26,7 @@ export function MobileCategoriesSection() {
 
     const { roots, childrenByParent } = useMemo(() => {
         const visible = categories.filter((item) => showInactive || item.isActive);
-        const children = new Map<string, Category[]>();
-        for (const item of visible) {
-            if (!item.parentId) continue;
-            children.set(item.parentId, [...(children.get(item.parentId) ?? []), item]);
-        }
+        const children = groupCategoriesByRoot(categories, visible);
         return { roots: visible.filter((item) => item.parentId === null && item.type === type), childrenByParent: children };
     }, [categories, showInactive, type]);
 
