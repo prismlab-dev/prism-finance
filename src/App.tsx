@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { isExpiredAuthLink } from "./auth/expiredLink";
+import { getExpiredLinkPurpose, isExpiredAuthLink } from "./auth/expiredLink";
 import { consumePostLoginPath } from "./auth/postLoginRedirect";
 import { usePasswordRecoveryPending } from "./auth/passwordRecovery";
 import { RouteErrorBoundary } from "./components/common/RouteErrorBoundary";
@@ -20,6 +20,7 @@ initDemoMode();
 
 // Lido antes do roteador, que descarta o hash ao redirecionar.
 const openedWithExpiredLink = isExpiredAuthLink(window.location.href);
+const expiredLinkPurpose = getExpiredLinkPurpose(window.location.href);
 
 const LoginPage = lazy(() => import("./components/pages/Login").then((module) => ({ default: module.LoginPage })));
 const ExpiredLinkPage = lazy(() => import("./components/pages/ExpiredLink").then((module) => ({ default: module.ExpiredLinkPage })));
@@ -162,6 +163,7 @@ function MainApp() {
         return (
             <Suspense fallback={<LoadingPage />}>
                 <ExpiredLinkPage
+                    purpose={expiredLinkPurpose}
                     isSignedIn={user !== null}
                     onLeave={() => {
                         navigate("/home", { replace: true });

@@ -3,6 +3,10 @@ import type { AppUser } from "../../auth/appUser";
 import { savePostLoginPath } from "../../auth/postLoginRedirect";
 import { getSupabaseClient } from "../supabaseClient";
 
+function redirectWithPurpose(link: "signup" | "recovery"): string {
+    return `${window.location.origin}/?link=${link}`;
+}
+
 function asOptionalString(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value.trim() : null;
 }
@@ -67,7 +71,7 @@ export async function signUpWithEmail(email: string, password: string): Promise<
     const { data, error } = await getSupabaseClient().auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: redirectWithPurpose("signup") },
     });
 
     if (error) {
@@ -86,7 +90,7 @@ export async function resendSignUpConfirmation(email: string): Promise<void> {
     const { error } = await getSupabaseClient().auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: redirectWithPurpose("signup") },
     });
 
     if (error) {
@@ -162,7 +166,7 @@ export async function setSupabasePassword(newPassword: string): Promise<void> {
 
 export async function sendSupabasePasswordReset(email: string): Promise<void> {
     const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin,
+        redirectTo: redirectWithPurpose("recovery"),
     });
 
     if (error) {
