@@ -1,4 +1,4 @@
-import type { Category, CreditCardInvoice, PlanningBudget, Transaction } from "../../../context/FinanceContext";
+import type { Category, CreditCardInvoice, PlanningBudget, Transaction, TransactionGroup } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue, parseCreditCardInvoiceId } from "../../../context/financeTypes";
 import { shiftMonth } from "../statement/statementPageShared";
 import { buildBudgetRuleContext, matchesBudgetRules, type BudgetRuleContext, type BudgetRuleSet } from "./budgetRules";
@@ -56,6 +56,8 @@ export interface BudgetsOverview {
 export interface BudgetComputationInput {
     budgets: PlanningBudget[];
     categories: Category[];
+    /** Resolve regras de série recorrente pela série, não pelo grupo de revisão. */
+    groups: TransactionGroup[];
     transactions: Transaction[];
     creditCardInvoices: CreditCardInvoice[];
     monthKey: string;
@@ -142,8 +144,8 @@ function sumEntries(entries: BudgetTransactionEntry[]) {
     return { projected, forecast, spent: roundToCents(projected - forecast) };
 }
 
-export function buildBudgetsOverview({ budgets, categories, transactions, creditCardInvoices, monthKey, today }: BudgetComputationInput): BudgetsOverview {
-    const context = buildBudgetRuleContext(categories);
+export function buildBudgetsOverview({ budgets, categories, groups, transactions, creditCardInvoices, monthKey, today }: BudgetComputationInput): BudgetsOverview {
+    const context = buildBudgetRuleContext(categories, groups);
     const invoices = indexInvoices(creditCardInvoices);
     const spending = transactions.filter(isBudgetSpending);
     const monthSpending = spending.filter((transaction) => isInMonth(transaction, monthKey, invoices));
@@ -202,9 +204,9 @@ export interface BudgetRulesPreview {
 export function previewBudgetRules(
     rules: BudgetRuleSet,
     otherBudgets: PlanningBudget[],
-    { categories, transactions, creditCardInvoices, monthKey }: Omit<BudgetComputationInput, "budgets">,
+    { categories, groups, transactions, creditCardInvoices, monthKey }: Omit<BudgetComputationInput, "budgets">,
 ): BudgetRulesPreview {
-    const context = buildBudgetRuleContext(categories);
+    const context = buildBudgetRuleContext(categories, groups);
     const matched = transactions.filter((transaction) => isBudgetSpending(transaction) && matchesBudgetRules(transaction, rules, context));
     const entries = toMonthEntries(matched, monthKey, indexInvoices(creditCardInvoices), (transaction) => findMatchingBudgetIds(transaction, otherBudgets, context));
 
@@ -214,9 +216,9 @@ export function previewBudgetRules(
 /** Média mensal dos 3 meses anteriores a `monthKey`, arredondada para cima em reais; null sem histórico. */
 export function suggestBudgetAmount(
     rules: BudgetRuleSet,
-    { categories, transactions, creditCardInvoices, monthKey }: Pick<BudgetComputationInput, "categories" | "transactions" | "creditCardInvoices" | "monthKey">,
+    { categories, groups, transactions, creditCardInvoices, monthKey }: Pick<BudgetComputationInput, "categories" | "groups" | "transactions" | "creditCardInvoices" | "monthKey">,
 ): number | null {
-    const context = buildBudgetRuleContext(categories);
+    const context = buildBudgetRuleContext(categories, groups);
     const invoices = indexInvoices(creditCardInvoices);
     const previousMonthKeys = new Set(Array.from({ length: SUGGESTION_MONTHS }, (_, index) => shiftMonth(monthKey, -(index + 1))));
     const total = sumValues(

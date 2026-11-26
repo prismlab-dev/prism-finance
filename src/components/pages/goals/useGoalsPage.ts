@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import type { Category, GoalBalance, PlanningBudget, Transaction, Wallet, WishItem } from "../../../context/FinanceContext";
-import { useFinanceCategories, useFinanceGoalBalances, useFinancePlanning, useFinanceTransactions, useFinanceWallets, useFinanceWishItems } from "../../../context/FinanceContext";
+import type { Category, GoalBalance, PlanningBudget, Transaction, TransactionGroup, Wallet, WishItem } from "../../../context/FinanceContext";
+import { useFinanceCategories, useFinanceGoalBalances, useFinancePlanning, useFinanceTransactionGroups, useFinanceTransactions, useFinanceWallets, useFinanceWishItems } from "../../../context/FinanceContext";
 import { assessGoalFeasibility, averageMonthlySurplus, monthlyNeeded } from "../../../context/finance/goals/goalPlanning";
 import { monthPeriod } from "../../../context/finance/recurrence/period";
 import { getCurrentMonthKey } from "../planning/planningTimelineUtils";
@@ -30,6 +30,7 @@ export interface GroupGoalsInput {
     wallets: Wallet[];
     balances: Map<string, GoalBalance>;
     categories: Category[];
+    groups?: TransactionGroup[];
     budgets: PlanningBudget[];
     transactions: Transaction[];
     currentMonthKey: string;
@@ -37,7 +38,7 @@ export interface GroupGoalsInput {
     sort: GoalSort;
 }
 
-export function groupGoals({ wishItems, wallets, balances, categories, budgets, transactions, currentMonthKey, searchTerm, sort }: GroupGoalsInput) {
+export function groupGoals({ wishItems, wallets, balances, categories, groups, budgets, transactions, currentMonthKey, searchTerm, sort }: GroupGoalsInput) {
         const categoryName = new Map(categories.map((category) => [category.id, category.name]));
         const query = searchTerm.trim().toLocaleLowerCase("pt-BR");
         const matches = (goal: WishItem) => !query || [goal.description, categoryName.get(goal.categoryId) ?? "", goal.link ?? ""].join(" ").toLocaleLowerCase("pt-BR").includes(query);
@@ -55,7 +56,7 @@ export function groupGoals({ wishItems, wallets, balances, categories, budgets, 
                 goal,
                 balance,
                 reserved: Math.max(0, taggedNet),
-                feasibility: assessGoalFeasibility({ goal, balance, otherGoalsMonthly: totalMonthly - (monthlyById.get(goal.id) ?? 0), surplus, budgets, categories, transactions, currentMonthKey }),
+                feasibility: assessGoalFeasibility({ goal, balance, otherGoalsMonthly: totalMonthly - (monthlyById.get(goal.id) ?? 0), surplus, budgets, categories, groups, transactions, currentMonthKey }),
             };
         };
         const byPriority = (a: WishItem, b: WishItem) =>
@@ -79,13 +80,14 @@ export function useGoalsPage(searchTerm: string, sort: GoalSort) {
     const wallets = useFinanceWallets();
     const balances = useFinanceGoalBalances();
     const categories = useFinanceCategories();
+    const groups = useFinanceTransactionGroups();
     const { budgets } = useFinancePlanning();
     const currentMonthKey = getCurrentMonthKey();
     // Sobra usa os 3 últimos meses fechados; sugestões de categoria usam 7.
     const transactions = useFinanceTransactions(useMemo(() => monthPeriod(currentMonthKey, 7), [currentMonthKey]));
 
     return useMemo(
-        () => groupGoals({ wishItems, wallets, balances, categories, budgets, transactions, currentMonthKey, searchTerm, sort }),
-        [balances, budgets, categories, currentMonthKey, searchTerm, sort, transactions, wallets, wishItems],
+        () => groupGoals({ wishItems, wallets, balances, categories, groups, budgets, transactions, currentMonthKey, searchTerm, sort }),
+        [balances, budgets, categories, groups, currentMonthKey, searchTerm, sort, transactions, wallets, wishItems],
     );
 }

@@ -49,7 +49,7 @@ export function BudgetsPage() {
     const budgets = planning.budgets;
     const today = getLocalTodayDate();
 
-    const overview = useMemo(() => buildBudgetsOverview({ budgets, categories, transactions, creditCardInvoices, monthKey, today }), [budgets, categories, creditCardInvoices, monthKey, today, transactions]);
+    const overview = useMemo(() => buildBudgetsOverview({ budgets, categories, groups, transactions, creditCardInvoices, monthKey, today }), [budgets, categories, groups, creditCardInvoices, monthKey, today, transactions]);
     const ruleOptions = useMemo(() => buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }), [beneficiaries, categories, creditCards, groups, tags, wallets]);
     const { labelOf, visualOf } = useMemo(() => createBudgetRuleResolver(ruleOptions), [ruleOptions]);
     const budgetNameById = useMemo(() => new Map(budgets.map((budget) => [budget.id, getBudgetDisplayName(budget, labelOf)])), [budgets, labelOf]);
@@ -76,8 +76,8 @@ export function BudgetsPage() {
                 labelOf={labelOf}
                 monthLabel={formatMonthLabel(monthKey)}
                 budgetNameById={budgetNameById}
-                previewRules={(rules: BudgetRuleSet) => previewBudgetRules(rules, otherBudgets, { categories, transactions, creditCardInvoices, monthKey, today })}
-                suggestAmount={(rules: BudgetRuleSet) => suggestBudgetAmount(rules, { categories, transactions, creditCardInvoices, monthKey })}
+                previewRules={(rules: BudgetRuleSet) => previewBudgetRules(rules, otherBudgets, { categories, groups, transactions, creditCardInvoices, monthKey, today })}
+                suggestAmount={(rules: BudgetRuleSet) => suggestBudgetAmount(rules, { categories, groups, transactions, creditCardInvoices, monthKey })}
                 onSubmit={(draft) => handleSubmitBudget(editingBudget, draft)}
             />,
         );

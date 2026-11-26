@@ -1,5 +1,5 @@
 import { buildBudgetRuleContext, matchesBudgetRules } from "../budgetRules";
-import type { Category, PlanningBudget, Transaction, WishItem } from "../domainTypes";
+import type { Category, PlanningBudget, Transaction, TransactionGroup, WishItem } from "../domainTypes";
 
 export type FeasibilitySuggestion =
     | { kind: "budget"; budgetId: string; name: string; excess: number }
@@ -54,8 +54,8 @@ export function averageMonthlySurplus(transactions: Transaction[], currentMonthK
 
 type ExcessSuggestion = Extract<FeasibilitySuggestion, { excess: number }>;
 
-function budgetSuggestions(budgets: PlanningBudget[], transactions: Transaction[], categories: Category[], currentMonthKey: string): ExcessSuggestion[] {
-    const context = buildBudgetRuleContext(categories);
+function budgetSuggestions(budgets: PlanningBudget[], transactions: Transaction[], categories: Category[], groups: TransactionGroup[], currentMonthKey: string): ExcessSuggestion[] {
+    const context = buildBudgetRuleContext(categories, groups);
     const months = lastClosedMonths(currentMonthKey, 3);
     const result: ExcessSuggestion[] = [];
     for (const budget of budgets) {
@@ -92,17 +92,18 @@ export function assessGoalFeasibility(input: {
     surplus: number;
     budgets: PlanningBudget[];
     categories: Category[];
+    groups?: TransactionGroup[];
     transactions: Transaction[];
     currentMonthKey: string;
 }): { monthly: number | null; fits: boolean; shortfall: number; suggestions: FeasibilitySuggestion[] } {
-    const { goal, balance, otherGoalsMonthly, surplus, budgets, categories, transactions, currentMonthKey } = input;
+    const { goal, balance, otherGoalsMonthly, surplus, budgets, categories, groups = [], transactions, currentMonthKey } = input;
     const monthly = monthlyNeeded(goal, balance, currentMonthKey);
     if (monthly === null) return { monthly, fits: true, shortfall: 0, suggestions: [] };
 
     const shortfall = cents(Math.max(0, monthly + otherGoalsMonthly - surplus));
     if (shortfall === 0) return { monthly, fits: true, shortfall, suggestions: [] };
 
-    const suggestions: FeasibilitySuggestion[] = [...budgetSuggestions(budgets, transactions, categories, currentMonthKey), ...categorySuggestions(transactions, currentMonthKey)].slice(0, MAX_SUGGESTIONS - 1);
+    const suggestions: FeasibilitySuggestion[] = [...budgetSuggestions(budgets, transactions, categories, groups, currentMonthKey), ...categorySuggestions(transactions, currentMonthKey)].slice(0, MAX_SUGGESTIONS - 1);
     const available = surplus - otherGoalsMonthly;
     if (available > 0) {
         const months = Math.min(MAX_DATE_MONTHS, Math.max(1, Math.ceil(Math.max(0, goal.value - balance) / available - 1e-9)));

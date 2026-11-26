@@ -12,6 +12,7 @@ import {
     type TransactionGroup,
     type Wallet,
 } from "../../../context/FinanceContext";
+import { getGroupSeriesId } from "../../../context/finance/budgetRules";
 import { getBudgetRuleKey } from "../../../context/finance/planningBudgets";
 import type { ComboboxOptionBase } from "../../transactions/SingleSelectCombobox";
 
@@ -85,12 +86,21 @@ function buildCategoryOptions(categories: Category[]): BudgetRuleValueOption[] {
 function buildRecurringOptions(groups: TransactionGroup[], categories: Category[]): BudgetRuleValueOption[] {
     const categoryById = new Map(categories.map((category) => [category.id, category]));
 
-    return groups
+    // Uma opção por série: o segmento mais recente dá nome e categoria; a regra guarda o id da série.
+    const latestBySeries = new Map<string, TransactionGroup>();
+    groups
         .filter((group) => group.transactionMode === "recurring" && group.type === "expense")
-        .sort((a, b) => a.title.localeCompare(b.title))
-        .map((group) => {
+        .forEach((group) => {
+            const seriesId = getGroupSeriesId(group);
+            const current = latestBySeries.get(seriesId);
+            if (!current || (group.recurrenceRule?.startNumber ?? 1) >= (current.recurrenceRule?.startNumber ?? 1)) latestBySeries.set(seriesId, group);
+        });
+
+    return [...latestBySeries]
+        .sort(([, a], [, b]) => a.title.localeCompare(b.title))
+        .map(([seriesId, group]) => {
             const category = group.categoryId ? categoryById.get(group.categoryId) : undefined;
-            return toOption({ kind: "recurring", groupId: group.id }, group.title || "Série recorrente", {
+            return toOption({ kind: "recurring", groupId: seriesId }, group.title || "Série recorrente", {
                 iconName: category?.icon ?? "repeat",
                 color: category?.color ?? null,
                 context: category?.name ?? null,
