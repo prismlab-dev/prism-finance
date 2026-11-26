@@ -101,7 +101,9 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
         affectedTransactionIds.add(transaction.id);
         // A shortened series ends its editable stored occurrences too.
         if (seriesScope && isBeyondEnd(targetGroup.recurrenceRule!, number)) return [];
-        if (seriesScope && params.wasProjected && transaction.id === selected.id && resolved.status === "pending" && resolved.commitment === selected.commitment) return [];
+        if (seriesScope && params.wasProjected && transaction.id === selected.id && resolved.status === "pending" && resolved.commitment === selected.commitment
+            // A chosen invoice is an occurrence override; reprojection would discard it.
+            && resolved.invoiceId === selected.invoiceId) return [];
         const rowDraft = seriesScope
             ? resolveDraft(snapshot, transaction, oldGroup, transaction.id === selected.id && draft.commitment !== undefined ? { ...changes, commitment: resolved.commitment } : changes)
             : resolved;
