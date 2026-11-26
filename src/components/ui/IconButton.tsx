@@ -20,7 +20,7 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 const BASE_CLASS =
-    "inline-flex shrink-0 items-center justify-center border transition-colors disabled:cursor-not-allowed disabled:opacity-55";
+    "inline-flex shrink-0 items-center justify-center border transition-colors disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60";
 
 const VARIANT_CLASS: Record<IconButtonVariant, string> = {
     outline: "border-white/[0.12] bg-white/[0.03] text-white/70 hover:border-white/[0.22] hover:bg-white/[0.06] hover:text-white",

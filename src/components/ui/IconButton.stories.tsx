@@ -20,3 +20,8 @@ export const Ghost: Story = { args: { variant: "ghost", "aria-label": "Mês ante
 export const Bare: Story = { args: { variant: "bare", shape: "square", size: "sm", "aria-label": "Baixar" } };
 export const Danger: Story = { args: { variant: "danger", shape: "square", size: "sm", "aria-label": "Remover" } };
 export const Disabled: Story = { args: { disabled: true } };
+/** Anel de foco do design system (aparece só na navegação por teclado). */
+export const Focado: Story = {
+    args: { variant: "bare", shape: "square" },
+    play: ({ canvasElement }) => canvasElement.querySelector("button")?.focus({ focusVisible: true } as FocusOptions),
+};
