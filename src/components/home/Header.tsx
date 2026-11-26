@@ -83,7 +83,7 @@ export function Header({ onOpenSidebar, layout = "classic" }: HeaderProps) {
                 {isLumen ? <div aria-hidden className="hidden h-5 w-px shrink-0 bg-white/[0.06] laptop:block" /> : null}
                 <div className={`flex items-center justify-between gap-2 sm:gap-3 ${isLumen ? "min-w-0 flex-1 pl-3 desktop:pl-5" : ""}`}>
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                        <IconButton variant="outline" size="lg" shape="square" type="button" onClick={onOpenSidebar} aria-label="Abrir menu lateral">
+                        <IconButton variant="outline" size="lg" shape="square" className="laptop:hidden" type="button" onClick={onOpenSidebar} aria-label="Abrir menu lateral">
                             <Menu size={18} />
                         </IconButton>
                         <div className="elegant-scrollbar min-w-0 flex-1 overflow-x-auto pb-0.5">
