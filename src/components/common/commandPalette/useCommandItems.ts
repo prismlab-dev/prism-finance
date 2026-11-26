@@ -16,7 +16,7 @@ import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { type AppPage, type PageNavigationIntent } from "../../../context/PageContext";
 import { APP_NAVIGATION_ITEMS, REGISTRY_NAVIGATION_SUBITEMS, TRANSACTION_NAVIGATION_SUBITEMS } from "../../layout/appNavigation";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "../../pages/budgets/budgetRuleOptions";
-import { getTransactionSearchSource } from "../../pages/transactions/transactionsPageShared";
+import { getCurrentMonthKey, getTransactionSearchSource } from "../../pages/transactions/transactionsPageShared";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { normalizeWalletColor } from "../../../lib/walletVisual";
 import { BeneficiaryAvatar } from "../BeneficiaryAvatar";
@@ -83,7 +83,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
             items.push({ id: `wallet:${wallet.id}`, group: "Carteiras", label: wallet.name, hint: "Carteira", keywords: "carteira conta", icon: icon(Wallet), media: createElement(WalletAvatar, { wallet, className: "size-8 rounded-[10px]", iconSize: 15 }), amount: { value: wallet.balance, tone: "neutral" }, target: { page: "wallets" } });
         }
 
-        const currentMonth = getMonthKeyFromDateValue(new Date().toISOString().slice(0, 10));
+        const currentMonth = getCurrentMonthKey();
         for (const card of creditCards) {
             items.push({
                 id: `card:${card.id}`,
