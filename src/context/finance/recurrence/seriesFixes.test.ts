@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureCard, fixtureGroup, fixtureSnapshot, fixtureTransaction } from "../financeTestFixtures";
 import type { FinanceSnapshot, TransactionDraft, TransactionSeriesScope } from "../domainTypes";
 import { updateTransactionSeriesSnapshot } from "../transactionSeries/updateTransactionSeriesSnapshot";
@@ -21,8 +21,7 @@ function edit(snapshot: FinanceSnapshot, number: number, scope: TransactionSerie
 }
 
 describe("recurring series edits", () => {
-    const originalTz = process.env.TZ;
-    afterEach(() => { process.env.TZ = originalTz; });
+    afterEach(() => { vi.unstubAllEnvs(); });
 
     it("drops stored editable occurrences beyond a shortened end and keeps paid history", () => {
         const rows = [3, 4, 5, 6].map((number) => fixtureTransaction({ id: id(number), occurrenceNumber: number,
@@ -54,7 +53,7 @@ describe("recurring series edits", () => {
     });
 
     it("uses the São Paulo business date to confirm a card occurrence", () => {
-        process.env.TZ = "UTC";
+        vi.stubEnv("TZ", "UTC");
         const cardRule = requireRecurrenceRule({ anchorDate: "2026-01-01", amount: 100, end: { type: "count", count: 6 } });
         const cardGroup = { ...group, sourceWalletId: null, creditCardId: fixtureCard.id, recurrenceRule: cardRule };
         expect(() => edit(fixtureSnapshot([cardGroup], []), 5, "single", { commitment: "posted" }, "2026-05-01T02:00:00Z"))
