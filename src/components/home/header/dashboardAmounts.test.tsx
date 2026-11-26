@@ -38,4 +38,12 @@ describe("totais do dashboard", () => {
         expect(renderToStaticMarkup(<HeaderTotals />)).toContain(">100/0<");
         expect(renderToStaticMarkup(<BalancoMensal />)).toContain("+ R$ 100,00");
     });
+
+    it("conta pagamentos de fatura com carteira e ignora baixas sem débito", () => {
+        const payment = { ...makePaidTransaction(), type: "spending" as const, systemKind: "invoice_payment" as const, value: 50 };
+        const manualClose = { ...payment, id: "manual-close", inWallet: "", isNonCashSettlement: true, value: 90 };
+        vi.mocked(useFinanceTransactions).mockReturnValue([payment, manualClose]);
+
+        expect(renderToStaticMarkup(<HeaderTotals />)).toContain(">0/50<");
+    });
 });

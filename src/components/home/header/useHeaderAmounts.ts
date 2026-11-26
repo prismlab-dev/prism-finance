@@ -48,7 +48,7 @@ export function useHeaderAmounts(): HeaderAmounts {
 
         const totals = transactions.reduce(
             (acc, transaction) => {
-                if (transaction.status !== "paid") {
+                if (transaction.status !== "paid" || transaction.isNonCashSettlement) {
                     return acc;
                 }
 
