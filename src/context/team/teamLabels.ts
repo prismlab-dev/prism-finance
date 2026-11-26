@@ -25,9 +25,12 @@ const TEAM_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function resolveTeamErrorMessage(error: unknown): string {
-    const message = error instanceof Error ? error.message : "";
+    const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+        ? error.message
+        : "";
     const code = Object.keys(TEAM_ERROR_MESSAGES).find((key) => message.includes(key));
-    return code ? TEAM_ERROR_MESSAGES[code] : message.trim() || "Não foi possível concluir a operação agora.";
+    if (code) return TEAM_ERROR_MESSAGES[code];
+    return (error instanceof Error && message.trim()) || "Não foi possível concluir a operação agora.";
 }
 
 export function canManageTeam(role: TeamRole | null | undefined): boolean {
