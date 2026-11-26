@@ -16,6 +16,7 @@ import { parseAppDate } from "../../../lib/localDate";
 import { transactionSettlementDate } from "../../../lib/transactionSettlementDate";
 import {
     DEFAULT_TIMELINE_MONTHS,
+    PLANNING_MAX_HORIZON_MONTHS,
     TIMELINE_MONTH_OPTIONS,
     type BalanceTone,
     type InheritedExpenseItem,
@@ -80,6 +81,13 @@ function getMonthOffset(fromMonthKey: string, toMonthKey: string): number | null
     }
 
     return (toMonth.getFullYear() - fromMonth.getFullYear()) * 12 + (toMonth.getMonth() - fromMonth.getMonth());
+}
+
+/** Mês pedido por link dentro do horizonte; antes do atual ou inválido → null, além do horizonte → último mês dele. */
+export function resolvePlanningMonthKey(monthKey: string, currentMonthKey: string): string | null {
+    const offset = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) ? getMonthOffset(currentMonthKey, monthKey) : null;
+    if (offset === null || offset < 0) return null;
+    return offset < PLANNING_MAX_HORIZON_MONTHS ? monthKey : shiftMonth(currentMonthKey, PLANNING_MAX_HORIZON_MONTHS - 1);
 }
 
 function formatMonthLabel(monthKey: string, pattern = "MMMM 'de' yyyy"): string {
@@ -380,7 +388,7 @@ export function buildTimelineProjection(params: {
     const currentMonth = getCurrentMonthKey();
     const safeMonthsToShow = TIMELINE_MONTH_OPTIONS.includes(params.monthsToShow as (typeof TIMELINE_MONTH_OPTIONS)[number]) ? params.monthsToShow : DEFAULT_TIMELINE_MONTHS;
     const pinnedMonthOffset = params.pinnedMonthKey ? getMonthOffset(currentMonth, params.pinnedMonthKey) : null;
-    const monthsToBuild = pinnedMonthOffset !== null && pinnedMonthOffset >= 0 ? Math.max(safeMonthsToShow, pinnedMonthOffset + 1) : safeMonthsToShow;
+    const monthsToBuild = pinnedMonthOffset !== null && pinnedMonthOffset >= 0 ? Math.max(safeMonthsToShow, Math.min(pinnedMonthOffset + 1, PLANNING_MAX_HORIZON_MONTHS)) : safeMonthsToShow;
     const pastMonthsToShow = Math.max(0, params.pastMonthsToShow ?? 0);
     const monthKeys = Array.from({ length: pastMonthsToShow + monthsToBuild }, (_, index) => shiftMonth(currentMonth, index - pastMonthsToShow));
     const openingBalance = getOpeningBalance(currentMonth, params.wallets, params.ledgerEntries);

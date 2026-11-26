@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLedgerEntriesForPaidTransaction, normalizeCreditCardInvoice, normalizePlanningState, toTransactionList } from "../../../context/finance/financeCore";
 import { fixtureCard, fixtureGroup, fixtureSnapshot, fixtureTransaction, fixtureWallet } from "../../../context/finance/financeTestFixtures";
-import { buildTimelineProjection } from "./planningTimelineUtils";
+import { buildTimelineProjection, resolvePlanningMonthKey } from "./planningTimelineUtils";
 
 afterEach(() => vi.useRealTimers());
 
@@ -118,5 +118,24 @@ describe("planning invoice month override", () => {
         ]);
         expect(moved[1].inheritedItems).toEqual([]);
         expect(moved[2].movedInvoiceItems).toEqual([]);
+    });
+});
+
+describe("horizonte de links do Planejamento", () => {
+    it("limita ?month= a 10 anos e ignora meses passados ou inválidos", () => {
+        expect(resolvePlanningMonthKey("2026-12", "2026-11")).toBe("2026-12");
+        expect(resolvePlanningMonthKey("9999-12", "2026-11")).toBe("2036-10");
+        expect(resolvePlanningMonthKey("2026-10", "2026-11")).toBeNull();
+        expect(resolvePlanningMonthKey("2026-13", "2026-11")).toBeNull();
+    });
+
+    it("não constrói milhares de meses para um mês fixado distante", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-02-15T12:00:00Z"));
+        const projection = buildTimelineProjection({
+            wallets: [fixtureWallet], creditCards: [], creditCardInvoices: [], transactions: [], ledgerEntries: [],
+            wishItems: [], planning: fixtureSnapshot().planning, monthsToShow: 3, pinnedMonthKey: "9999-12",
+        });
+        expect(projection.months).toHaveLength(120);
     });
 });

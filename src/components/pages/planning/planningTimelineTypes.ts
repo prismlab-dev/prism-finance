@@ -106,6 +106,8 @@ export interface TimelineProjection {
 
 export const TIMELINE_MONTH_OPTIONS = [3, 6, 9, 12] as const;
 export const DEFAULT_TIMELINE_MONTHS = 9;
+/** Até onde um link (`?month=`, metas) pode levar o Planejamento: 10 anos à frente do mês atual. */
+export const PLANNING_MAX_HORIZON_MONTHS = 120;
 
 export const BALANCE_TONE_CLASS_NAMES: Record<BalanceTone, string> = {
     negative: "text-red-300",
