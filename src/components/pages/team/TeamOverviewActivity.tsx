@@ -138,7 +138,6 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
             draft: { teamExpense: { ...teamExpense, shares: teamExpense.shares.map((share) => (share.memberId === debt.shareMemberId ? { ...share, paidAt, ...(debt.settled > 0 ? { settledAmount: debt.settled } : {}) } : share)) } },
             scope: "single",
         });
-        void refresh();
     };
 
     const openPerson = (memberId: string, debts: Debt[], tone: "owe" | "owed") => {
@@ -151,11 +150,16 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
                 debts={debts}
                 tone={tone}
                 onOpenDebt={(debt) => openDebt(debt.transactionId)}
-                onConfirm={team.currentUserRole !== "viewer" ? confirmDebt : undefined}
-                onRecord={(amount) =>
+                canConfirm={team.currentUserRole !== "viewer"}
+                onRecord={(amount, confirmed) =>
                     openModal(
                         <AddTransactionModal
                             type={tone === "owe" ? "spending" : "income"}
+                            // A quitação na equipe só é gravada depois que o dinheiro foi lançado na carteira.
+                            onSaved={async () => {
+                                for (const debt of confirmed) await confirmDebt(debt);
+                                void refresh();
+                            }}
                             prefill={{
                                 initialAmount: amount,
                                 initialDescription: tone === "owe" ? `Repasse para ${name}` : `Reembolso de ${name}`,

@@ -133,10 +133,17 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         if (!paymentId) return setError(isIncome ? "Escolha a carteira em que o dinheiro entrou." : "Escolha a carteira ou o cartão que pagou.");
         if (!title.trim()) return setError(isIncome ? "Descreva a receita." : "Descreva a despesa.");
 
+        // Confirmados agora só viram quitação depois que o reembolso (ou repasse) for lançado na carteira.
+        const received = (shareStatus ?? []).filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId));
+        const isReceived = (memberId: string) => received.some((share) => share.memberId === memberId);
         const members = keepFormerMemberShares(
             team.members
                 .filter((member) => split[member.uid]?.included)
-                .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt, settledAmount: split[member.uid]?.settledAmount })),
+                .map((member) => ({
+                    memberId: member.uid,
+                    value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0,
+                    ...(isReceived(member.uid) ? {} : { paidAt: split[member.uid]?.paidAt, settledAmount: split[member.uid]?.settledAmount }),
+                })),
             existingExpense?.shares ?? [],
             team.members.map((member) => member.uid),
         );
@@ -180,8 +187,8 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
             }
             onSaved();
             // Confirmados agora: abre a receita do reembolso (despesa) ou a despesa do repasse (receita) para revisar.
-            const received = (shareStatus ?? []).filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId));
-            if (received.length > 0) {
+            const saved = draft.teamExpense;
+            if (received.length > 0 && transaction && saved && saved.kind !== "settlement") {
                 const names = received.map((share) => team.members.find((member) => member.uid === share.memberId)?.displayName.split(" ")[0] ?? "membro").join(", ");
                 openModal(
                     <AddTransactionModal
@@ -193,6 +200,13 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                             initialBeneficiaryId: teamBeneficiary.id,
                             initialDate: getLocalTodayDate(),
                             initialStatus: "paid",
+                        }}
+                        onSaved={async () => {
+                            const shares = saved.shares.map((share) => (isReceived(share.memberId)
+                                ? { ...share, paidAt: split[share.memberId]?.paidAt, settledAmount: split[share.memberId]?.settledAmount }
+                                : share));
+                            await updateTransaction({ transaction, draft: { teamExpense: { ...saved, shares } }, scope: "single" });
+                            onSaved();
                         }}
                     />,
                 );

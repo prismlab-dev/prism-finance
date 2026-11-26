@@ -115,7 +115,7 @@ export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, c
             {newlyReceived > 0 ? (
                 <p className="flex items-center gap-2 rounded-lg bg-emerald-500/[0.08] px-3 py-2 text-xs text-emerald-100/85">
                     <ArrowDownLeft size={14} className="shrink-0 text-emerald-300" />
-                    Ao salvar, abre {copy.next} de {formatReportCurrency(newlyReceived)} para você lançar {copy.where}.
+                    Ao salvar, abre {copy.next} de {formatReportCurrency(newlyReceived)} para você lançar {copy.where}; a confirmação só vale quando o lançamento for salvo.
                 </p>
             ) : null}
         </section>

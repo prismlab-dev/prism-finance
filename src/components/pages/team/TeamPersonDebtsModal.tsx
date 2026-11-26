@@ -1,8 +1,8 @@
-import { Check, ChevronRight, LoaderCircle } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import type { TeamExpenseEntry, TeamMember } from "../../../context/teamTypes";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
-import { ModalBody, ModalError, ModalFooter, ModalHeader, ModalPanel, ModalPrimaryButton } from "../../modal/ModalChrome";
+import { ModalBody, ModalFooter, ModalHeader, ModalPanel, ModalPrimaryButton } from "../../modal/ModalChrome";
 import { ModalStructure } from "../../modal/ModalStructure";
 import { formatCurrencyBRL } from "../../transactions/transactionView";
 import { MemberAvatar } from "./TeamOverviewRows";
@@ -32,17 +32,15 @@ interface TeamPersonDebtsModalProps {
     tone: "owe" | "owed";
     /** Abre a transação de onde veio esta parte. */
     onOpenDebt: (debt: PersonDebt) => void;
-    /** Grava a confirmação desta parte na própria transação. */
-    onConfirm?: (debt: PersonDebt) => Promise<void>;
-    /** Depois de confirmar, lança o dinheiro que entrou (ou saiu) na carteira. */
-    onRecord: (amount: number) => void;
+    /** Pode marcar as partes confirmáveis como recebidas ou repassadas. */
+    canConfirm: boolean;
+    /** Lança o dinheiro que entrou (ou saiu) na carteira; as partes marcadas só são quitadas quando o lançamento é salvo. */
+    onRecord: (amount: number, debts: PersonDebt[]) => void;
 }
 
-/** Extrato do saldo com uma pessoa; cada parte é confirmada uma a uma. */
-export function TeamPersonDebtsModal({ member, title, debts, tone, onOpenDebt, onConfirm, onRecord }: TeamPersonDebtsModalProps) {
+/** Extrato do saldo com uma pessoa; marca as partes e quita junto com o lançamento na carteira. */
+export function TeamPersonDebtsModal({ member, title, debts, tone, onOpenDebt, canConfirm: canConfirmAny, onRecord }: TeamPersonDebtsModalProps) {
     const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
-    const [savingKey, setSavingKey] = useState<string | null>(null);
-    const [error, setError] = useState("");
     const open = debts.filter((debt) => !confirmed.has(debt.key));
     const openPending = open.filter((debt) => debt.pending).length;
     const total = open.reduce((sum, debt) => sum + debt.amount, 0);
@@ -50,19 +48,11 @@ export function TeamPersonDebtsModal({ member, title, debts, tone, onOpenDebt, o
     const accent = tone === "owe" ? "text-amber-200" : "text-emerald-200";
     const verb = tone === "owe" ? "repasse" : "recebimento";
 
-    const confirm = async (debt: PersonDebt) => {
-        if (!onConfirm || savingKey) return;
-        setSavingKey(debt.key);
-        setError("");
-        try {
-            await onConfirm(debt);
-            setConfirmed((current) => new Set(current).add(debt.key));
-        } catch (confirmError) {
-            setError(confirmError instanceof Error ? confirmError.message : `Não foi possível confirmar o ${verb}.`);
-        } finally {
-            setSavingKey(null);
-        }
-    };
+    const toggle = (debt: PersonDebt) => setConfirmed((current) => {
+        const next = new Set(current);
+        if (!next.delete(debt.key)) next.add(debt.key);
+        return next;
+    });
 
     return (
         <ModalStructure height="auto" width="480px">
@@ -98,8 +88,7 @@ export function TeamPersonDebtsModal({ member, title, debts, tone, onOpenDebt, o
                                 const categoryColor = debt.category?.color ?? "#737373";
                                 const CategoryIcon = getCategoryIconComponent(debt.category?.icon ?? null, debt.kind === "income" ? "income" : "expense");
                                 const done = confirmed.has(debt.key);
-                                const saving = savingKey === debt.key;
-                                const canConfirm = Boolean(onConfirm) && debt.confirmable;
+                                const canConfirm = canConfirmAny && debt.confirmable;
                                 return (
                                     <li key={debt.key} className="flex items-center gap-2 pr-2">
                                         <button
@@ -124,18 +113,22 @@ export function TeamPersonDebtsModal({ member, title, debts, tone, onOpenDebt, o
                                         </button>
                                         {canConfirm ? (
                                             done ? (
-                                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-1.5 text-xs font-medium text-emerald-200">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggle(debt)}
+                                                    aria-label={`Desmarcar ${verb}: ${debt.title || "Sem descrição"}`}
+                                                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-1.5 text-xs font-medium text-emerald-200 outline-none transition-colors hover:bg-emerald-400/25 focus-visible:ring-2 focus-visible:ring-emerald-300/60"
+                                                >
                                                     <Check size={13} strokeWidth={3} /> {tone === "owe" ? "Enviado" : "Recebido"}
-                                                </span>
+                                                </button>
                                             ) : (
                                                 <button
                                                     type="button"
-                                                    onClick={() => void confirm(debt)}
-                                                    disabled={savingKey !== null}
+                                                    onClick={() => toggle(debt)}
                                                     aria-label={`Confirmar ${verb}: ${debt.title || "Sem descrição"}, R$ ${formatCurrencyBRL(debt.amount)}`}
                                                     className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-300/30 px-2.5 py-1.5 text-xs font-medium text-emerald-200 outline-none transition-colors hover:border-emerald-300/60 hover:bg-emerald-500/15 focus-visible:ring-2 focus-visible:ring-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50"
                                                 >
-                                                    {saving ? <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" /> : <Check size={13} strokeWidth={2.75} />}
+                                                    <Check size={13} strokeWidth={2.75} />
                                                     {tone === "owe" ? "Enviei" : "Recebi"}
                                                 </button>
                                             )
@@ -155,11 +148,10 @@ export function TeamPersonDebtsModal({ member, title, debts, tone, onOpenDebt, o
                             <p className={`text-2xl font-semibold tracking-tight tabular-nums ${total > 0 ? accent : "text-neutral-500"}`}>R$ {formatCurrencyBRL(total)}</p>
                         </div>
                     </div>
-                    {error ? <ModalError>{error}</ModalError> : null}
                 </ModalBody>
                 {confirmedTotal > 0 ? (
-                    <ModalFooter start={<p className="text-xs text-neutral-500">Lance o valor {tone === "owe" ? "que saiu da" : "que entrou na"} sua carteira.</p>}>
-                        <ModalPrimaryButton onClick={() => onRecord(confirmedTotal)}>
+                    <ModalFooter start={<p className="text-xs text-neutral-500">Lance o valor {tone === "owe" ? "que saiu da" : "que entrou na"} sua carteira; o {verb} só é confirmado ao salvar o lançamento.</p>}>
+                        <ModalPrimaryButton onClick={() => onRecord(confirmedTotal, debts.filter((debt) => confirmed.has(debt.key)))}>
                             Lançar R$ {formatCurrencyBRL(confirmedTotal)}
                         </ModalPrimaryButton>
                     </ModalFooter>

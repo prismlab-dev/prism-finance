@@ -27,6 +27,11 @@ interface TransactionFormProps {
     activeTab?: TransactionFormTab;
     onInstallmentPlanChange?: (plan: InstallmentPlan | null) => void;
     seriesEdit?: boolean;
+    /**
+     * Roda depois que a transação foi salva. Se falhar, o formulário fica aberto e
+     * salvar de novo só repete este passo (a transação não é criada duas vezes).
+     */
+    onSaved?: () => Promise<void>;
 }
 
 type SuccessfulCompletion = "close" | "continue";
@@ -44,6 +49,7 @@ function TransactionFormBody({
     activeTab = "simple",
     onInstallmentPlanChange,
     seriesEdit,
+    onSaved,
     justSaved,
     onSavedAndContinue,
 }: TransactionFormProps & { justSaved: boolean; onSavedAndContinue: () => void }) {
@@ -104,6 +110,18 @@ function TransactionFormBody({
                     console.error("Failed to save transaction details:", detailsError);
                     setPendingDetailsCompletion(resolvedCompletion);
                     setSubmitError("A transação foi salva, mas a anotação ou os anexos não. Tente salvar novamente para concluir os detalhes.");
+                    setSubmitting(false);
+                    return;
+                }
+            }
+
+            if (onSaved) {
+                try {
+                    await onSaved();
+                } catch (savedError) {
+                    console.error("Failed to finish after saving the transaction:", savedError);
+                    setPendingDetailsCompletion(resolvedCompletion);
+                    setSubmitError(`A transação foi salva, mas não deu para concluir: ${savedError instanceof Error ? savedError.message : "tente salvar novamente"}.`);
                     setSubmitting(false);
                     return;
                 }
