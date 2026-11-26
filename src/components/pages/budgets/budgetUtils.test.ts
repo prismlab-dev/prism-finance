@@ -288,3 +288,12 @@ describe("alterações por id", () => {
         expect(upsertBudgetById([subscriptions], billsWithoutSubscriptions)).toEqual([subscriptions, billsWithoutSubscriptions]);
     });
 });
+
+describe("receitas do mês", () => {
+    it("acerto de equipe não conta como receita", () => {
+        const salary = spending("salary", 1000, "2026-10-05", { type: "income" });
+        const settlement = spending("settlement", 100, "2026-10-06", { type: "income", systemKind: "team_settlement" });
+        const overview = buildBudgetsOverview({ budgets: [], categories, groups: [], transactions: [salary, settlement], creditCardInvoices: [], monthKey: "2026-10", today: "2026-10-20" });
+        expect(overview.income).toBe(1000);
+    });
+});

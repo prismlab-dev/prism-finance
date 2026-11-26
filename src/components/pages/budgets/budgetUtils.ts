@@ -187,7 +187,8 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
         spent: sumValues(monthSpending.filter((transaction) => isBudgeted(transaction) && isPosted(transaction))),
         projected: sumValues(monthSpending.filter(isBudgeted)),
         unbudgetedSpent: sumValues(monthSpending.filter((transaction) => !isBudgeted(transaction) && isPosted(transaction))),
-        income: sumValues(transactions.filter((transaction) => transaction.type === "income" && transaction.status !== "cancelled" && transaction.status !== "skipped" && isInMonth(transaction, monthKey, invoices))),
+        // Acerto de equipe entra no caixa, mas não é receita.
+        income: sumValues(transactions.filter((transaction) => transaction.type === "income" && transaction.systemKind !== "team_settlement" && transaction.status !== "cancelled" && transaction.status !== "skipped" && isInMonth(transaction, monthKey, invoices))),
         exceededCount: progresses.filter((progress) => progress.status === "exceeded").length,
         attentionCount: progresses.filter((progress) => progress.status === "warning" || progress.status === "at_risk").length,
     };
