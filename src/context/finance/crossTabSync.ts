@@ -24,20 +24,55 @@ function createMessageId(): string {
     return `finance-sync-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
+const documentClientIds = new WeakMap<object, string>();
+let pendingSyncIdClaim: Promise<string> | null = null;
+
+// Ephemeral per document: a tab opened via opener starts with a copy of sessionStorage,
+// so a stored id would make both tabs filter out each other's revisions.
 export function getFinanceClientId(): string {
-    if (typeof window === "undefined" || !window.sessionStorage) {
+    if (typeof window === "undefined") {
+        return createMessageId();
+    }
+
+    let id = documentClientIds.get(window);
+    if (!id) {
+        id = createMessageId();
+        documentClientIds.set(window, id);
+    }
+    return id;
+}
+
+function holdPendingSyncLock(locks: LockManager, id: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        void locks.request(`prism.finance.pending-sync.${id}`, { ifAvailable: true }, (lock) => {
+            resolve(lock !== null);
+            // Held for the document lifetime; released by the browser on unload.
+            return lock ? new Promise<never>(() => undefined) : undefined;
+        });
+    });
+}
+
+async function claimPendingSyncId(): Promise<string> {
+    const storage = typeof window !== "undefined" ? window.sessionStorage : undefined;
+    if (!storage) {
         return createMessageId();
     }
 
     const storageKey = "prism.finance.client-id";
-    const existingId = window.sessionStorage.getItem(storageKey);
-    if (existingId) {
-        return existingId;
+    let id = storage.getItem(storageKey) ?? createMessageId();
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    // A cloned sessionStorage shares the id with a live tab; the lock tells a reload from a clone.
+    while (locks && !(await holdPendingSyncLock(locks, id))) {
+        id = createMessageId();
     }
+    storage.setItem(storageKey, id);
+    return id;
+}
 
-    const nextId = createMessageId();
-    window.sessionStorage.setItem(storageKey, nextId);
-    return nextId;
+// Survives reloads of the same tab so its pending queue can be recovered, but never shared by two live tabs.
+export function claimFinancePendingSyncId(): Promise<string> {
+    pendingSyncIdClaim ??= claimPendingSyncId();
+    return pendingSyncIdClaim;
 }
 
 function getRevisionStorageKey(userId: string): string {
