@@ -324,7 +324,10 @@ export function usePlanningPage() {
     };
 
     const handleToggleBudgetSimulation = (budgetId: string) => {
-        const key = toBudgetMonthKey(selectedMonthKey, budgetId);
+        if (!selectedMonth) {
+            return;
+        }
+        const key = toBudgetMonthKey(selectedMonth.monthKey, budgetId);
         const current = planning.simulatedBudgetMonths ?? [];
         void updatePlanningState(
             mergePlanningUpdate(planning, {
