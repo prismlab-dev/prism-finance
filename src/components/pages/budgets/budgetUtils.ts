@@ -4,6 +4,12 @@ import { shiftMonth } from "../statement/statementPageShared";
 import { buildBudgetRuleContext, matchesBudgetRules, type BudgetRuleContext, type BudgetRuleSet } from "./budgetRules";
 
 export const BUDGET_HISTORY_MONTHS = 6;
+export const BUDGET_MONTH_PARAM = "month";
+
+/** `?month=yyyy-MM` da lista e do detalhe; inválido → null (mês atual). */
+export function readBudgetMonthParam(value: string | null): string | null {
+    return value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : null;
+}
 const SUGGESTION_MONTHS = 3;
 
 /** exceeded: realizado passou do teto · at_risk: o previsto do mês vai passar · warning: realizado atingiu o alerta. */

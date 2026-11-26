@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useMemo } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { monthPeriod } from "../../context/finance/recurrence/period";
 import {
     type PlanningBudget,
@@ -25,7 +25,7 @@ import { BudgetsOverviewPanel } from "./budgets/BudgetsOverviewPanel";
 import { BudgetsToolbar } from "./budgets/BudgetsToolbar";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "./budgets/budgetRuleOptions";
 import type { BudgetRuleSet } from "./budgets/budgetRules";
-import { BUDGET_HISTORY_MONTHS, buildBudgetsOverview, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgets/budgetUtils";
+import { BUDGET_HISTORY_MONTHS, BUDGET_MONTH_PARAM, buildBudgetsOverview, previewBudgetRules, readBudgetMonthParam, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgets/budgetUtils";
 import { PlanningPageHeader } from "./planning/PlanningPageHeader";
 import { mergePlanningUpdate } from "./planning/planningTimelineUtils";
 import { formatMonthLabel, getCurrentMonthKey } from "./statement/statementPageShared";
@@ -43,7 +43,10 @@ export function BudgetsPage() {
     const navigate = useNavigate();
     const location = useLocation();
     const { budgetId } = useParams<{ budgetId?: string }>();
-    const [monthKey, setMonthKey] = useState(getCurrentMonthKey);
+    // O mês vive na URL: no mobile, abrir um orçamento troca a rota e remonta a página.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const monthKey = readBudgetMonthParam(searchParams.get(BUDGET_MONTH_PARAM)) ?? getCurrentMonthKey();
+    const setMonthKey = (nextMonthKey: string) => setSearchParams({ [BUDGET_MONTH_PARAM]: nextMonthKey }, { replace: true });
     const transactions = useFinanceTransactions(monthPeriod(monthKey, BUDGET_HISTORY_MONTHS - 1));
     const creditCardInvoices = useFinanceCreditCardInvoices();
     const budgets = planning.budgets;
@@ -86,8 +89,9 @@ export function BudgetsPage() {
     };
 
     const listPath = location.pathname.startsWith("/orcamentos") ? "/orcamentos" : "/budgets";
-    const openBudget = (id: string) => navigate(`${listPath}/${id}`);
-    const backToList = () => navigate(listPath);
+    const monthQuery = `?${BUDGET_MONTH_PARAM}=${monthKey}`;
+    const openBudget = (id: string) => navigate(`${listPath}/${id}${monthQuery}`);
+    const backToList = () => navigate(`${listPath}${monthQuery}`);
 
     const confirmDeleteBudget = (budget: PlanningBudget) => {
         openModal(

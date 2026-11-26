@@ -3,7 +3,7 @@ import type { Category, PlanningBudget, Transaction } from "../../../context/Fin
 import { normalizePlanningBudgets } from "../../../context/finance/planningBudgets";
 import { normalizeCreditCardInvoice, type CreditCardInvoice } from "../../../context/financeTypes";
 import { buildBudgetRuleContext, matchesBudgetRules } from "./budgetRules";
-import { buildBudgetsOverview, getBudgetHistoryPointStatus, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
+import { buildBudgetsOverview, getBudgetHistoryPointStatus, readBudgetMonthParam, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
 
 function category(id: string, parentId: string | null = null): Category {
     return {
@@ -308,5 +308,13 @@ describe("histórico do orçamento", () => {
         expect(point).toMatchObject({ amount: 100, spent: 0 });
         expect(getBudgetHistoryPointStatus(point, 80)).toBe("at_risk");
         expect(getBudgetHistoryPointStatus({ ...point, spent: 90 }, 80)).toBe("exceeded");
+    });
+});
+
+describe("mês na URL", () => {
+    it("aceita só yyyy-MM válido", () => {
+        expect(readBudgetMonthParam("2026-03")).toBe("2026-03");
+        expect(readBudgetMonthParam("2026-13")).toBeNull();
+        expect(readBudgetMonthParam(null)).toBeNull();
     });
 });
