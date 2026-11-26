@@ -498,13 +498,13 @@ export function usePlanningPage() {
 
     const openTransactionOnTransactionsPage = (transactionId: string) => {
         const transaction = transactions.find((item) => item.id === transactionId);
-        if (!transaction || transaction.type === "transfer") {
+        if (!transaction) {
             return;
         }
 
         goToPage("transactions", {
             page: "transactions",
-            tab: transaction.type === "income" ? "income" : "spending",
+            tab: transaction.type,
             selectedMonth: getMonthKeyFromDateValue(transaction.date),
             targetTransactionId: transaction.id,
         });
