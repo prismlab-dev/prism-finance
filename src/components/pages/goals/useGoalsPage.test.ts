@@ -45,4 +45,23 @@ describe("groupGoals", () => {
         expect(result.walletSections[0].visibleGoals.map((view) => view.goal.id)).toEqual(["viagem"]);
         expect(result.walletSections[0].free).toBe(800);
     });
+
+    it("mantém o livre em zero quando as reservas somam todo o saldo em centavos", () => {
+        const result = groupGoals({
+            wishItems: [goal("viagem"), goal("carro")],
+            wallets: [{ ...wallet, balance: 0.3 }],
+            balances: new Map([
+                ["viagem", { goalId: "viagem", taggedNet: 0.1, autoDeducted: 0, balance: 0.1 }],
+                ["carro", { goalId: "carro", taggedNet: 0.2, autoDeducted: 0, balance: 0.2 }],
+            ]),
+            categories: [],
+            budgets: [],
+            transactions: [],
+            currentMonthKey: "2026-11",
+            searchTerm: "",
+            sort: "price",
+        });
+
+        expect(result.walletSections[0].free).toBe(0);
+    });
 });
