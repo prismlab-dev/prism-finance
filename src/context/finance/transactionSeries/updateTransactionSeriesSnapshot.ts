@@ -65,7 +65,7 @@ export function updateTransactionSeriesSnapshot(params: UpdateTransactionSeriesS
         sourceWalletId: resolved.sourceWalletId, destinationWalletId: resolved.destinationWalletId, creditCardId: resolved.creditCardId,
     } : scope === "all" && [changes.description, changes.categoryId, changes.beneficiaryId, changes.notes].some((value) => value !== undefined)
         // The series view reads the purchase from the group.
-        ? buildPatchedMetadataGroup(snapshot, group, resolved) : group;
+        ? buildPatchedMetadataGroup(snapshot, group, resolved, changes) : group;
     // The series form sends every installment amount; the paid ones are not editable and keep theirs.
     const amounts = scope === "all" && group.transactionMode === "installment" ? draft.installmentAmounts ?? null : null;
     if (amounts?.some((value) => !Number.isFinite(value) || Math.round(value * 100) < 1)) throw new Error("Cada parcela precisa ter pelo menos R$ 0,01.");

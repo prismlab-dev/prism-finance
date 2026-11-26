@@ -92,16 +92,17 @@ export function goalIdForWallets(snapshot: FinanceSnapshot, goalId: string | nul
     return walletId && (walletId === sourceWalletId || walletId === destinationWalletId) ? goalId : null;
 }
 
-export function buildPatchedMetadataGroup(snapshot: FinanceSnapshot, group: TransactionGroup, resolved: ResolvedDraft): TransactionGroup {
-    const category = snapshot.categories.find((item) => item.id === resolved.categoryId) ?? null;
-    const beneficiary = snapshot.beneficiaries.find((item) => item.id === resolved.beneficiaryId) ?? null;
+/** Com `changes`, só os campos alterados chegam ao grupo; o resto pode ser sobrescrita da parcela aberta. */
+export function buildPatchedMetadataGroup(snapshot: FinanceSnapshot, group: TransactionGroup, resolved: ResolvedDraft, changes?: TransactionDraft): TransactionGroup {
+    const category = !changes || changes.categoryId !== undefined ? snapshot.categories.find((item) => item.id === resolved.categoryId) ?? null : null;
+    const beneficiary = !changes || changes.beneficiaryId !== undefined ? snapshot.beneficiaries.find((item) => item.id === resolved.beneficiaryId) ?? null : null;
     return {
         ...group,
         ...resolveCategoryFields(group, category, snapshot.categories),
         beneficiaryId: beneficiary?.id ?? group.beneficiaryId,
         beneficiaryName: beneficiary?.name ?? group.beneficiaryName,
-        title: resolved.title,
-        notes: resolved.notes,
+        title: !changes || changes.description !== undefined ? resolved.title : group.title,
+        notes: !changes || changes.notes !== undefined ? resolved.notes : group.notes,
     };
 }
 
