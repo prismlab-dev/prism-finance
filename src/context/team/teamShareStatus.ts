@@ -17,7 +17,8 @@ export function buildTeamShareStatus(expenses: TeamExpenseEntry[]): Map<string, 
     const pairKey = (from: string, to: string) => `${from}>${to}`;
     const settledCents = new Map<string, number>();
     expenses
-        .filter((entry) => entry.kind === "settlement" && entry.fromMemberId)
+        // Acerto pendente ainda não moveu dinheiro: não quita parte.
+        .filter((entry) => entry.kind === "settlement" && entry.fromMemberId && entry.status === "paid")
         .forEach((entry) => {
             const key = pairKey(entry.fromMemberId ?? "", entry.payerId);
             settledCents.set(key, (settledCents.get(key) ?? 0) + Math.round(entry.amount * 100));

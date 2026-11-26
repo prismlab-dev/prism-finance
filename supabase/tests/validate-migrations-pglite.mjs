@@ -99,6 +99,7 @@ const migrationNames = [
     "043_team_expense_rows_index.sql",
     "045_goals.sql",
     "046_goal_completion_guard.sql",
+    "048_team_expense_fixes.sql",
 ];
 
 let legacyRecurrences;
@@ -139,7 +140,7 @@ for (const migrationName of migrationNames) {
                 set search_path = public, pg_temp;
         `);
     }
-    const sql = await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8");
+    const sql = await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8").then((text) => text.replace(/\r\n/g, "\n"));
     await database.exec(sql);
     if (migrationName === "001_initial_finance_schema.sql") {
         // Match Supabase, which keeps pgcrypto outside the public schema.
@@ -652,6 +653,10 @@ async function validateTeams() {
     await commitPersonal([group("team-settle", "income", 45, { kind: "settlement", teamId, fromMemberId: memberId })], [tx("team-settle", 45)]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
     if (net(ownerId) !== 0 || net(memberId) !== 0) throw new Error(`settlement did not zero balances: ${JSON.stringify(view.balances)}`);
+    // Acerto pendente não moveu dinheiro: não abate a dívida.
+    await commitPersonal([group("team-settle-pending", "income", 10, { kind: "settlement", teamId, fromMemberId: memberId })], [{ ...tx("team-settle-pending", 10), status: "pending", paid_at: null }]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (net(ownerId) !== 0 || net(memberId) !== 0) throw new Error(`pending settlement changed balances: ${JSON.stringify(view.balances)}`);
     // Parte confirmada dentro da despesa (paidAt) não gera dívida nem transação nova.
     await commitPersonal([group("team-paid-share", "expense", 20, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0, paidAt: "2026-02-02T00:00:00Z" }] })], [tx("team-paid-share", 20)]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;

@@ -28,6 +28,11 @@ describe("buildTeamShareStatus", () => {
         expect(buildTeamShareStatus([entry]).get("e")?.[0]?.paid).toBe(true);
     });
 
+    it("acerto pendente não quita a parte", () => {
+        const pending = { ...settlement("s", "bia", "ana", 20), status: "pending" };
+        expect(buildTeamShareStatus([expense("e", "2026-11-01", "ana", [["bia", 20]]), pending]).get("e")?.[0]?.paid).toBe(false);
+    });
+
     it("acerto para outro credor não quita a parte", () => {
         const status = buildTeamShareStatus([expense("e", "2026-11-01", "ana", [["bia", 20]]), settlement("s", "bia", "caio", 20)]);
         expect(status.get("e")?.[0]?.paid).toBe(false);
