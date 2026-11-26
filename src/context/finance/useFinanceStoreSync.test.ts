@@ -29,8 +29,9 @@ const user: AppUser = {
     providerData: [],
     metadata: {},
 };
+let activeUser = user;
 vi.mock("../../hooks/useAuthListener", () => ({
-    useAuthListener: () => ({ user, loading: false, profileVersion: 0 }),
+    useAuthListener: () => ({ user: activeUser, loading: false, profileVersion: 0 }),
 }));
 
 vi.mock("../../supabase/finance", async (importOriginal) => ({
@@ -81,6 +82,7 @@ async function waitForStore() {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    activeUser = user;
     vi.stubGlobal("window", new EventTarget());
     vi.mocked(loadCurrentFamilyContext).mockResolvedValue(familyEmpty);
     vi.mocked(subscribeToFinanceRevisionChanges).mockImplementation((_userId, callback) => {
@@ -132,7 +134,7 @@ describe("sincronização pelo store financeiro", () => {
         notifyRealtime({ revision: 8, updatedAt: "2026-01-01T00:00:00Z", updatedBy: "outra-aba" });
         await vi.waitFor(() => expect(renderStore().wallets[0].initialBalance).toBe(250));
         family.resolve(familyEmpty);
-        await new Promise<void>((resolve) => setImmediate(resolve));
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
         expect(renderStore().wallets[0].initialBalance).toBe(250);
     });
@@ -155,8 +157,36 @@ describe("sincronização pelo store financeiro", () => {
         notifyRealtime({ revision: 9, updatedAt: "2026-01-01T00:00:00Z", updatedBy: "outra-aba" });
         commit.resolve({ revision: 8, data: walletData(250) });
         await vi.waitFor(() => expect(renderStore().sync.status).toBe("synced"));
-        await new Promise<void>((resolve) => setImmediate(resolve));
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
         expect(renderStore().wallets[0].initialBalance).toBe(450);
+    });
+
+    it("descarta a resposta incremental da conta anterior depois de trocar de conta", async () => {
+        const oldAccountUpdate = deferred<Awaited<ReturnType<typeof loadSupabaseFinanceIncrementally>>>();
+        const newUser = { ...user, uid: "outra-conta", email: "outra@example.test" };
+        load.mockImplementation(async (userId) => userId === newUser.uid
+            ? { revision: 2, data: walletData(200), tombstones: [] }
+            : { revision: 7, data: walletData(100), tombstones: [] });
+        const incremental = vi.mocked(loadSupabaseFinanceIncrementally);
+        incremental.mockReturnValue(oldAccountUpdate.promise);
+
+        renderStore();
+        await waitForStore();
+        notifyRealtime({ revision: 8, updatedAt: "2026-01-01T00:00:00Z", updatedBy: "outra-aba" });
+        await vi.waitFor(() => expect(incremental).toHaveBeenCalledTimes(1));
+
+        activeUser = newUser;
+        renderStore();
+        await vi.waitFor(() => {
+            const store = renderStore();
+            expect(store.loading).toBe(false);
+            expect(store.wallets[0].initialBalance).toBe(200);
+        });
+
+        oldAccountUpdate.resolve({ revision: 8, data: walletData(450), requiresFullReload: false });
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+        expect(renderStore().wallets[0].initialBalance).toBe(200);
     });
 });
