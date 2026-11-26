@@ -61,10 +61,10 @@ function StatusOptionContent({ option }: { option: StatusOption }) {
 
 function BulkFieldToggle({ checked, label, onChange }: { checked: boolean; label: string; onChange: (checked: boolean) => void }) {
     return (
-        <div className="mb-2 flex items-center gap-2 pl-1 text-sm text-white/75">
+        <label className="mb-2 flex cursor-pointer items-center gap-2 pl-1 text-sm text-white/75">
             <ToggleSwitch checked={checked} onChange={onChange} label={label} />
             {label}
-        </div>
+        </label>
     );
 }
 
