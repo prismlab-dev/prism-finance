@@ -1,5 +1,6 @@
 import type { Beneficiary, CreditCard, CreditCardInvoice, LedgerEntry, ReportPeriod, Transaction, Wallet } from "../../../context/FinanceContext";
 import { addMonths, format, parse } from "date-fns";
+import { parseAppDate } from "../../../lib/localDate";
 import { buildReportsDataset, formatMonthLabel, getInvoiceMonthKey, isScopedCardPurchase, roundToCents, type MonthReport } from "./planningReportsUtils";
 
 export interface AccountReportRow {
@@ -67,6 +68,12 @@ export function buildCardRows(period: ReportPeriod, transactions: Transaction[],
     });
 }
 
+/** Mês local ("yyyy-MM") do lançamento: createdAt é um instante UTC e o mês exibido é o do usuário. */
+function entryMonthKey(entry: LedgerEntry): string {
+    const date = parseAppDate(entry.createdAt);
+    return date ? format(date, "yyyy-MM") : entry.createdAt.slice(0, 7);
+}
+
 /** Saldo no fim de cada mês, a partir do último lançamento do razão (createdAt = data do pagamento). */
 export function buildBalanceTimeline(monthReports: MonthReport[], wallets: Wallet[], ledgerEntries: LedgerEntry[]): BalancePoint[] {
     const entriesByWallet = new Map<string, LedgerEntry[]>(wallets.map((wallet) => [wallet.id, []]));
@@ -76,7 +83,7 @@ export function buildBalanceTimeline(monthReports: MonthReport[], wallets: Walle
     const firstMonth = monthReports[0]?.monthKey;
     const firstEntryMonth = ledgerEntries
         .filter((entry) => entriesByWallet.has(entry.walletId))
-        .reduce<string | null>((min, entry) => (min === null || entry.createdAt.slice(0, 7) < min ? entry.createdAt.slice(0, 7) : min), null);
+        .reduce<string | null>((min, entry) => (min === null || entryMonthKey(entry) < min ? entryMonthKey(entry) : min), null);
     const leadMonths = firstMonth
         ? [3, 2, 1]
               .map((offset) => format(addMonths(parse(firstMonth, "yyyy-MM", new Date()), -offset), "yyyy-MM"))
@@ -93,7 +100,7 @@ export function buildBalanceTimeline(monthReports: MonthReport[], wallets: Walle
                 const entries = entriesByWallet.get(wallet.id) ?? [];
                 let balance = wallet.initialBalance;
                 entries.forEach((entry) => {
-                    if (entry.createdAt.slice(0, 7) <= report.monthKey) balance = entry.balanceAfter;
+                    if (entryMonthKey(entry) <= report.monthKey) balance = entry.balanceAfter;
                 });
                 return balance;
             }),
