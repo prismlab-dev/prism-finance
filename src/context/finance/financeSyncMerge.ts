@@ -1,8 +1,9 @@
-import type { SupabaseFinanceData } from "../../supabase/finance";
+import type { FinanceTombstone, SupabaseFinanceData } from "../../supabase/finance";
 import { createLedgerEntriesForPaidTransaction } from "./financeCore";
 import { reconcileGoalMerge } from "./goals/goalSyncMerge";
 import { mergeSeriesRevisions } from "./recurrence/mergeSeriesRevisions";
 import { rebaseLocalDeletions } from "./rebaseLocalDeletions";
+import { dropCreatesDeletedSinceBase, dropDanglingWalletReferences } from "./rebaseReferences";
 import { reconcileInvoicePaymentMerge } from "./reconcileInvoicePaymentMerge";
 
 function stableStringify(value: unknown): string {
@@ -102,8 +103,14 @@ export function mergeSupabaseFinanceData(params: {
     baseData: SupabaseFinanceData;
     remoteData: SupabaseFinanceData;
     targetData: SupabaseFinanceData;
+    /** Tombstones of the remote snapshot; with baseRevision they block replaying creates deleted since. */
+    tombstones?: FinanceTombstone[];
+    baseRevision?: number;
 }): SupabaseFinanceData {
-    const { baseData, remoteData, targetData } = rebaseLocalDeletions(params);
+    const withoutDeletedCreates = params.tombstones && params.baseRevision !== undefined
+        ? dropCreatesDeletedSinceBase({ baseData: params.baseData, targetData: params.targetData, tombstones: params.tombstones, baseRevision: params.baseRevision })
+        : params.targetData;
+    const { baseData, remoteData, targetData } = rebaseLocalDeletions({ ...params, targetData: withoutDeletedCreates });
 
     const merged: SupabaseFinanceData = {
         despesas: mergeValue(baseData.despesas, remoteData.despesas, targetData.despesas),
@@ -147,5 +154,5 @@ export function mergeSupabaseFinanceData(params: {
         const group = merged.transactionGroups.find((item) => item.id === transaction.groupId);
         if (group) merged.ledgerEntries.push(...createLedgerEntriesForPaidTransaction(transaction, group));
     }
-    return reconcileInvoicePaymentMerge(reconcileGoalMerge({ merged, baseData, remoteData, targetData }), remoteData);
+    return dropDanglingWalletReferences(reconcileInvoicePaymentMerge(reconcileGoalMerge({ merged, baseData, remoteData, targetData }), remoteData));
 }
