@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 import { useFinanceCreditCardInvoices, useFinanceStoredTransactions, type Transaction } from "../../context/FinanceContext";
+import type { CreditCardInvoice, StoredTransaction } from "../../context/finance/domainTypes";
 import { isEditableInScope } from "../../context/finance/transactionSeries/installmentScope";
 import { customInstallmentAmounts, NO_INSTALLMENT_OVERRIDES, spreadInstallmentDifference, type InstallmentOverrides } from "./installmentPreview";
 
@@ -15,8 +16,43 @@ export interface InstallmentSeriesEdit {
     wrapSetOverrides: (setOverrides: Dispatch<SetStateAction<InstallmentOverrides>>, amount: number) => Dispatch<SetStateAction<InstallmentOverrides>>;
     /** Redistribui o novo total entre as parcelas não digitadas. */
     spreadTotal: (amount: number, overrides: InstallmentOverrides) => InstallmentOverrides;
+    /** Valores por posição na prévia (sem as parcelas excluídas). */
     amounts: (amount: number, overrides: InstallmentOverrides) => number[];
+    /** Valores por número original da parcela, que é o que a gravação lê; confere a soma. */
+    installmentAmounts: (amount: number, overrides: InstallmentOverrides) => number[];
     selectedIndex: number;
+}
+
+export function buildInstallmentSeriesBase(storedTransactions: StoredTransaction[], selected: StoredTransaction, invoices: CreditCardInvoice[]) {
+    const parcels = storedTransactions.filter((item) => item.groupId === selected.groupId).sort((a, b) => (a.installmentNumber ?? 1) - (b.installmentNumber ?? 1));
+    const locked: InstallmentOverrides = {};
+    const initialOverrides: InstallmentOverrides = {};
+    // A prévia usa a posição: com uma parcela excluída, o número original deixa lacuna.
+    parcels.forEach((parcel, index) => {
+        const isLocked = parcel.status === "skipped" || !isEditableInScope(parcel, selected, "all", invoices);
+        initialOverrides[index] = { amount: parcel.amount, manual: isLocked };
+        if (isLocked) locked[index] = initialOverrides[index];
+    });
+    const firstOpen = parcels.findIndex((parcel) => parcel.status !== "skipped");
+    return {
+        locked,
+        initialOverrides,
+        total: parcels.reduce((cents, parcel) => cents + Math.round(parcel.amount * 100), 0) / 100,
+        countInput: String(parcels.length),
+        ignoredCount: firstOpen < 0 ? parcels.length : firstOpen,
+        lockedIndexes: new Set(Object.keys(locked).map(Number)),
+        selectedIndex: parcels.indexOf(selected),
+        numbers: parcels.map((parcel) => parcel.installmentNumber ?? 1),
+    };
+}
+
+/** Leva os valores por posição para o número original de cada parcela; a soma precisa bater com o total. */
+export function installmentAmountsByNumber(numbers: number[], positional: number[], total: number): number[] {
+    const sumCents = positional.reduce((sum, value) => sum + Math.round(value * 100), 0);
+    if (positional.length !== numbers.length || sumCents !== Math.round(total * 100)) throw new Error("A soma das parcelas não confere com o total.");
+    const byNumber: number[] = [];
+    numbers.forEach((number, index) => { byNumber[number - 1] = positional[index]; });
+    return byNumber;
 }
 
 export function useInstallmentSeriesEdit(transaction: Transaction | null, enabled: boolean): InstallmentSeriesEdit | null {
@@ -25,26 +61,7 @@ export function useInstallmentSeriesEdit(transaction: Transaction | null, enable
 
     const base = useMemo(() => {
         const selected = enabled && transaction ? storedTransactions.find((item) => item.id === transaction.id) : undefined;
-        if (!selected) return null;
-        const parcels = storedTransactions.filter((item) => item.groupId === selected.groupId).sort((a, b) => (a.installmentNumber ?? 1) - (b.installmentNumber ?? 1));
-        const locked: InstallmentOverrides = {};
-        const initialOverrides: InstallmentOverrides = {};
-        parcels.forEach((parcel) => {
-            const index = (parcel.installmentNumber ?? 1) - 1;
-            const isLocked = parcel.status === "skipped" || !isEditableInScope(parcel, selected, "all", invoices);
-            initialOverrides[index] = { amount: parcel.amount, manual: isLocked };
-            if (isLocked) locked[index] = initialOverrides[index];
-        });
-        const firstOpen = parcels.findIndex((parcel) => parcel.status !== "skipped");
-        return {
-            locked,
-            initialOverrides,
-            total: parcels.reduce((cents, parcel) => cents + Math.round(parcel.amount * 100), 0) / 100,
-            countInput: String(parcels.length),
-            ignoredCount: firstOpen < 0 ? parcels.length : firstOpen,
-            lockedIndexes: new Set(Object.keys(locked).map(Number)),
-            selectedIndex: (selected.installmentNumber ?? 1) - 1,
-        };
+        return selected ? buildInstallmentSeriesBase(storedTransactions, selected, invoices) : null;
     }, [enabled, invoices, storedTransactions, transaction]);
 
     const spreadTotal = useCallback(
@@ -66,5 +83,10 @@ export function useInstallmentSeriesEdit(transaction: Transaction | null, enable
         [base],
     );
 
-    return useMemo(() => (base ? { ...base, initialOverrides: base.initialOverrides, wrapSetOverrides, spreadTotal, amounts } : null), [amounts, base, spreadTotal, wrapSetOverrides]);
+    const installmentAmounts = useCallback(
+        (amount: number, overrides: InstallmentOverrides) => installmentAmountsByNumber(base?.numbers ?? [], amounts(amount, overrides), amount),
+        [amounts, base],
+    );
+
+    return useMemo(() => (base ? { ...base, initialOverrides: base.initialOverrides, wrapSetOverrides, spreadTotal, amounts, installmentAmounts } : null), [amounts, base, installmentAmounts, spreadTotal, wrapSetOverrides]);
 }
