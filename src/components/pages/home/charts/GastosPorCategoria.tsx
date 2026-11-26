@@ -19,6 +19,10 @@ interface CategoryGroup extends CategoryChartItem {
 
 const FALLBACK_COLOR = "#6B7280";
 
+function directSpendingKey(parentKey: string) {
+    return `${parentKey}:direct`;
+}
+
 function addTo(map: Map<string, CategoryChartItem>, item: CategoryChartItem) {
     const current = map.get(item.key);
     if (current) current.value += item.value;
@@ -76,7 +80,7 @@ export function GastosPorCategoria() {
                       icon: resolved?.icon ?? transaction.category.icon,
                       type,
                   }
-                : { key: `${parentKey}:direct`, label: "Sem subcategoria", value: transaction.value, color: parentColor, icon, type };
+                : { key: directSpendingKey(parentKey), label: "Sem subcategoria", value: transaction.value, color: parentColor, icon, type };
 
             const children = childrenByParent.get(parentKey) ?? new Map<string, CategoryChartItem>();
             addTo(children, child);
@@ -100,7 +104,7 @@ export function GastosPorCategoria() {
         });
 
     const share = (value: number) => (totalGastos > 0 ? (value / totalGastos) * 100 : 0);
-    const hasSubcategories = (group: CategoryGroup) => group.children.length > 1 || group.children[0]?.label !== "Sem subcategoria";
+    const hasSubcategories = (group: CategoryGroup) => group.children.some((child) => child.key !== directSpendingKey(group.key));
 
     const toggle = (key: string) =>
         setExpanded((current) => {
