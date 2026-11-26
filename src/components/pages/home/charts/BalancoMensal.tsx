@@ -58,7 +58,7 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
         const date = transactionSettlementDate(transaction);
         if (!date || date.getMonth() !== currentMonth || date.getFullYear() !== currentYear) continue;
         const day = date.getDate() - 1;
-        if (transaction.type === "income") {
+        if (transaction.type === "income" && transaction.systemKind !== "team_settlement") {
             dailyIncome[day] += transaction.value;
             incomes += transaction.value;
         } else if (transaction.type === "spending" && transaction.paymentMethod !== "credit_card") {

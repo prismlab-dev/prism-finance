@@ -60,7 +60,7 @@ export function useHeaderAmounts(): HeaderAmounts {
                     return acc;
                 }
 
-                if (transaction.type === "income") {
+                if (transaction.type === "income" && transaction.systemKind !== "team_settlement") {
                     acc.receitas += transaction.value;
                     return acc;
                 }
