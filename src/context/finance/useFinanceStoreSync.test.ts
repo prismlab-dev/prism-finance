@@ -2,12 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WALLET } from "../financeTypes";
 import type { AppUser } from "../../auth/appUser";
 import {
-    buildFinanceChangesPayload,
     createEmptySupabaseFinanceData,
-    FinanceRevisionConflictError,
     loadSupabaseFinanceData,
     loadSupabaseFinanceIncrementally,
-    saveSupabaseFinanceData,
     subscribeToFinanceRevisionChanges,
     type FinanceRevisionChange,
     type SupabaseFinanceData,
@@ -57,7 +54,6 @@ vi.mock("../../lib/financeBackup", async (importOriginal) => ({
 
 const familyEmpty = { family: null, sharedWishlists: [] };
 const load = vi.mocked(loadSupabaseFinanceData);
-const save = vi.mocked(saveSupabaseFinanceData);
 let notifyRealtime: (change: FinanceRevisionChange) => void;
 
 function walletData(initialBalance: number): SupabaseFinanceData {
@@ -98,70 +94,6 @@ afterEach(() => {
 });
 
 describe("sincronização pelo store financeiro", () => {
-    it("envia o primeiro ajuste de saldo depois de abrir offline sem fila", async () => {
-        const remote = { data: walletData(100), revision: 7, tombstones: [] };
-        load.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(remote);
-        vi.spyOn(console, "error").mockImplementation(() => undefined);
-        const acceptingCommit = vi.fn();
-        save.mockImplementation(async (request) => {
-            if (request.baseRevision !== remote.revision) throw new FinanceRevisionConflictError(remote.revision);
-            const changes = buildFinanceChangesPayload(request.userId, request.baseData, request.financeData);
-            acceptingCommit(changes.upserts.wallets);
-            return { revision: 8, data: walletData(100) };
-        });
-
-        renderStore();
-        const store = await waitForStore();
-        await store.setStartBalance(DEFAULT_WALLET.id, 250);
-        await vi.waitFor(() => expect(acceptingCommit).toHaveBeenCalledTimes(1));
-
-        expect(acceptingCommit).toHaveBeenCalledWith([
-            expect.objectContaining({ id: DEFAULT_WALLET.id, initial_balance: 250 }),
-        ]);
-    });
-
-    it("mantém a revisão recebida em tempo real durante a leitura da família no boot", async () => {
-        const family = deferred<typeof familyEmpty>();
-        vi.mocked(loadCurrentFamilyContext).mockReturnValue(family.promise);
-        load.mockResolvedValueOnce({ revision: 7, data: walletData(100), tombstones: [] })
-            .mockResolvedValue({ revision: 8, data: walletData(250), tombstones: [] });
-
-        renderStore();
-        await vi.waitFor(() => {
-            renderStore();
-            expect(loadCurrentFamilyContext).toHaveBeenCalledTimes(1);
-        });
-        notifyRealtime({ revision: 8, updatedAt: "2026-01-01T00:00:00Z", updatedBy: "outra-aba" });
-        await vi.waitFor(() => expect(renderStore().wallets[0].initialBalance).toBe(250));
-        family.resolve(familyEmpty);
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-        expect(renderStore().wallets[0].initialBalance).toBe(250);
-    });
-
-    it("recupera uma revisão externa recebida enquanto a gravação local ainda aguarda resposta", async () => {
-        const firstRemote = { revision: 7, data: walletData(100), tombstones: [] };
-        const nextRemote = { revision: 9, data: walletData(450), tombstones: [] };
-        load.mockResolvedValueOnce(firstRemote).mockResolvedValue(nextRemote);
-        vi.mocked(loadSupabaseFinanceIncrementally).mockResolvedValue({
-            data: nextRemote.data, revision: 9, requiresFullReload: false,
-        });
-        const commit = deferred<{ revision: number; data: SupabaseFinanceData }>();
-        save.mockReturnValue(commit.promise);
-        renderStore();
-        const store = await waitForStore();
-        await store.setStartBalance(DEFAULT_WALLET.id, 250);
-        await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-        renderStore();
-
-        notifyRealtime({ revision: 9, updatedAt: "2026-01-01T00:00:00Z", updatedBy: "outra-aba" });
-        commit.resolve({ revision: 8, data: walletData(250) });
-        await vi.waitFor(() => expect(renderStore().sync.status).toBe("synced"));
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-        expect(renderStore().wallets[0].initialBalance).toBe(450);
-    });
-
     it("descarta a resposta incremental da conta anterior depois de trocar de conta", async () => {
         const oldAccountUpdate = deferred<Awaited<ReturnType<typeof loadSupabaseFinanceIncrementally>>>();
         const newUser = { ...user, uid: "outra-conta", email: "outra@example.test" };

@@ -253,6 +253,11 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const [financeLoading, setFinanceLoading] = useState(true);
 
     const profileRef = useRef(profile);
+    // Dono ativo: leituras iniciadas por outra conta são descartadas depois de cada await.
+    const activeUserIdRef = useRef(user?.uid ?? null);
+    useEffect(() => {
+        activeUserIdRef.current = user?.uid ?? null;
+    }, [user?.uid]);
     const walletsRef = useRef(wallets);
     const familyRef = useRef(family);
     const sharedWishlistsRef = useRef(sharedWishlists);
@@ -681,15 +686,18 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 return;
             }
 
+            const ownerId = user.uid;
+            const isCurrentOwner = () => activeUserIdRef.current === ownerId;
             try {
                 const acknowledgedData = lastAcknowledgedDataRef.current;
                 const incremental = acknowledgedData
                     ? await loadSupabaseFinanceIncrementally(acknowledgedData, currentRevisionRef.current, teamId)
                     : null;
+                if (!isCurrentOwner()) return;
                 const loadedFinance = !incremental || incremental.requiresFullReload
-                    ? await loadFinanceData(user.uid)
+                    ? await loadFinanceData(ownerId)
                     : { data: incremental.data, revision: incremental.revision, tombstones: [] };
-                if (loadedFinance.revision <= currentRevisionRef.current) {
+                if (!isCurrentOwner() || loadedFinance.revision <= currentRevisionRef.current) {
                     return;
                 }
                 if (getPendingSyncData()) {
