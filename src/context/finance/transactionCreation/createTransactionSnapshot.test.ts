@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { updateTransactionSeriesSnapshot } from "../transactionSeries/updateTransactionSeriesSnapshot";
 import { createTransactionSnapshot } from "./createTransactionSnapshot";
 import { fixtureCard, fixtureSnapshot, fixtureWallet } from "../financeTestFixtures";
 import { projectOccurrences } from "../recurrence/projectOccurrences";
@@ -74,5 +75,24 @@ describe("transaction creation through the domain entry point", () => {
         expect(forecast.creditCardInvoices[0].totalAmount).toBe(0);
         expect(posted.transactions[0].commitment).toBe("posted");
         expect(posted.creditCardInvoices[0].totalAmount).toBe(100);
+    });
+});
+
+describe("transferências exigem duas carteiras distintas", () => {
+    const other = { ...fixtureWallet, id: "wallet-other", name: "Outra" };
+    const two = () => ({ ...empty(), wallets: [fixtureWallet, other] });
+    const transfer: TransactionDraft = { ...draft, type: "transfer", inWallet: fixtureWallet.id };
+
+    it("rejeita transferência sem destino ou com destino igual à origem", () => {
+        expect(() => createTransactionSnapshot(two(), { ...transfer, destinationWalletId: null }, options)).toThrow(/duas carteiras/);
+        expect(() => createTransactionSnapshot(two(), { ...transfer, destinationWalletId: fixtureWallet.id }, options)).toThrow(/duas carteiras/);
+    });
+    it("aceita transferência entre carteiras distintas", () => {
+        const created = createTransactionSnapshot(two(), { ...transfer, destinationWalletId: other.id }, options);
+        expect(created.transactionGroups[0]).toMatchObject({ type: "transfer", sourceWalletId: fixtureWallet.id, destinationWalletId: other.id });
+    });
+    it("rejeita remover o destino na edição", () => {
+        const created = createTransactionSnapshot(two(), { ...transfer, destinationWalletId: other.id }, options);
+        expect(() => updateTransactionSeriesSnapshot({ snapshot: created, transactionId: draft.id!, scope: "single", draft: { destinationWalletId: null } })).toThrow(/duas carteiras/);
     });
 });

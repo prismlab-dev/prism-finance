@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, CircleSlash, ReceiptText, Tags, X } from "lucide-react";
+import { ArrowRight, ReceiptText, Tags, X } from "lucide-react";
 import { type Tag, type Transaction, type Wallet, useFinanceSession } from "../../context/FinanceContext";
 import { useModal } from "../../context/ModalContext";
 import { AnimatedTransactionFormPanel } from "./AnimatedTransactionFormPanel";
@@ -25,18 +25,6 @@ interface TransferFormProps {
 interface WalletOption extends ComboboxOptionBase { wallet: Wallet }
 interface TagOption extends ComboboxOptionBase { tag: Tag }
 
-type DestinationWalletOption =
-    | (ComboboxOptionBase & { kind: "none" })
-    | (ComboboxOptionBase & { kind: "wallet"; wallet: Wallet });
-
-function NoWalletOptionContent() {
-    return <div className="flex items-center gap-2"><span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.04] text-white/65"><CircleSlash size={14} /></span><span className="truncate">Nenhuma carteira</span></div>;
-}
-
-function DestinationWalletOptionContent({ option }: { option: DestinationWalletOption }) {
-    return option.kind === "none" ? <NoWalletOptionContent /> : <WalletOptionContent option={option} />;
-}
-
 export function TransferForm({ prefill, transaction, activeTab = "simple" }: TransferFormProps) {
     const { closeModal } = useModal();
     const { user } = useFinanceSession();
@@ -47,10 +35,7 @@ export function TransferForm({ prefill, transaction, activeTab = "simple" }: Tra
     const details = useTransactionDetails({ transactionId: form.transactionId, userId: user?.uid, loadExisting: form.isEditing });
 
     const sourceWalletOptions = useMemo<WalletOption[]>(() => form.sourceWallets.map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name, wallet })), [form.sourceWallets]);
-    const destinationWalletOptions = useMemo<DestinationWalletOption[]>(() => [
-        { id: "none", label: "Nenhuma carteira", searchText: "nenhuma carteira fora externo sem destino", kind: "none" },
-        ...form.sourceWallets.filter((wallet) => wallet.id !== form.sourceWalletId).map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name, wallet, kind: "wallet" as const })),
-    ], [form.sourceWalletId, form.sourceWallets]);
+    const destinationWalletOptions = useMemo<WalletOption[]>(() => sourceWalletOptions.filter((option) => option.id !== form.sourceWalletId), [form.sourceWalletId, sourceWalletOptions]);
     const tagOptions = useMemo<TagOption[]>(() => form.tags.filter((tag) => tag.isActive || form.selectedTagIds.includes(tag.id)).map((tag) => ({ id: tag.id, label: tag.name, searchText: tag.name, tag })), [form.selectedTagIds, form.tags]);
 
     const runSubmit = async () => {
@@ -103,7 +88,7 @@ export function TransferForm({ prefill, transaction, activeTab = "simple" }: Tra
                             <div className="grid grid-cols-1 items-end gap-2 md:grid-cols-[1fr_auto_1fr]">
                                 <SingleSelectCombobox hideLabel label="Sai de" value={form.sourceWalletId} placeholder="Selecione a origem" emptyMessage="Nenhuma carteira encontrada." options={sourceWalletOptions} onChange={form.setSourceWalletId} renderOptionContent={(option) => <WalletOptionContent option={option} />} disabled={submitting} />
                                 <div className="hidden h-[50px] items-center justify-center text-white/45 md:flex"><ArrowRight size={18} /></div>
-                                <SingleSelectCombobox hideLabel label="Entra em" value={form.destinationWalletId ?? "none"} placeholder="Selecione o destino" emptyMessage="Nenhuma carteira encontrada." options={destinationWalletOptions} onChange={(value) => form.setDestinationWalletId(value === "none" ? null : value)} renderOptionContent={(option) => <DestinationWalletOptionContent option={option} />} disabled={submitting} />
+                                <SingleSelectCombobox hideLabel label="Entra em" value={form.destinationWalletId ?? ""} placeholder="Selecione o destino" emptyMessage="Nenhuma carteira encontrada." options={destinationWalletOptions} onChange={form.setDestinationWalletId} renderOptionContent={(option) => <WalletOptionContent option={option} />} disabled={submitting} />
                             </div>
                             <TransactionGoalField walletIds={[form.sourceWalletId, form.destinationWalletId]} value={form.goalId} onChange={form.setGoalId} savedGoalId={transaction?.goalId} disabled={submitting} />
                             <IconTextField ariaLabel="Descrição" placeholder="Descrição da transferência" value={form.description} onChange={form.setDescription} disabled={submitting} maxLength={160} />

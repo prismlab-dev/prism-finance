@@ -2,6 +2,8 @@ import type { Beneficiary, Category, TransactionDraft, TransactionGroup, Wallet 
 import { DEFAULT_BENEFICIARY_ID, DEFAULT_WALLET_ID, SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID } from "./domainConstants";
 import { getLocalTodayDate } from "../../lib/localDate";
 
+export const TRANSFER_WALLETS_ERROR = "Selecione duas carteiras diferentes para a transferência.";
+
 export function roundToCents(value: number): number {
     return Math.round(value * 100) / 100;
 }

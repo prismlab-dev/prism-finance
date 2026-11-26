@@ -128,7 +128,12 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             return false;
         }
 
-        if (destinationWalletId && destinationWalletId === sourceWalletId) {
+        if (!destinationWalletId) {
+            setErrorMessage("Selecione a carteira de destino.");
+            return false;
+        }
+
+        if (destinationWalletId === sourceWalletId) {
             setErrorMessage("A carteira de destino deve ser diferente da origem.");
             return false;
         }
