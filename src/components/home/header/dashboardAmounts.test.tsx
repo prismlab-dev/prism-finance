@@ -47,3 +47,17 @@ describe("totais do dashboard", () => {
         expect(renderToStaticMarkup(<HeaderTotals />)).toContain(">0/50<");
     });
 });
+
+describe("data efetiva no cabeçalho", () => {
+    it("conta a conta agendada no mês anterior e paga neste mês pela data de pagamento", () => {
+        const today = getLocalTodayDate();
+        const [year, month] = today.split("-").map(Number);
+        const previousMonth = new Date(year, month - 2, 10);
+        const scheduled = `${previousMonth.getFullYear()}-${String(previousMonth.getMonth() + 1).padStart(2, "0")}-10`;
+        const paidLate = { ...makePaidTransaction(), type: "spending" as const, date: scheduled, value: 70 };
+        const paidEarlyForLastMonth = { ...paidLate, id: "early", date: today, meta: { ...paidLate.meta, atualizado_em: previousMonth.toISOString() }, value: 30 };
+        vi.mocked(useFinanceTransactions).mockReturnValue([paidLate, paidEarlyForLastMonth]);
+
+        expect(renderToStaticMarkup(<HeaderTotals />)).toContain(">0/70<");
+    });
+});
