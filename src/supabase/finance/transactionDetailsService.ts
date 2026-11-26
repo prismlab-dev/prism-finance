@@ -142,12 +142,11 @@ async function removeAttachment(userId: string, attachment: TransactionAttachmen
 export async function saveTransactionDetails({ userId, transactionId, annotation, files, attachmentsToRemove }: SaveTransactionDetailsParams): Promise<TransactionDetails> {
     const client = getSupabaseClient();
     await waitForTransactionPersistence(userId, transactionId);
-    const normalizedAnnotation = annotation.trim();
     const detailsResult = await client.from(DETAILS_TABLE).upsert(
         {
             user_id: userId,
             transaction_id: transactionId,
-            annotation: normalizedAnnotation || null,
+            annotation: annotation.trim() || null,
             updated_at: new Date().toISOString(),
         },
         { onConflict: "user_id,transaction_id" },
@@ -157,21 +156,21 @@ export async function saveTransactionDetails({ userId, transactionId, annotation
         throw detailsResult.error;
     }
 
-    const uploadedAttachments: TransactionAttachment[] = [];
+    const uploadedIds = new Set<string>();
     for (const file of files) {
-        uploadedAttachments.push(await uploadAttachment(userId, transactionId, file));
+        uploadedIds.add((await uploadAttachment(userId, transactionId, file)).id);
     }
 
+    // O mesmo arquivo readicionado tem o mesmo ID: removê-lo apagaria o que acabou de subir.
     for (const attachment of attachmentsToRemove) {
-        await removeAttachment(userId, attachment);
+        if (!uploadedIds.has(attachment.id)) {
+            await removeAttachment(userId, attachment);
+        }
     }
 
     const refreshed = await loadTransactionDetails(userId, transactionId);
     window.dispatchEvent(new Event(TRANSACTION_DETAILS_CHANGED_EVENT));
-    return {
-        annotation: refreshed.annotation,
-        attachments: refreshed.attachments.length > 0 ? refreshed.attachments : uploadedAttachments,
-    };
+    return refreshed;
 }
 
 export async function createTransactionAttachmentDownloadUrl(storagePath: string): Promise<string> {
