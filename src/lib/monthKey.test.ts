@@ -22,6 +22,12 @@ describe("monthKey", () => {
         expect(shiftMonth("2026-03", 14)).toBe("2027-05");
     });
 
+    it("preserva anos de quatro dígitos com zeros à esquerda", () => {
+        expect(monthKeyToDate("0099-12")?.getFullYear()).toBe(99);
+        expect(shiftMonth("0099-12", 1)).toBe("0100-01");
+        expect(shiftMonth("0100-01", -1)).toBe("0099-12");
+    });
+
     it("usa o mês atual quando a chave é inválida", () => {
         expect(shiftMonth("invalido", 1)).toBe(getCurrentMonthKey());
     });

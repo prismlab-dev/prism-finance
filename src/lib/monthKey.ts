@@ -7,7 +7,7 @@ const monthLabelFormatter = new Intl.DateTimeFormat("pt-BR", {
 
 export interface ParsedMonthKey {
     year: number;
-    /** Índice 0-11, compatível com `new Date(year, monthIndex, 1)`. */
+    /** Índice do mês de 0 a 11. */
     monthIndex: number;
 }
 
@@ -17,7 +17,8 @@ export function padMonthPart(value: number): string {
 
 /** Converte uma data em chave `YYYY-MM` usando o fuso local. */
 export function getCurrentMonthKey(referenceDate = new Date()): string {
-    return `${referenceDate.getFullYear()}-${padMonthPart(referenceDate.getMonth() + 1)}`;
+    const year = String(referenceDate.getFullYear()).padStart(4, "0");
+    return `${year}-${padMonthPart(referenceDate.getMonth() + 1)}`;
 }
 
 export function parseMonthKey(monthKey: string): ParsedMonthKey | null {
@@ -35,10 +36,17 @@ export function parseMonthKey(monthKey: string): ParsedMonthKey | null {
     return { year, monthIndex: month - 1 };
 }
 
+function createMonthStart(year: number, monthIndex: number): Date {
+    // O construtor Date interpreta os anos de 0 a 99 como 1900 a 1999.
+    const date = new Date(2000, 0, 1);
+    date.setFullYear(year, monthIndex, 1);
+    return date;
+}
+
 /** Primeiro dia do mês da chave, ou `null` se a chave for inválida. */
 export function monthKeyToDate(monthKey: string): Date | null {
     const parsed = parseMonthKey(monthKey);
-    return parsed ? new Date(parsed.year, parsed.monthIndex, 1) : null;
+    return parsed ? createMonthStart(parsed.year, parsed.monthIndex) : null;
 }
 
 /** Desloca a chave em `offset` meses; chave inválida cai para o mês atual. */
@@ -48,7 +56,7 @@ export function shiftMonth(monthKey: string, offset: number): string {
         return getCurrentMonthKey();
     }
 
-    return getCurrentMonthKey(new Date(parsed.year, parsed.monthIndex + offset, 1));
+    return getCurrentMonthKey(createMonthStart(parsed.year, parsed.monthIndex + offset));
 }
 
 /** Rótulo longo em pt-BR ("Março de 2026"); devolve a própria chave se for inválida. */
