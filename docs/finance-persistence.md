@@ -66,7 +66,7 @@ O papel de um novo membro é sempre `member`, definido no PostgreSQL. O aceite e
 5. Execute `supabase test db` no ambiente local/staging.
 6. Compare contagens, saldos e faturas por usuário antes/depois.
 7. Monitore conflitos e `finance_change_log` durante o rollout.
-8. Atualizações Realtime/cross-tab usam `load_finance_changes(since_revision, revision_limit)`; a paginação ocorre por revisões completas, nunca cortando uma transação no meio. Boot inicial, conflitos e qualquer lacuna (`requires_full_reload`) usam o snapshot atômico como fallback seguro.
+8. Atualizações Realtime/cross-tab usam `load_finance_changes(since_revision, revision_limit)`; cada resposta cobre de `since_revision` até a revisão atual (`revision_limit` é ignorado), porque linhas e tombstones guardam só a última versão e uma página cortada no meio não reconstruiria upserts sobrescritos nem exclusões desfeitas. Boot inicial, conflitos e qualquer lacuna (`requires_full_reload`) usam o snapshot atômico como fallback seguro.
 
 A migration `015` também troca projeções linha a linha por lotes e move a fila pendente do `localStorage` para IndexedDB.
 
