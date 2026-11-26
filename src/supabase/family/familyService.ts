@@ -41,6 +41,7 @@ interface SharedWishlistRow {
         image_url: string | null;
         created_at: string;
         is_active: boolean;
+        status?: string;
         category_label: string;
         category_icon: string;
         category_color: string | null;
@@ -104,7 +105,7 @@ function normalizeSharedPriority(value: number | string): 1 | 2 | 3 {
     return priority === 1 || priority === 2 || priority === 3 ? priority : 2;
 }
 
-function fromSharedWishlistRow(row: SharedWishlistRow): SharedWishlistSnapshot {
+export function fromSharedWishlistRow(row: SharedWishlistRow): SharedWishlistSnapshot {
     return {
         owner: { uid: row.owner.uid, name: row.owner.name, isCurrentUser: row.owner.is_current_user },
         items: (row.items ?? []).map((item) => ({
@@ -116,6 +117,7 @@ function fromSharedWishlistRow(row: SharedWishlistRow): SharedWishlistSnapshot {
             imageUrl: item.image_url,
             createdAt: item.created_at,
             isActive: item.is_active,
+            status: item.status === "completed" ? "completed" : "active",
             categoryLabel: item.category_label,
             categoryIcon: item.category_icon,
             categoryColor: item.category_color,

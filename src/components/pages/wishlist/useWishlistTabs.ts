@@ -72,6 +72,7 @@ export function useWishlistTabs() {
                 imageUrl: item.imageUrl,
                 createdAt: item.createdAt,
                 isActive: item.isActive,
+                status: item.status,
                 categoryLabel: categoryNameById.get(item.categoryId) ?? "Categoria removida",
                 categoryIcon: categoryIconById.get(item.categoryId) ?? "",
                 categoryColor: categoryColorById.get(item.categoryId) ?? null,

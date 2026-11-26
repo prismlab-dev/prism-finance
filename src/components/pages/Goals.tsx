@@ -81,12 +81,15 @@ export function GoalsPage() {
             {isOwn ? <GoalsToolbar searchTerm={searchTerm} onSearchChange={setSearchTerm} sort={sort} onSortChange={setSort} /> : null}
 
             {!isOwn ? (
-                <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                    {activeWishlist.items.length === 0 ? <p className="text-sm text-white/50">{activeWishlist.owner.name} ainda não criou metas.</p> : null}
-                    {activeWishlist.items.map((item) => (
-                        <WishlistItemCard key={item.id} item={item} isEditable={false} projectionMonth={null} onEdit={() => undefined} onContextMenu={() => undefined} onOpenProjectionMonth={() => undefined} />
-                    ))}
-                </div>
+                <section className="flex flex-col gap-3">
+                    <p className="text-xs text-white/50">Metas compartilhadas por {activeWishlist.owner.name} · somente leitura. Carteira, saldo e valores pagos não são compartilhados.</p>
+                    <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                        {activeWishlist.items.length === 0 ? <p className="text-sm text-white/50">{activeWishlist.owner.name} ainda não criou metas.</p> : null}
+                        {activeWishlist.items.map((item) => (
+                            <WishlistItemCard key={item.id} item={item} isEditable={false} projectionMonth={null} onEdit={() => undefined} onContextMenu={() => undefined} onOpenProjectionMonth={() => undefined} />
+                        ))}
+                    </div>
+                </section>
             ) : isEmpty && searchTerm.trim() ? (
                 <p className="py-10 text-center text-sm text-white/50">Nenhuma meta encontrada para essa busca.</p>
             ) : isEmpty ? (

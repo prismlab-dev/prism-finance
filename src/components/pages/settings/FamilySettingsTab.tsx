@@ -72,7 +72,7 @@ export function FamilySettingsTab() {
             setInviteCodeInput("");
             setFeedback({
                 type: "success",
-                message: "Convite aceito. A wishlist da familia ja foi conectada a sua conta.",
+                message: "Convite aceito. As metas da familia agora aparecem em Metas, em modo somente leitura.",
             });
         } catch (error) {
             setFeedback({
