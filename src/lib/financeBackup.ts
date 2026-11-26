@@ -112,19 +112,26 @@ function removeLegacyFinanceBackups(uid: string): void {
     }
 }
 
+function countBackupCollection(collection: unknown): number {
+    if (!Array.isArray(collection)) {
+        throw new Error("O arquivo de backup contém uma coleção de dados inválida.");
+    }
+    return collection.length;
+}
+
 export function summarizeFinanceSnapshot(finance: FinanceSnapshot): FinanceBackupStats {
     return {
-        wallets: finance.wallets.length,
-        creditCards: finance.creditCards.length,
-        creditCardInvoices: finance.creditCardInvoices.length,
-        transactionGroups: finance.transactionGroups.length,
-        transactions: finance.transactions.length,
-        ledgerEntries: finance.ledgerEntries.length,
-        beneficiaries: finance.beneficiaries.length,
-        categories: finance.categories.length,
-        tags: finance.tags.length,
-        wishItems: finance.wishItems.length,
-        transactionTags: finance.transactionTags.length,
+        wallets: countBackupCollection(finance.wallets),
+        creditCards: countBackupCollection(finance.creditCards),
+        creditCardInvoices: countBackupCollection(finance.creditCardInvoices),
+        transactionGroups: countBackupCollection(finance.transactionGroups),
+        transactions: countBackupCollection(finance.transactions),
+        ledgerEntries: countBackupCollection(finance.ledgerEntries),
+        beneficiaries: countBackupCollection(finance.beneficiaries),
+        categories: countBackupCollection(finance.categories),
+        tags: countBackupCollection(finance.tags),
+        wishItems: countBackupCollection(finance.wishItems),
+        transactionTags: countBackupCollection(finance.transactionTags),
     };
 }
 
