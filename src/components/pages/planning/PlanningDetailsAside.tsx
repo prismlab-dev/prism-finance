@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, CalendarClock, CreditCard as CreditCardIcon, Gift, Gauge, Search } from "lucide-react";
+import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, CalendarClock, CreditCard as CreditCardIcon, Gift, Gauge, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { WishItem } from "../../../context/FinanceContext";
 import type { BudgetProjectionItem, IncomeItem, InheritedExpenseItem, MonthProjection, PlanningPanel, SimulatedExpenseItem, SimulatedIncomeItem } from "./planningTimelineTypes";
@@ -80,6 +80,10 @@ function getPanelTitle(panel: PlanningPanel): string {
         return "Despesas";
     }
 
+    if (panel === "movements") {
+        return "Movimentações";
+    }
+
     return "Projeções";
 }
 
@@ -120,7 +124,6 @@ export function PlanningDetailsAside({
         const isActive = target.itemType === "wishlist" ? target.isActive : !target.item.isDisabled;
         const isNormalItem = target.itemType !== "wishlist" && target.variant === "normal";
         const isNormalExpenseInvoice = isNormalItem && target.itemType === "expense" && target.item.source === "invoice";
-        const isNormalTransfer = isNormalItem && target.item.source === "transfer";
         const invoiceItem = target.itemType === "expense" && target.variant === "normal" && target.item.source === "invoice" ? target.item : null;
         const isGhostInvoice = Boolean(invoiceItem?.movedToMonthKey);
         const isMovedInvoice = isGhostInvoice || (invoiceItem?.dueMonthKey !== undefined && invoiceItem.dueMonthKey !== selectedMonth?.monthKey);
@@ -135,11 +138,9 @@ export function PlanningDetailsAside({
             editLabel: isNormalItem
                 ? isNormalExpenseInvoice
                     ? "Abrir fatura"
-                    : isNormalTransfer
-                      ? "Abrir transferência"
-                      : target.itemType === "income"
-                        ? "Abrir receita"
-                        : "Abrir despesa"
+                    : target.itemType === "income"
+                      ? "Abrir receita"
+                      : "Abrir despesa"
                 : undefined,
         });
     }, [contextMenuState, selectedMonth?.monthKey]);
@@ -270,7 +271,6 @@ export function PlanningDetailsAside({
                             amount={item.amount}
                             iconName={item.iconName}
                             iconTone="income"
-                            customIcon={item.source === "transfer" ? ArrowRightLeft : undefined}
                             active={!item.isDisabled}
                             onToggle={onToggleIncome}
                             onContextMenu={(event) =>
@@ -301,7 +301,7 @@ export function PlanningDetailsAside({
                             iconTone="expense"
                             active={!item.isDisabled}
                             onToggle={onToggleInheritedExpense}
-                            customIcon={item.source === "invoice" ? CreditCardIcon : item.source === "transfer" ? ArrowRightLeft : undefined}
+                            customIcon={item.source === "invoice" ? CreditCardIcon : undefined}
                             onContextMenu={(event) =>
                                 handleProjectionContextMenu(event, {
                                     itemType: "expense",
@@ -329,6 +329,39 @@ export function PlanningDetailsAside({
                             }
                         />
                     ))}
+                </>
+            );
+        }
+
+        if (selectedPanel === "movements") {
+            const sections = [
+                { kind: "transfer", title: "Transferências" },
+                { kind: "team_settlement", title: "Acertos de equipe" },
+            ] as const;
+            const movementItems = selectedMonth.movementItems.filter((item) => matchesSearch(item.label));
+            return (
+                <>
+                    {selectedMonth.movementItems.length > 0 && movementItems.length === 0 ? noResults : null}
+                    {selectedMonth.movementItems.length === 0 ? <p className={EMPTY_STATE_CLASS_NAME}>Nenhuma transferência ou acerto neste mês.</p> : null}
+                    {sections.map(({ kind, title }) => {
+                        const items = movementItems.filter((item) => item.kind === kind);
+                        return items.length > 0 ? (
+                            <PlanningDetailsSection key={kind} title={title} tone="neutral">
+                                {items.map((item) => (
+                                    <PlanningListRow
+                                        key={item.id}
+                                        label={item.label}
+                                        amount={item.amount}
+                                        iconName={null}
+                                        iconTone="neutral"
+                                        customIcon={kind === "transfer" ? ArrowRightLeft : Users}
+                                        valueClassName={item.amount < 0 ? "text-red-200" : "text-emerald-200"}
+                                        onClick={() => onOpenTransaction(item.transactionId)}
+                                    />
+                                ))}
+                            </PlanningDetailsSection>
+                        ) : null;
+                    })}
                 </>
             );
         }

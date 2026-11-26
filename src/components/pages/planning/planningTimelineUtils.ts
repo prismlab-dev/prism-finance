@@ -28,11 +28,9 @@ import {
 } from "./planningTimelineTypes";
 
 const MONTH_KEY_FORMAT = "yyyy-MM";
-const TRANSFER_ICON_NAME = "arrow-right-left";
 const INHERITED_EXPENSE_SOURCE_ORDER: Record<InheritedExpenseItem["source"], number> = {
     transaction: 0,
-    transfer: 1,
-    invoice: 2,
+    invoice: 1,
 };
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
@@ -213,10 +211,18 @@ function getMonthReality(params: {
     let walletSpendings = 0;
     const incomeItems: MonthReality["incomeItems"] = [];
     const inheritedItems: MonthReality["inheritedItems"] = [];
+    const movementItems: MonthReality["movementItems"] = [];
 
     for (const transaction of transactions) {
         const cashDate = transaction.status === "paid" ? transactionSettlementDate(transaction) : parseAppDate(transaction.date);
         if (transaction.isNonCashSettlement || !isIncludedStatus(transaction.status) || !cashDate || format(cashDate, MONTH_KEY_FORMAT) !== monthKey) {
+            continue;
+        }
+
+        if (transaction.type === "income" && transaction.systemKind === "team_settlement") {
+            if (activeWalletIds.has(transaction.inWallet)) {
+                movementItems.push({ id: `team-settlement:${transaction.id}`, kind: "team_settlement", transactionId: transaction.id, label: getTransactionDisplayName(transaction), amount: roundToCents(transaction.value) });
+            }
             continue;
         }
 
@@ -237,30 +243,12 @@ function getMonthReality(params: {
         }
 
         if (transaction.type === "transfer") {
-            if (transaction.destinationWalletId !== null && activeWalletIds.has(transaction.destinationWalletId)) {
-                income += transaction.value;
-                incomeItems.push({
-                    id: `income-transfer:${transaction.id}`,
-                    source: "transfer",
-                    transactionId: transaction.id,
-                    label: getTransactionDisplayName(transaction),
-                    amount: roundToCents(transaction.value),
-                    iconName: TRANSFER_ICON_NAME,
-                    isDisabled: disabledIncomeIds.has(`income-transfer:${transaction.id}`),
-                });
-            }
-
+            const label = getTransactionDisplayName(transaction);
             if (activeWalletIds.has(transaction.inWallet)) {
-                walletSpendings += transaction.value;
-                inheritedItems.push({
-                    id: `transfer:${transaction.id}`,
-                    source: "transfer",
-                    transactionId: transaction.id,
-                    label: getTransactionDisplayName(transaction),
-                    amount: roundToCents(transaction.value),
-                    iconName: TRANSFER_ICON_NAME,
-                    isDisabled: disabledInheritedExpenseIds.has(`transfer:${transaction.id}`),
-                });
+                movementItems.push({ id: `transfer-out:${transaction.id}`, kind: "transfer", transactionId: transaction.id, label, amount: -roundToCents(transaction.value) });
+            }
+            if (transaction.destinationWalletId !== null && activeWalletIds.has(transaction.destinationWalletId)) {
+                movementItems.push({ id: `transfer-in:${transaction.id}`, kind: "transfer", transactionId: transaction.id, label, amount: roundToCents(transaction.value) });
             }
             continue;
         }
@@ -348,6 +336,8 @@ function getMonthReality(params: {
         disabledInheritedExpenses,
         inheritedItems,
         movedInvoiceItems,
+        movementItems,
+        movementNet: sumAmounts(movementItems),
     };
 }
 
@@ -482,8 +472,8 @@ export function buildTimelineProjection(params: {
             const simulatedIncome = roundToCents(sumAmounts(simulatedIncomeItems.filter((item) => !item.isDisabled)));
             const simulatedExpenses = roundToCents(sumAmounts(simulatedExpenseItems.filter((item) => !item.isDisabled)) + sumAmounts(wishlistExpenseItems) + sumAmounts(budgetExpenseItems));
             const currentIncome = roundToCents(reality.activeIncome + simulatedIncome);
-            const originalMonthBalance = roundToCents(reality.originalIncome - reality.inheritedExpenses);
-            const currentMonthBalance = roundToCents(currentIncome - reality.activeInheritedExpenses - simulatedExpenses);
+            const originalMonthBalance = roundToCents(reality.originalIncome - reality.inheritedExpenses + reality.movementNet);
+            const currentMonthBalance = roundToCents(currentIncome - reality.activeInheritedExpenses - simulatedExpenses + reality.movementNet);
 
             originalAccumulated = roundToCents(originalAccumulated + originalMonthBalance);
             currentAccumulated = roundToCents(currentAccumulated + currentMonthBalance);

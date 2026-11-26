@@ -52,7 +52,7 @@ function toBudgetMonthKey(monthKey: string, budgetId: string): string {
 }
 
 function isPlanningPanel(value: string | null): value is PlanningPanel {
-    return value === "income" || value === "inherited_expenses" || value === "projections";
+    return value === "income" || value === "inherited_expenses" || value === "movements" || value === "projections";
 }
 
 // State and actions of the planning page, shared by the desktop and mobile layouts.
