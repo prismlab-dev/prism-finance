@@ -2,6 +2,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useEffect, useMemo, useState } from "react";
 import { type CreditCard, type CreditCardInvoice, type Wallet, useFinanceActions, useFinanceWallets } from "../../context/FinanceContext";
+import { roundToCents } from "../../context/finance/helpers";
+import { getCreditCardInvoiceOpenAmount } from "../../context/finance/invoiceStatus";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../lib/currencyMask";
 import { getLocalTodayDate, parseAppDate } from "../../lib/localDate";
 import { useModal } from "../../context/ModalContext";
@@ -69,7 +71,7 @@ export function PayCreditCardInvoiceModal({ invoice, creditCard, defaultSettleWi
     const activeWallets = useMemo(() => wallets.filter((wallet) => wallet.isActive), [wallets]);
     const { payCreditCardInvoice } = useFinanceActions();
     const { closeModal } = useModal();
-    const openAmount = Math.max(0, invoice.totalAmount - invoice.paidAmount);
+    const openAmount = getCreditCardInvoiceOpenAmount(invoice);
     const [walletId, setWalletId] = useState(defaultSettleWithoutWallet ? NO_WALLET_OPTION_ID : creditCard.bankWalletId ?? activeWallets[0]?.id ?? "");
     const [amountInput, setAmountInput] = useState(formatAmountInputFromValue(openAmount));
     const [paymentDate, setPaymentDate] = useState(getLocalTodayDate());
@@ -143,7 +145,7 @@ export function PayCreditCardInvoiceModal({ invoice, creditCard, defaultSettleWi
         }
     };
 
-    const remainingAmount = Math.max(0, openAmount - (Number.isFinite(amount) ? amount : 0));
+    const remainingAmount = Math.max(0, roundToCents(openAmount - (Number.isFinite(amount) ? amount : 0)));
     const invoiceMonth = format(parseAppDate(invoice.closingDate) ?? new Date(), "MMMM", { locale: ptBR });
     const invoiceMonthLabel = invoiceMonth.charAt(0).toUpperCase() + invoiceMonth.slice(1);
 
