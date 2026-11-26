@@ -46,6 +46,13 @@ describe("recurring series edits", () => {
         expect(updated.transactions.find((item) => item.id === id(2))).toMatchObject({ invoiceId: chosen, commitment: "forecast" });
     });
 
+    it("excludes the canonical slot when a moved occurrence becomes a single transaction", () => {
+        const moved = edit(fixtureSnapshot([group], []), 2, "single", { scheduledDate: "2026-04-03" });
+        const converted = edit(moved, 2, "single", { transactionMode: "single" });
+        expect(converted.transactionGroups.find((item) => item.id === group.id)?.recurrenceRule?.excludedDates).toEqual(["2026-02-28"]);
+        expect(project(converted).filter((item) => item.isProjected).map((item) => item.occurrenceNumber)).toEqual([1, 3, 4, 5, 6]);
+    });
+
     it("uses the São Paulo business date to confirm a card occurrence", () => {
         process.env.TZ = "UTC";
         const cardRule = requireRecurrenceRule({ anchorDate: "2026-01-01", amount: 100, end: { type: "count", count: 6 } });
