@@ -8,6 +8,7 @@ import { requireRecurrenceRule } from "./rule";
 import { occurrenceDate } from "./projectOccurrences";
 import { seriesChanges } from "./seriesChanges";
 import { remapExcludedDates } from "./remapExcludedDates";
+import type { RecurrenceRule } from "./types";
 
 export function recurringOrdinal(transaction: StoredTransaction, group: TransactionGroup): number {
     const rule = requireRecurrenceRule(group.recurrenceRule);
@@ -16,6 +17,10 @@ export function recurringOrdinal(transaction: StoredTransaction, group: Transact
 
 export function isConsolidatedOccurrence(transaction: StoredTransaction, group: TransactionGroup, today: string): boolean {
     return transaction.status === "paid" || Boolean(resolveTransactionCreditCardId(transaction, group) && transaction.commitment !== "forecast" && transaction.scheduledDate <= today);
+}
+
+function isBeyondEnd(rule: RecurrenceRule, number: number): boolean {
+    return rule.end.type === "count" ? number > rule.end.count : rule.end.type === "until" && occurrenceDate(rule, number) > rule.end.date;
 }
 
 export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotParams): TransactionSeriesUpdateResult {
@@ -94,6 +99,8 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
             return [transaction];
         }
         affectedTransactionIds.add(transaction.id);
+        // A shortened series ends its editable stored occurrences too.
+        if (seriesScope && isBeyondEnd(targetGroup.recurrenceRule!, number)) return [];
         if (seriesScope && params.wasProjected && transaction.id === selected.id && resolved.status === "pending" && resolved.commitment === selected.commitment) return [];
         const rowDraft = seriesScope
             ? resolveDraft(snapshot, transaction, oldGroup, transaction.id === selected.id && draft.commitment !== undefined ? { ...changes, commitment: resolved.commitment } : changes)
