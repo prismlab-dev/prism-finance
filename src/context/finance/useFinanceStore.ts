@@ -122,6 +122,7 @@ import {
 import { getFinanceClientId, publishFinanceRevisionToTabs, subscribeToFinanceRevisionMessages } from "./crossTabSync";
 import { mergeSupabaseFinanceData } from "./financeSyncMerge";
 import { buildInvoiceSettlement } from "./invoiceSettlement";
+import { LOAD_ERROR_MESSAGE, assertSnapshotLoaded, shouldBlockOnLoadFailure } from "./loadFailure";
 import { toSupabaseFinanceData, useFinanceSyncQueue } from "./useFinanceSyncQueue";
 import {
     persistTransactionSeriesSnapshotAtomically,
@@ -251,6 +252,11 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const [goalBalances, setGoalBalances] = useState<GoalBalance[]>([]);
     const [goalSettings, setGoalSettings] = useState<GoalSettings>(DEFAULT_GOAL_SETTINGS);
     const [financeLoading, setFinanceLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const loadErrorRef = useRef<string | null>(null);
+    loadErrorRef.current = loadError;
+    const retryLoad = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
 
     const profileRef = useRef(profile);
     const walletsRef = useRef(wallets);
@@ -594,6 +600,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             }
 
             setFinanceLoading(true);
+            setLoadError(null);
 
             const profile = buildUserProfileData(user, {
                 preferCurrentProfilePhoto: true,
@@ -642,6 +649,10 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 console.error("Failed to load finance data:", error);
                 if (isActive) {
                     setProfile(profile);
+                    if (shouldBlockOnLoadFailure(pendingSyncFinance !== null)) {
+                        setLoadError(LOAD_ERROR_MESSAGE);
+                        return;
+                    }
                     const fallback = prepareFinanceSnapshot({ categorySeed,
                         financeSource: pendingSyncFinance,
                         userId: user.uid,
@@ -663,7 +674,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
         return () => {
             isActive = false;
         };
-    }, [enqueueFinanceSync, getPendingSyncData, loadCurrentFamily, loadFinanceData, pendingSyncHydratedUserId, profileVersion, refreshFamilyState, retryFinanceSync, saveLocalSnapshotBackup, setFamilyState, setSnapshotState, user]);
+    }, [enqueueFinanceSync, getPendingSyncData, loadCurrentFamily, loadFinanceData, loadAttempt, pendingSyncHydratedUserId, profileVersion, refreshFamilyState, retryFinanceSync, saveLocalSnapshotBackup, setFamilyState, setSnapshotState, user]);
 
     const refreshFromConfirmedRevision = useCallback(
         async (revision: number, trigger: string, updatedBy: string | null) => {
@@ -767,6 +778,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             if (!user) {
                 return;
             }
+            assertSnapshotLoaded(loadErrorRef.current);
 
             const snapshot = buildSnapshot({
                 wallets: fields.wallets,
@@ -2124,6 +2136,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     }, [creditCards, persistFinanceFields]);
 
     const loading = authLoading || financeLoading;
+    const syncValue = useMemo(() => ({ ...financeSync, loadError, retryLoad }), [financeSync, loadError, retryLoad]);
     const transactions = useMemo(
         () => toTransactionList(storedTransactions, transactionGroups, categories, beneficiaries, tags, transactionTags),
         [beneficiaries, categories, storedTransactions, tags, transactionGroups, transactionTags],
@@ -2159,7 +2172,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             despesas: summary.despesas,
             receitas: summary.receitas,
             balance,
-            sync: financeSync,
+            sync: syncValue,
             setStartBalance,
             setFavoriteWallet,
             setWalletActive,
@@ -2230,7 +2243,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             family,
             favoriteCreditCardId,
             favoriteWalletId,
-            financeSync,
+            syncValue,
             generateFamilyInvite,
             joinFamilyByCode,
             ledgerEntries,
