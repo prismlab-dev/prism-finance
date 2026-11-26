@@ -671,6 +671,16 @@ async function validateTeams() {
     await expectDatabaseError(() => commitPersonal(
         [group("team-income-bad", "expense", 10, { kind: "income", teamId, mode: "team", shares: [] })], [tx("team-income-bad", 10)],
     ), "TEAM_EXPENSE_INVALID");
+    // Acerto parcial de 20 numa parte de 50: confirmar a parte com settledAmount 20 zera, sem contar o acerto duas vezes.
+    await commitPersonal([group("team-partial", "expense", 100, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-partial", 100)]);
+    await commitPersonal([group("team-partial-settle", "income", 20, { kind: "settlement", teamId, fromMemberId: memberId })], [tx("team-partial-settle", 20)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    // A receita de 60 já deixava o dono devendo 30: os 30 em aberto da parte compensam.
+    if (net(ownerId) !== 0) throw new Error(`partial settlement must leave 30 open: ${JSON.stringify(view.balances)}`);
+    await commitPersonal([group("team-partial", "expense", 100, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0, paidAt: "2026-02-04T00:00:00Z", settledAmount: 20 }] })], [tx("team-partial", 100)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const partialShare = view.expenses.find((e) => e.group_id === "team-partial")?.shares.find((share) => share.memberId === memberId);
+    if (net(ownerId) !== -30 || Number(partialShare?.settled) !== 20) throw new Error(`confirmed partial share double counted: ${JSON.stringify({ balances: view.balances, partialShare })}`);
     // Centavos: 0,03 entre 2 soma o total (0,02 + 0,01), em vez de 2 x 0,02; o saldo não muda após a limpeza.
     await commitPersonal([group("team-cents", "expense", 0.03, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-cents", 0.03)]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;

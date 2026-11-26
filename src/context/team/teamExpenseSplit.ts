@@ -8,7 +8,7 @@ export interface TeamSplitInput {
     note?: string;
     total: number;
     /** Membros incluídos e o valor digitado (% ou R$; ignorado em "equal"). */
-    members: { memberId: string; value: number; paidAt?: string }[];
+    members: { memberId: string; value: number; paidAt?: string; settledAmount?: number }[];
 }
 
 /**
@@ -35,7 +35,7 @@ export function splitCents(total: number, weights: number[]): number[] {
  * como estava (valor e confirmação), na posição original, para a divisão não mudar.
  */
 export function keepFormerMemberShares(members: TeamSplitInput["members"], saved: TeamExpenseShare[], activeIds: string[]): TeamSplitInput["members"] {
-    const former = saved.filter((share) => !activeIds.includes(share.memberId)).map(({ memberId, value, paidAt }) => ({ memberId, value, paidAt }));
+    const former = saved.filter((share) => !activeIds.includes(share.memberId)).map(({ memberId, value, paidAt, settledAmount }) => ({ memberId, value, paidAt, settledAmount }));
     const position = (memberId: string) => {
         const index = saved.findIndex((share) => share.memberId === memberId);
         return index < 0 ? saved.length : index;
@@ -58,6 +58,7 @@ export function buildTeamSplit({ teamId, kind = "expense", mode, categoryId, not
         memberId: member.memberId,
         value: mode === "equal" ? 0 : cents(member.value) / 100,
         ...(member.paidAt ? { paidAt: member.paidAt } : {}),
+        ...(member.paidAt && member.settledAmount ? { settledAmount: member.settledAmount } : {}),
     }));
     return { teamExpense: { kind, teamId, mode, shares, categoryId, ...extra } };
 }

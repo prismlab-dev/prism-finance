@@ -16,6 +16,8 @@ export interface TeamSplitMemberState {
     value: string;
     /** Recebimento já confirmado desta parte; guardado na própria despesa. */
     paidAt?: string;
+    /** Parte dela que já tinha vindo por acertos quando foi confirmada. */
+    settledAmount?: number;
 }
 
 interface TeamSplitFieldsProps {

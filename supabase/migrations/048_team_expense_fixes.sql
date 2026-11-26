@@ -54,4 +54,26 @@ begin
     execute revised;
 end; $$;
 
+-- Acerto parcial: a parte confirmada guarda em settledAmount quanto dela já tinha vindo
+-- por acertos. Esse valor continua como dívida da parte, para o acerto (que segue nos
+-- saldos) não ser contado duas vezes; a projeção devolve "settled" por parte.
+do $$ declare definition text; revised text;
+begin
+    definition := pg_get_functiondef('public.team_expense_rows(uuid)'::regprocedure);
+    revised := replace(definition, 'jsonb_build_object(''memberId'', q.member_id, ''paid'', q.paid,',
+        'jsonb_build_object(''memberId'', q.member_id, ''paid'', q.paid, ''settled'', q.settled,');
+    revised := replace(revised, 'select e.s ->> ''memberId'' as member_id, e.s ? ''paidAt'' as paid, e.ord,',
+        'select e.s ->> ''memberId'' as member_id, e.s ? ''paidAt'' as paid, e.ord,
+                                        case when e.s ? ''paidAt'' then coalesce((e.s ->> ''settledAmount'')::numeric, 0) else 0 end as settled,');
+    if revised = definition then raise exception 'Unexpected team_expense_rows shape: settled'; end if;
+    execute revised;
+
+    definition := pg_get_functiondef('public.get_team_expenses(uuid)'::regprocedure);
+    revised := replace(replace(definition,
+        '(s ->> ''amount'')::numeric', '(case when (s ->> ''paid'')::boolean then (s ->> ''settled'')::numeric else (s ->> ''amount'')::numeric end)'),
+        ' and not (s ->> ''paid'')::boolean', '');
+    if revised = definition then raise exception 'Unexpected team balance shape: settled'; end if;
+    execute revised;
+end; $$;
+
 notify pgrst, 'reload schema';

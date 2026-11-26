@@ -8,6 +8,8 @@ export interface TeamExpenseShare {
     value: number;
     /** Quando quem pagou confirmou que recebeu esta parte; fica na própria despesa. */
     paidAt?: string;
+    /** Quanto da parte já tinha vindo por acertos quando foi confirmada; o resto foi recebido na confirmação. */
+    settledAmount?: number;
 }
 
 /**
@@ -24,14 +26,15 @@ function parseShares(value: unknown): TeamExpenseShare[] {
     return value.flatMap((item): TeamExpenseShare[] => {
         const amount = Number(item?.value);
         if (typeof item?.memberId !== "string" || !Number.isFinite(amount)) return [];
-        return [{ memberId: item.memberId, value: amount, ...(typeof item.paidAt === "string" ? { paidAt: item.paidAt } : {}) }];
+        const settledAmount = Number(item.settledAmount);
+        return [{ memberId: item.memberId, value: amount, ...(typeof item.paidAt === "string" ? { paidAt: item.paidAt } : {}), ...(settledAmount > 0 ? { settledAmount } : {}) }];
     });
 }
 
 /** Ordem de chaves fixa: o jsonb reordena e o delta de sync compara valores serializados. */
 export function buildTeamExpense(value: TeamExpense): TeamExpense {
     return value.kind !== "settlement"
-        ? { kind: value.kind, teamId: value.teamId, mode: value.mode, shares: value.shares.map((share) => ({ memberId: share.memberId, value: share.value, ...(share.paidAt ? { paidAt: share.paidAt } : {}) })), categoryId: value.categoryId, ...(value.teamStatus ? { teamStatus: value.teamStatus } : {}), ...(value.note ? { note: value.note } : {}) }
+        ? { kind: value.kind, teamId: value.teamId, mode: value.mode, shares: value.shares.map((share) => ({ memberId: share.memberId, value: share.value, ...(share.paidAt ? { paidAt: share.paidAt } : {}), ...(share.settledAmount ? { settledAmount: share.settledAmount } : {}) })), categoryId: value.categoryId, ...(value.teamStatus ? { teamStatus: value.teamStatus } : {}), ...(value.note ? { note: value.note } : {}) }
         : { kind: "settlement", teamId: value.teamId, fromMemberId: value.fromMemberId };
 }
 

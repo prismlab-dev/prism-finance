@@ -30,7 +30,10 @@ interface Debt {
     date: string;
     /** A transação em si ainda não foi paga; a parte só vale de fato quando ela for. */
     pending: boolean;
+    /** Em aberto (já descontados os acertos). */
     amount: number;
+    /** Quanto da parte já veio por acertos. */
+    settled: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -56,7 +59,7 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
                 // Despesa: o membro devolve a parte para quem pagou. Receita: quem recebeu repassa a parte ao membro.
                 const debtor = entry.kind === "income" ? entry.payerId : share.memberId;
                 const creditor = entry.kind === "income" ? share.memberId : entry.payerId;
-                const debt = { transactionId: entry.transactionId, key: `${entry.transactionId}:${share.memberId}`, title: entry.title, date: entry.date, amount: share.amount, pending: entry.status !== "paid", category: entry.category, kind: entry.kind, shareMemberId: share.memberId, confirmable: entry.payerId === me };
+                const debt = { transactionId: entry.transactionId, key: `${entry.transactionId}:${share.memberId}`, title: entry.title, date: entry.date, amount: share.amount, settled: share.settled, pending: entry.status !== "paid", category: entry.category, kind: entry.kind, shareMemberId: share.memberId, confirmable: entry.payerId === me };
                 if (debtor === me) iOwe.push({ ...debt, memberId: creditor });
                 else if (creditor === me) owedToMe.push({ ...debt, memberId: debtor });
             });
@@ -132,7 +135,7 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
         const paidAt = new Date().toISOString();
         await updateTransaction({
             transaction,
-            draft: { teamExpense: { ...teamExpense, shares: teamExpense.shares.map((share) => (share.memberId === debt.shareMemberId ? { ...share, paidAt } : share)) } },
+            draft: { teamExpense: { ...teamExpense, shares: teamExpense.shares.map((share) => (share.memberId === debt.shareMemberId ? { ...share, paidAt, ...(debt.settled > 0 ? { settledAmount: debt.settled } : {}) } : share)) } },
             scope: "single",
         });
         void refresh();

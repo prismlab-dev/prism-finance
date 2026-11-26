@@ -14,7 +14,10 @@ export interface PersonDebt {
     key: string;
     title: string;
     date: string;
+    /** Em aberto (já descontados os acertos). */
     amount: number;
+    /** Quanto da parte já veio por acertos; fica registrado ao confirmar. */
+    settled: number;
     pending: boolean;
     /** A transação é minha: posso confirmar esta parte direto aqui. */
     confirmable: boolean;

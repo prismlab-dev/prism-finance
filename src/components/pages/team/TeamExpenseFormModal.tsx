@@ -100,7 +100,7 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         Object.fromEntries(team.members.map((member) => {
             const share = existingExpense?.shares.find((item) => item.memberId === member.uid);
             if (!existingExpense) return [member.uid, { included: member.role !== "viewer", value: "" }];
-            return [member.uid, { included: Boolean(share), value: share && share.value ? String(share.value).replace(".", ",") : "", paidAt: share?.paidAt }];
+            return [member.uid, { included: Boolean(share), value: share && share.value ? String(share.value).replace(".", ",") : "", paidAt: share?.paidAt, settledAmount: share?.settledAmount }];
         })),
     );
     const [activeTab, setActiveTab] = useState<TransactionFormTab>("simple");
@@ -136,7 +136,7 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         const members = keepFormerMemberShares(
             team.members
                 .filter((member) => split[member.uid]?.included)
-                .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt })),
+                .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt, settledAmount: split[member.uid]?.settledAmount })),
             existingExpense?.shares ?? [],
             team.members.map((member) => member.uid),
         );
@@ -282,11 +282,11 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                                         newlyReceived={shareStatus.filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId)).reduce((sum, share) => sum + share.amount, 0)}
                                         onRevert={submitting ? undefined : (memberId) => setSplit((current) => ({
                                             ...current,
-                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: undefined },
+                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: undefined, settledAmount: undefined },
                                         }))}
                                         onConfirm={submitting ? undefined : (memberId) => setSplit((current) => ({
                                             ...current,
-                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: new Date().toISOString() },
+                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: new Date().toISOString(), settledAmount: shareStatus.find((share) => share.memberId === memberId)?.settled || undefined },
                                         }))}
                                     />
                                 ) : null}
