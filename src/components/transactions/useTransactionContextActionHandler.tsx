@@ -2,8 +2,11 @@ import type { Transaction } from "../../context/FinanceContext";
 import { useFinanceActions, useFinanceCreditCardInvoices, useFinanceCreditCards, useFinanceWallets } from "../../context/FinanceContext";
 import { getMonthKeyFromDateValue } from "../../context/financeTypes";
 import { getLocalTodayDate } from "../../lib/localDate";
+import { getTransactionCategoryDisplayLabel } from "../../lib/transactionCategory";
 import { useModal } from "../../context/ModalContext";
-import { usePage } from "../../context/PageContext";
+import { buildTransactionLink, usePage } from "../../context/PageContext";
+import { useNavigate } from "react-router-dom";
+import { useTeamPaymentExpenseOf } from "./TransactionTeamPaymentLink";
 import { ConfirmActionModal } from "../modal/ConfirmActionModal";
 import { EditTransaction } from "../modal/EditTransaction";
 import { AddCardSpending } from "../modal/AddCardSpending";
@@ -17,7 +20,7 @@ import { resolveTransactionWallet } from "./transactionView";
 import { buildDuplicateTransactionPrefill, buildDuplicateTransferPrefill } from "./duplicateTransactionPrefill";
 
 function getTransactionDisplayLabel(transaction: Transaction): string {
-    return transaction.description.trim() || transaction.category.label;
+    return transaction.description.trim() || getTransactionCategoryDisplayLabel(transaction.category);
 }
 
 function getDeleteTitle(action: TransactionContextAction): string {
@@ -79,6 +82,8 @@ export function useTransactionContextActionHandler() {
     const wallets = useFinanceWallets();
     const { openModal } = useModal();
     const { goToPage } = usePage();
+    const navigate = useNavigate();
+    const teamPaymentExpenseOf = useTeamPaymentExpenseOf();
     const deleteImpactData = useDeleteTransactionImpactData();
 
     return (transaction: Transaction, action: TransactionContextAction) => {
@@ -122,6 +127,13 @@ export function useTransactionContextActionHandler() {
         }
 
         if (action.id === "view_in_team") {
+            // Pagamento de uma parte: abre a despesa da equipe que ele pagou.
+            const teamExpense = teamPaymentExpenseOf(transaction.id);
+            if (teamExpense) {
+                const link = new URL(buildTransactionLink({ id: teamExpense.transactionId, date: teamExpense.date, type: "spending" }, true));
+                navigate(`${link.pathname}${link.search}`);
+                return;
+            }
             goToPage("teamTransactions");
             return;
         }

@@ -95,6 +95,7 @@ function TransactionFormBody({
                     setSubmitting(false);
                     return;
                 }
+                if (!form.isEditing) prefill?.onCreated?.(form.transactionId);
             }
 
             if (persistDetails) {

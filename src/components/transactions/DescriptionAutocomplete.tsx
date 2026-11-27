@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { TextAlignStart } from "lucide-react";
 import type { Transaction, TransactionType } from "../../context/FinanceContext";
 import { getCategoryIconComponent } from "../../lib/categoryIcons";
+import { CategoryPathLabel } from "../common/CategoryPathLabel";
 import { AnchoredOverlay } from "./AnchoredOverlay";
 import { FIELD_EMBEDDED_INPUT_CLASS, FIELD_ICON_CONTROL_CLASS } from "./transactionForm.constants";
 import { TransactionFieldIcon } from "./TransactionFieldIcon";
@@ -178,7 +179,7 @@ export function DescriptionAutocomplete({
                                     <Icon size={17} />
                                 </span>
                                 <span className="min-w-0 break-words text-sm font-medium leading-5 text-white/90">{suggestion.description}</span>
-                                <span className="min-w-0 truncate text-xs text-white/45">{suggestion.category.label}</span>
+                                <span className="min-w-0 truncate text-xs text-white/45"><CategoryPathLabel category={suggestion.category} /></span>
                             </button>
                         );
                     })}

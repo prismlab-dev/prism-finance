@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useFinanceCategories, useFinanceTransactions } from "../../../../context/FinanceContext";
 import { transactionSettlementDate } from "../../../../lib/transactionSettlementDate";
 import { getCategoryIconComponent } from "../../../../lib/categoryIcons";
+import { getTransactionCategoryDisplayLabel } from "../../../../lib/transactionCategory";
 
 interface CategoryChartItem {
     key: string;
@@ -70,7 +71,7 @@ export function GastosPorCategoria() {
             const child: CategoryChartItem = isSub
                 ? {
                       key: resolved ? `id:${resolved.id}` : `fallback:${transaction.category.label}`,
-                      label: resolved?.name ?? transaction.category.label,
+                      label: resolved?.name ?? getTransactionCategoryDisplayLabel(transaction.category),
                       value: transaction.value,
                       color: resolved?.color ?? transaction.category.color ?? parentColor,
                       icon: resolved?.icon ?? transaction.category.icon,

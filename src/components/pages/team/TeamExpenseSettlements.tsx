@@ -17,6 +17,9 @@ interface TeamExpenseSettlementsProps {
     newlyReceived?: number;
     /** Receita: as partes são repasses meus para os membros, não reembolsos deles para mim. */
     kind?: "expense" | "income";
+    /** Abre o aviso de pagamento do membro (recibo ao lado do modal). */
+    onReview?: (memberId: string) => void;
+    reviewingMemberId?: string | null;
 }
 
 const COPY = {
@@ -28,7 +31,7 @@ const COPY = {
 const PENDING_STRIPES = "repeating-linear-gradient(135deg, rgb(252 211 77 / 0.45) 0 4px, rgb(252 211 77 / 0.18) 4px 8px)";
 
 /** Quanto desta despesa já voltou para quem pagou: barra por pessoa e um cartão por membro. */
-export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, canRevert, newlyReceived = 0, kind = "expense" }: TeamExpenseSettlementsProps) {
+export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, canRevert, newlyReceived = 0, kind = "expense", onReview, reviewingMemberId }: TeamExpenseSettlementsProps) {
     const copy = COPY[kind];
     const memberOf = (memberId: string) => members.find((member) => member.uid === memberId);
     const missing = shares.filter((share) => !share.paid).reduce((sum, share) => sum + share.amount, 0);
@@ -56,8 +59,9 @@ export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, c
                 {shares.map((share) => (
                     <span
                         key={share.memberId}
-                        className={`h-full first:rounded-l-full last:rounded-r-full ${share.paid ? "bg-emerald-400/75" : ""}`}
-                        style={{ flexGrow: share.amount, flexBasis: 0, backgroundImage: share.paid ? undefined : PENDING_STRIPES }}
+                        // Verde: recebido; amarelo: avisou que pagou, falta confirmar; listrado: pendente.
+                        className={`h-full first:rounded-l-full last:rounded-r-full ${share.paid ? "bg-emerald-400/75" : share.claim ? "bg-amber-300/80" : ""}`}
+                        style={{ flexGrow: share.amount, flexBasis: 0, backgroundImage: share.paid || share.claim ? undefined : PENDING_STRIPES }}
                     />
                 ))}
             </div>
@@ -66,8 +70,9 @@ export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, c
                 {shares.map((share) => {
                     const member = memberOf(share.memberId);
                     const name = member?.displayName ?? "Ex-membro";
+                    const claim = share.paid ? undefined : share.claim;
                     return (
-                        <li key={share.memberId} className="flex items-center gap-2.5 rounded-lg bg-black/30 px-2.5 py-2">
+                        <li key={share.memberId} className={`flex items-center gap-2.5 rounded-lg bg-black/30 px-2.5 py-2 ${claim && reviewingMemberId === share.memberId ? "ring-1 ring-inset ring-amber-300/40" : ""}`}>
                             <span className="relative shrink-0">
                                 <BeneficiaryAvatar
                                     beneficiary={{ name, avatarImage: member?.photoUrl ?? null, avatarColor: "#374151" }}
@@ -77,6 +82,8 @@ export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, c
                                     <span className="absolute -bottom-0.5 -right-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-black ring-2 ring-[#141414]">
                                         <Check size={10} strokeWidth={3.5} />
                                     </span>
+                                ) : claim ? (
+                                    <span aria-label="Avisou que pagou" className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-[#141414]" />
                                 ) : null}
                             </span>
                             <span className="min-w-0 flex-1">
@@ -94,6 +101,15 @@ export function TeamExpenseSettlements({ shares, members, onConfirm, onRevert, c
                                         <Undo2 size={15} />
                                     </button>
                                 </HoverTooltip>
+                            ) : null}
+                            {claim && onReview ? (
+                                <button
+                                    type="button"
+                                    onClick={() => onReview(share.memberId)}
+                                    className="inline-flex h-8 shrink-0 items-center rounded-full border border-amber-300/30 px-3 text-xs font-medium text-amber-100 transition-colors hover:border-amber-300/60 hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-300/60"
+                                >
+                                    Ver pagamento
+                                </button>
                             ) : null}
                             {!share.paid && onConfirm ? (
                                 <HoverTooltip focusable={false} content={copy.confirm} className="inline-flex shrink-0 rounded-full">

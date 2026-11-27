@@ -21,11 +21,14 @@ import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { normalizeWalletColor } from "../../../lib/walletVisual";
 import { BeneficiaryAvatar } from "../BeneficiaryAvatar";
 import { WalletAvatar } from "../WalletAvatar";
+import { CategoryPathLabel } from "../CategoryPathLabel";
 
 export interface CommandItem {
     id: string;
     group: string;
     label: string;
+    /** Rótulo rico (ex.: Categoria › Subcategoria); `label` segue como texto de busca. */
+    labelContent?: ReactNode;
     hint: string;
     keywords: string;
     icon: ReactNode;
@@ -157,6 +160,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
                 id: `transaction:${transaction.id}`,
                 group: "Transações",
                 label: transaction.description || transaction.category.label,
+                labelContent: transaction.description ? undefined : createElement(CategoryPathLabel, { category: transaction.category }),
                 hint: "Transação",
                 keywords: getTransactionSearchSource(transaction, wallet, destination),
                 icon: categoryIcon(transaction.category.icon, transaction.category.type),

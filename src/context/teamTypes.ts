@@ -53,7 +53,21 @@ export interface TeamBalance {
     net: number;
 }
 
+/** Membro avisou que mandou a parte; quem criou a despesa ainda precisa confirmar. */
+export interface TeamShareClaim {
+    payerId: string;
+    groupId: string;
+    memberId: string;
+    note: string | null;
+    attachmentPath: string | null;
+    attachmentName: string | null;
+    createdAt: string;
+    /** Despesa pessoal de quem avisou, lançada para pagar a parte. */
+    paymentTransactionId: string | null;
+}
+
 export interface TeamExpensesView {
     expenses: TeamExpenseEntry[];
     balances: TeamBalance[];
+    claims: TeamShareClaim[];
 }

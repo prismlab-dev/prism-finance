@@ -67,7 +67,8 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                 onMouseEnter={() => setHoveredNav(label)}
                                 className={[
                                     "relative z-10 flex w-full items-center whitespace-nowrap rounded-lg px-2 py-[7px]",
-                                    hasSubitems ? "pr-8" : "",
+                                    hasSubitems ? "pr-8 [@media(max-height:820px)]:pr-2" : "",
+                                    hasSubitems && compactAtLaptop ? "laptop:pr-2 desktop:pr-8" : "",
                                     "text-[12.5px] font-medium tracking-[0.02em] transition-colors duration-[180ms]",
                                     compactAtLaptop ? "laptop:justify-center desktop:justify-start" : "",
                                     isLit ? "text-neutral-300" : "text-neutral-600",

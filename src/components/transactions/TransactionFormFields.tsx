@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { ArrowRight, Layers3, LayoutGrid, Pencil, ReceiptText, Tags } from "lucide-react";
 import { useFinanceTransactions, type Beneficiary, type Category, type Tag, type Transaction, type TransactionSeriesScope, type Wallet } from "../../context/FinanceContext";
+import { CategoryPathLabel } from "../common/CategoryPathLabel";
 import { DateField } from "./DateField";
 import { DescriptionAutocomplete } from "./DescriptionAutocomplete";
 import { InstallmentAmountHint } from "./InstallmentAmountHint";
@@ -115,7 +116,7 @@ export function TransactionFormFields({ activeTab, form, transaction, details, i
                 <SingleSelectCombobox hideLabel label="Beneficiário" value={form.beneficiaryId} placeholder="Selecione um beneficiário" emptyMessage="Nenhum beneficiário encontrado." options={beneficiaryOptions} onChange={form.setBeneficiaryId} renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />} disabled={disabled} />
             </div>
             {form.isInvoicePaymentEdit ? null : <TransactionGoalField walletIds={[form.walletId]} value={form.goalId} onChange={form.setGoalId} savedGoalId={transaction?.goalId} disabled={disabled} />}
-            {form.isInvoicePaymentEdit ? <ReadOnlyField label="Categoria" showFallbackIcon>{transaction?.category.label ?? "Sem categoria"}</ReadOnlyField> : <SingleSelectCombobox hideLabel label="Categoria" value={selectedCategoryOptionId} placeholder="Selecione uma categoria" emptyMessage="Nenhuma categoria disponível." options={categoryOptions} onChange={handleCategorySelect} renderOptionContent={(option) => <CategoryOptionContent option={option} />} disabled={disabled} />}
+            {form.isInvoicePaymentEdit ? <ReadOnlyField label="Categoria" showFallbackIcon>{transaction ? <CategoryPathLabel category={transaction.category} /> : "Sem categoria"}</ReadOnlyField> : <SingleSelectCombobox hideLabel label="Categoria" value={selectedCategoryOptionId} placeholder="Selecione uma categoria" emptyMessage="Nenhuma categoria disponível." options={categoryOptions} onChange={handleCategorySelect} renderOptionContent={(option) => <CategoryOptionContent option={option} />} disabled={disabled} />}
             {form.isInvoicePaymentEdit ? (
                 <IconTextField ariaLabel="Descrição" placeholder="Descrição da transação" value={form.description} onChange={form.setDescription} disabled={disabled} maxLength={160} />
             ) : (

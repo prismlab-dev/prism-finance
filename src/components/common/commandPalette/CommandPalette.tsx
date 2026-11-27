@@ -185,7 +185,7 @@ export function CommandPalette() {
                                         </span>
                                     )}
                                     <span className={`min-w-0 flex-1 truncate font-medium transition-colors ${isActive ? "text-white" : "text-neutral-300"}`}>
-                                        <HighlightedLabel label={item.label} query={query} />
+                                        {item.labelContent ?? <HighlightedLabel label={item.label} query={query} />}
                                     </span>
                                     <span className="flex max-w-[45%] shrink-0 flex-col items-end leading-tight">
                                         {item.amount ? (
@@ -207,7 +207,7 @@ export function CommandPalette() {
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                             <Keycap>Enter</Keycap>
                             <span className="truncate">
-                                abre <span className="font-medium ml-1 text-neutral-200">{activeItem.label}</span>
+                                abre <span className="font-medium ml-1 text-neutral-200">{activeItem.labelContent ?? activeItem.label}</span>
                             </span>
                         </span>
                     ) : (

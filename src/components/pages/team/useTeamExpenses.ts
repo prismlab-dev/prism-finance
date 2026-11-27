@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFinanceSync } from "../../../context/FinanceContext";
 import type { TeamExpensesView } from "../../../context/teamTypes";
-import { cachedTeamExpenses, fetchTeamExpenses } from "../../../context/team/teamExpensesCache";
+import { cachedTeamExpenses, fetchTeamExpenses, subscribeTeamExpenses } from "../../../context/team/teamExpensesCache";
 
-const EMPTY_VIEW: TeamExpensesView = { expenses: [], balances: [] };
+const EMPTY_VIEW: TeamExpensesView = { expenses: [], balances: [], claims: [] };
 
 /** Projeção da equipe; recarrega quando o livro pessoal termina de sincronizar e ao voltar para a aba. */
 export function useTeamExpenses(teamId: string) {
@@ -14,6 +14,8 @@ export function useTeamExpenses(teamId: string) {
     const previousStatus = useRef(status);
 
     const refresh = useCallback(async (reuseInFlight = false) => {
+        // Sem equipe (ex.: sino de notificações de quem não tem equipe): nada a buscar.
+        if (!teamId) return setLoading(false);
         try {
             setView(await fetchTeamExpenses(teamId, reuseInFlight));
             setError(null);
@@ -24,6 +26,10 @@ export function useTeamExpenses(teamId: string) {
             setLoading(false);
         }
     }, [teamId]);
+
+    useEffect(() => subscribeTeamExpenses((updatedTeamId, updated) => {
+        if (updatedTeamId === teamId) setView(updated);
+    }), [teamId]);
 
     useEffect(() => {
         void refresh(true);

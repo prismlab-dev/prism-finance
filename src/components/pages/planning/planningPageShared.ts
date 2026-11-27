@@ -51,6 +51,8 @@ export interface PlanningCashEvent {
     date: string;
     amount: number;
     label: string;
+    /** Presente quando a transação não tem descrição: o painel mostra Categoria › Subcategoria. */
+    category?: Transaction["category"];
     source: "income" | "spending" | "invoice_due" | "simulation";
 }
 
@@ -563,6 +565,7 @@ export function buildPlanningCashEvents({
         }
 
         const transactionLabel = transaction.description.trim() || transaction.category.label;
+        const transactionCategory = transaction.description.trim() ? undefined : transaction.category;
 
         if (transaction.type === "income") {
             events.push({
@@ -570,6 +573,7 @@ export function buildPlanningCashEvents({
                 date: transaction.date,
                 amount: roundToCents(transaction.value),
                 label: transactionLabel,
+                category: transactionCategory,
                 source: "income",
             });
             continue;
@@ -581,6 +585,7 @@ export function buildPlanningCashEvents({
                 date: transaction.date,
                 amount: roundToCents(-Math.abs(transaction.value)),
                 label: transactionLabel,
+                category: transactionCategory,
                 source: "spending",
             });
         }

@@ -1,10 +1,10 @@
-import { HandCoins, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useFinanceSession, useFinanceTransactionGroups, useFinanceTransactions, type Transaction } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
 import { readTransactionLinkParams } from "../../../context/PageContext";
-import { buildTeamShareStatus } from "../../../context/team/teamShareStatus";
+import { attachShareClaims, buildTeamShareStatus } from "../../../context/team/teamShareStatus";
 import type { TeamExpenseEntry, TeamSummary } from "../../../context/teamTypes";
 import { removeTeamExpense } from "../../../supabase/team";
 import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
@@ -14,8 +14,8 @@ import { buildTransactionContextActions, type TransactionContextAction } from ".
 import { useTransactionContextActionHandler } from "../../transactions/useTransactionContextActionHandler";
 import { getCurrentMonthKey } from "../transactions/transactionsPageShared";
 import { TeamExpenseFormModal } from "./TeamExpenseFormModal";
+import { TeamShareClaimModal } from "./TeamShareClaimModal";
 import { TeamExpensesList } from "./TeamExpensesList";
-import { TeamSettlementModal } from "./TeamSettlementModal";
 import { TeamSpendingSummary, type TeamTransactionsTab } from "./TeamSpendingSummary";
 import { TeamExpensesTableSkeleton } from "./TeamSkeletons";
 import { useTeamExpenses } from "./useTeamExpenses";
@@ -38,7 +38,8 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
         [isIncome, selectedMonth, view.expenses],
     );
     // Usa todas as despesas: um acerto deste mês pode quitar partes de meses anteriores.
-    const shareStatus = useMemo(() => buildTeamShareStatus(view.expenses), [view.expenses]);
+    // Parte ainda pendente ganha o aviso do membro, se ele avisou que mandou.
+    const shareStatus = useMemo(() => attachShareClaims(buildTeamShareStatus(view.expenses), view.expenses, view.claims), [view.claims, view.expenses]);
     const photoOf = useCallback(
         (memberId: string) => team.members.find((member) => member.uid === memberId)?.photoUrl ?? null,
         [team.members],
@@ -49,8 +50,6 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
     );
     const onSaved = () => void refresh();
 
-    const openSettlement = (fromMemberId?: string, amount?: number) =>
-        openModal(<TeamSettlementModal team={team} currentUserId={currentUserId} initialFromMemberId={fromMemberId} initialAmount={amount} onSaved={onSaved} />);
 
     const confirmRemove = (expense: TeamExpenseEntry) => openModal(
         <ConfirmActionModal
@@ -68,10 +67,20 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
     const personalTransactionOf = (expense: TeamExpenseEntry) =>
         expense.payerId === currentUserId ? transactions.find((item) => item.id === expense.transactionId) : undefined;
 
+    // Minha despesa pessoal ligada ao aviso de que paguei a parte desta despesa.
+    const myPaymentOf = (expense: TeamExpenseEntry) => {
+        const claim = view.claims.find((item) => item.payerId === expense.payerId && item.groupId === expense.groupId && item.memberId === currentUserId);
+        return claim?.paymentTransactionId ? transactions.find((item) => item.id === claim.paymentTransactionId) : undefined;
+    };
+
     const actionsFor = (expense: TeamExpenseEntry): TransactionContextAction[] => {
         const transaction = personalTransactionOf(expense);
         const removeAction: TransactionContextAction = { id: "remove_from_team", label: "Tirar da equipe" };
-        if (!transaction) return canEdit && expense.kind !== "settlement" ? [removeAction] : [];
+        if (!transaction) {
+            // Despesa de outro membro que eu paguei com uma despesa pessoal: atalho de volta para ela.
+            const payment = myPaymentOf(expense) ? [{ id: "view_in_personal", label: "Ver nas despesas" } satisfies TransactionContextAction] : [];
+            return [...payment, ...(canEdit && expense.kind !== "settlement" ? [removeAction] : [])];
+        }
         const personalActions = buildTransactionContextActions({ transaction, group: transactionGroups.find((group) => group.id === transaction.groupId) })
             .filter((action) => action.id !== "select" && action.id !== "duplicate" && action.id !== "view_in_team");
         const viewInPersonal: TransactionContextAction = {
@@ -88,6 +97,8 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
         if (action.id === "remove_from_team") return confirmRemove(expense);
         // "Abrir" na equipe abre a despesa da equipe, não o formulário pessoal.
         if (action.id === "open") return handleOpen(expense);
+        const payment = myPaymentOf(expense);
+        if (payment && action.id === "view_in_personal") return handleTransactionAction(payment, action);
         const transaction = personalTransactionOf(expense);
         if (transaction && action.id === "share") return shareExpense(expense, transaction);
         if (transaction) handleTransactionAction(transaction, action);
@@ -131,6 +142,23 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
             );
         }
         else if (transaction) openModal(<EditTransaction transaction={transaction} />);
+        else {
+            // Despesa de outro membro em que ainda devo: aviso que mandei a minha parte.
+            const myShare = expense.kind === "expense" ? shareStatus.get(expense.transactionId)?.find((share) => share.memberId === currentUserId && !share.paid) : undefined;
+            if (myShare) {
+                openModal(
+                    <TeamShareClaimModal
+                        team={team}
+                        expense={expense}
+                        memberId={currentUserId}
+                        amount={myShare.amount}
+                        claim={myShare.claim}
+                        payerName={nameOf(expense.payerId)}
+                        onSaved={onSaved}
+                    />,
+                );
+            }
+        }
     };
 
     // Link compartilhado (?transacao=): vai para o mês da despesa e abre quando ela e a transação de quem pagou carregarem.
@@ -181,24 +209,13 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
                 <div className="flex w-full flex-col gap-2 lg:w-64 lg:shrink-0">
                     <TeamSpendingSummary entries={monthExpenses} activeTab={activeTab} onTabChange={setActiveTab} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} nameOf={nameOf} />
                     {canEdit ? (
-                        <>
-                            <button
-                                type="button"
-                                onClick={() => openModal(<TeamExpenseFormModal team={team} onSaved={onSaved} kind={isIncome ? "income" : "expense"} />)}
-                                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-emerald-100 transition-all hover:border-emerald-300/45 hover:bg-emerald-500/20"
-                            >
-                                <Plus size={14} /> {isIncome ? "Adicionar receita" : "Adicionar despesa"}
-                            </button>
-                            {isIncome ? null : (
-                                <button
-                                    type="button"
-                                    onClick={() => openSettlement()}
-                                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.03] px-3 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-white/70 transition-all hover:border-white/[0.22] hover:text-white"
-                                >
-                                    <HandCoins size={14} /> Registrar acerto
-                                </button>
-                            )}
-                        </>
+                        <button
+                            type="button"
+                            onClick={() => openModal(<TeamExpenseFormModal team={team} onSaved={onSaved} kind={isIncome ? "income" : "expense"} />)}
+                            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-emerald-100 transition-all hover:border-emerald-300/45 hover:bg-emerald-500/20"
+                        >
+                            <Plus size={14} /> {isIncome ? "Adicionar receita" : "Adicionar despesa"}
+                        </button>
                     ) : null}
                 </div>
             </div>

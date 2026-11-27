@@ -9,5 +9,5 @@ export {
     updateSupabaseTeam,
     updateSupabaseTeamMemberRole,
 } from "./teamService";
-export { loadTeamExpenses, removeTeamExpense } from "./teamExpensesService";
+export { cancelTeamShareClaim, createTeamShareClaim, linkTeamShareClaimPayment, loadTeamExpenses, openTeamShareProof, removeTeamExpense, teamShareProofUrl } from "./teamExpensesService";
 export { subscribeToTeamChanges } from "./teamRealtime";

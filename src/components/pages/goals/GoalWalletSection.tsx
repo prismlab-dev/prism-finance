@@ -4,17 +4,19 @@ import { formatCurrency } from "../planning/planningTimelineUtils";
 import { GoalCard } from "./GoalCard";
 import { goalColor } from "./goalFormat";
 import type { MouseEvent } from "react";
+import type { SharedWishlistSnapshot } from "../../../context/FinanceContext";
 import type { GoalView, GoalWalletView } from "./useGoalsPage";
 
 interface GoalWalletSectionProps {
     section: GoalWalletView;
+    itemById: Map<string, SharedWishlistSnapshot["items"][number]>;
     onEdit: (view: GoalView) => void;
     onComplete: (view: GoalView) => void;
     onContextMenu: (event: MouseEvent, view: GoalView) => void;
 }
 
 /** Carteira com a barra dividida pelas metas e o que sobra livre. */
-export function GoalWalletSection({ section, onEdit, onComplete, onContextMenu }: GoalWalletSectionProps) {
+export function GoalWalletSection({ section, itemById, onEdit, onComplete, onContextMenu }: GoalWalletSectionProps) {
     const { wallet, goals, visibleGoals, free } = section;
     const colorOf = (view: GoalView) => goalColor(goals.indexOf(view));
     const total = Math.max(wallet.balance, goals.reduce((sum, view) => sum + view.reserved, 0), 0.01);
@@ -60,10 +62,11 @@ export function GoalWalletSection({ section, onEdit, onComplete, onContextMenu }
                 </p>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-                {visibleGoals.map((view) => (
-                    <GoalCard key={view.goal.id} view={view} color={colorOf(view)} onEdit={() => onEdit(view)} onComplete={() => onComplete(view)} onContextMenu={(event) => onContextMenu(event, view)} />
-                ))}
+            <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                {visibleGoals.map((view) => {
+                    const item = itemById.get(view.goal.id);
+                    return item ? (<GoalCard key={view.goal.id} view={view} item={item} color={colorOf(view)} onEdit={() => onEdit(view)} onComplete={() => onComplete(view)} onContextMenu={(event) => onContextMenu(event, view)} />) : null;
+                })}
             </div>
         </section>
     );

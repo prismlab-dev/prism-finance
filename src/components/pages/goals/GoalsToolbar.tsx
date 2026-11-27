@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import type { ReactNode } from "react";
 import { IconTextField } from "../../transactions/IconTextField";
 import type { GoalSort } from "./useGoalsPage";
 
@@ -12,11 +13,12 @@ interface GoalsToolbarProps {
     onSearchChange: (value: string) => void;
     sort: GoalSort;
     onSortChange: (value: GoalSort) => void;
+    action?: ReactNode;
 }
 
-export function GoalsToolbar({ searchTerm, onSearchChange, sort, onSortChange }: GoalsToolbarProps) {
+export function GoalsToolbar({ searchTerm, onSearchChange, sort, onSortChange, action }: GoalsToolbarProps) {
     return (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
             <div className="min-w-0 grow basis-56">
                 <IconTextField ariaLabel="Buscar metas" value={searchTerm} onChange={onSearchChange} placeholder="Buscar" icon={Search} bareIcon />
             </div>
@@ -34,6 +36,7 @@ export function GoalsToolbar({ searchTerm, onSearchChange, sort, onSortChange }:
                     </button>
                 ))}
             </div>
+            {action}
         </div>
     );
 }

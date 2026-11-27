@@ -1,3 +1,4 @@
+import { CategoryPathLabel } from "../../common/CategoryPathLabel";
 import type { ReactNode } from "react";
 import { AlertTriangle, CircleCheck, ShieldAlert } from "lucide-react";
 import type { PlanningAlert, PlanningSummary } from "./planningPageShared";
@@ -66,7 +67,7 @@ export function PlanningAlertsPanel({ summary }: PlanningAlertsPanelProps) {
                     {visibleEvents.map((event) => (
                         <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
                             <div>
-                                <p className="text-sm text-white/85">{event.label}</p>
+                                <p className="text-sm text-white/85">{event.category ? <CategoryPathLabel category={event.category} /> : event.label}</p>
                                 <p className="text-xs text-white/45">{formatDateLabel(event.date)}</p>
                             </div>
                             <p className={`text-sm font-medium ${event.amount < 0 ? "text-red-300" : "text-emerald-300"}`}>

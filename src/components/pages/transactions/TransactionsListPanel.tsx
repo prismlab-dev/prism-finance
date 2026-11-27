@@ -17,6 +17,7 @@ import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
 import { BulkHeaderCheckbox, BulkRowCheckbox, FloatingTransactionBulkFooter } from "../../transactions/TransactionBulkSelectionControls";
 import { TransactionDetailIndicators, useTransactionDetailFlags } from "../../transactions/TransactionDetailIndicators";
 import { TransactionGoalLink } from "../../transactions/TransactionGoalLink";
+import { TransactionTeamPaymentLink, useTeamPaymentExpenseOf } from "../../transactions/TransactionTeamPaymentLink";
 import { TransactionContextMenu, type TransactionContextMenuState } from "../../transactions/TransactionContextMenu";
 import { InfoTag } from "../../transactions/InfoTag";
 import { buildTransactionContextActions, type TransactionContextAction } from "../../transactions/transactionContextActions";
@@ -233,6 +234,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
     const [contextMenu, setContextMenu] = useState<TransactionContextMenuState | null>(null);
     const { user } = useFinanceSession();
     const detailFlags = useTransactionDetailFlags(user?.uid);
+    const teamPaymentExpenseOf = useTeamPaymentExpenseOf();
     const { openModal } = useModal();
     const { updateTransactionsBulk } = useFinanceActions();
     const bulkSelection = useTransactionBulkSelection(transactions);
@@ -287,9 +289,10 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                       transaction: contextTransaction,
                       group: transactionGroupsById.get(contextTransaction.groupId),
                       isSelected: bulkSelection.selectedIdSet.has(contextTransaction.id),
+                      paysTeamShare: Boolean(teamPaymentExpenseOf(contextTransaction.id)),
                   })
                 : [],
-        [bulkSelection.selectedIdSet, contextTransaction, transactionGroupsById],
+        [bulkSelection.selectedIdSet, contextTransaction, teamPaymentExpenseOf, transactionGroupsById],
     );
     const selectedTransactions = useMemo(() => transactions.filter((transaction) => bulkSelection.selectedIdSet.has(transaction.id)), [bulkSelection.selectedIdSet, transactions]);
     const selectedTransactionsTotal = useMemo(() => selectedTransactions.reduce((sum, transaction) => sum + transaction.value, 0), [selectedTransactions]);
@@ -563,6 +566,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                         <span className="truncate">{transaction.description || "Sem descrição."}</span>
                                                         <TransactionDetailIndicators flags={detailFlags} transactionId={transaction.id} />
                                                         <TransactionGoalLink transaction={transaction} />
+                                                        <TransactionTeamPaymentLink transactionId={transaction.id} />
                                                         {isTeamSplitEntry(group?.teamExpense) && (
                                                             <span className="inline-flex shrink-0 text-sky-300" role="img" title="Despesa da equipe" aria-label="Despesa da equipe">
                                                                 <Users size={13} />

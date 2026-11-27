@@ -69,6 +69,9 @@ function SharesCell({ shares, nameOf, photoOf }: { shares: TeamShareStatus[] | u
                             className={`h-7 w-7 rounded-full border-2 border-[#141414] ${share.paid ? "" : "grayscale"}`}
                         />
                         {/* Quem ainda deve fica em preto e branco; quem acertou ganha o check. */}
+                        {share.claim && !share.paid ? (
+                            <span aria-label="Avisou que pagou" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-[#141414]" />
+                        ) : null}
                         {share.paid ? (
                             <span className="absolute -right-0.5 -top-1 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-400 text-black ring-2 ring-[#141414]">
                                 <Check size={9} strokeWidth={3.5} />

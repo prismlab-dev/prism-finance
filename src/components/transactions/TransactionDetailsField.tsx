@@ -7,6 +7,8 @@ import type { TransactionDetailsController } from "./useTransactionDetails";
 interface TransactionDetailsFieldProps {
     details: TransactionDetailsController;
     disabled?: boolean;
+    /** Só os anexos: quem usa já tem o próprio campo de anotação. */
+    hideAnnotation?: boolean;
 }
 
 function formatFileSize(sizeBytes: number): string {
@@ -39,12 +41,12 @@ function AttachmentRow({ attachment, onDownload, onRemove, disabled }: { attachm
     );
 }
 
-export function TransactionDetailsField({ details, disabled = false }: TransactionDetailsFieldProps) {
+export function TransactionDetailsField({ details, disabled = false, hideAnnotation = false }: TransactionDetailsFieldProps) {
     const controlsDisabled = disabled || details.loading || details.disabled;
 
     return (
-        <div className="grid gap-2 md:grid-cols-2">
-            <div>
+        <div className={hideAnnotation ? "grid gap-2" : "grid gap-2 md:grid-cols-2"}>
+            {hideAnnotation ? null : <div>
                 <label className={`${FIELD_ICON_CONTROL_CLASS} flex min-h-32 items-start gap-2`}>
                     <TransactionFieldIcon icon={NotebookPen} className="mt-0.5 text-violet-200/75" />
                     <textarea
@@ -57,7 +59,7 @@ export function TransactionDetailsField({ details, disabled = false }: Transacti
                         className={`${FIELD_EMBEDDED_INPUT_CLASS} min-h-[108px] resize-none leading-6`}
                     />
                 </label>
-            </div>
+            </div>}
 
             <div className="rounded-2xl border border-white/[0.09] bg-black/20 p-2.5">
                 <div className="mb-2 flex items-center justify-between gap-2">

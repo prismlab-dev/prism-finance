@@ -1,13 +1,16 @@
-import { Bell, CheckCircle2, Goal, ReceiptText, TriangleAlert } from "lucide-react";
+import { Bell, CheckCircle2, Goal, HandCoins, ReceiptText, TriangleAlert } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFinanceGoalBalances, useFinanceTransactions, useFinanceWallets, useFinanceWishItems } from "../../../context/FinanceContext";
 import { diffGoalDeductions, type GoalDeductionNotice } from "../../../context/finance/goals/goalDeductionNotices";
 import type { GoalBalance } from "../../../context/finance/domainTypes";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
-import { usePage } from "../../../context/PageContext";
+import { buildTransactionLink, usePage } from "../../../context/PageContext";
+import { useTeam } from "../../../context/team/TeamContext";
 import { useAttentionAlerts } from "../../pages/home/useAttentionAlerts";
 import { parseAppDate } from "../../../lib/localDate";
 import { formatCurrencyBRL } from "../../transactions/transactionView";
+import { useTeamClaimNotices } from "./useTeamClaimNotices";
 
 export function HeaderNotifications() {
     const { goToPage } = usePage();
@@ -16,7 +19,15 @@ export function HeaderNotifications() {
     const goalNotices = useGoalDeductionNotices();
     const goals = useFinanceWishItems();
     const wallets = useFinanceWallets();
-    const alertCount = overdueNonCardSpendings.length + overdueInvoices.length + goalNotices.notices.length;
+    const navigate = useNavigate();
+    const { team } = useTeam();
+    const { received: claimNotices, owed: owedNotices } = useTeamClaimNotices(team);
+    // O link da despesa abre o modal dela na página da equipe (comprovante ou aviso recebido).
+    const openTeamExpense = (expense: { transactionId: string; date: string }) => {
+        const link = new URL(buildTransactionLink({ id: expense.transactionId, date: expense.date, type: "spending" }, true));
+        navigate(`${link.pathname}${link.search}`);
+    };
+    const alertCount = overdueNonCardSpendings.length + overdueInvoices.length + goalNotices.notices.length + claimNotices.length + owedNotices.length;
     const [isOpen, setIsOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -85,6 +96,30 @@ export function HeaderNotifications() {
                         </div>
                     ) : (
                         <ul className="max-h-[60vh] divide-y divide-white/[0.05] overflow-y-auto">
+                            {owedNotices.map(({ expense, amount, payerName }) => (
+                                <NotificationItem
+                                    key={`owed-${expense.transactionId}`}
+                                    accent="bg-violet-400"
+                                    icon={<HandCoins size={15} className="text-violet-300" />}
+                                    title={`Sua parte de ${expense.title || "uma despesa"} para ${payerName.split(" ")[0]}`}
+                                    amount={amount}
+                                    actionLabel="Enviar comprovante"
+                                    onClick={() => go(() => openTeamExpense(expense))}
+                                />
+                            ))}
+                            {claimNotices.map(({ expense, claim, amount, memberName }) => (
+                                <NotificationItem
+                                    key={`claim-${claim.groupId}-${claim.memberId}`}
+                                    accent="bg-amber-300"
+                                    icon={<HandCoins size={15} className="text-amber-200" />}
+                                    title={`${memberName.split(" ")[0]} avisou que pagou a parte de ${expense.title || "uma despesa"}`}
+                                    amount={amount}
+                                    actionLabel="Ver pagamento"
+                                    onClick={() =>
+                                        go(() => openTeamExpense(expense))
+                                    }
+                                />
+                            ))}
                             {goalNotices.notices.map((notice) => {
                                 const goal = goals.find((item) => item.id === notice.goalId);
                                 const walletName = wallets.find((wallet) => wallet.id === goal?.walletId)?.name ?? "carteira";

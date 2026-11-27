@@ -1,9 +1,11 @@
-import type { TeamExpenseEntry } from "../teamTypes";
+import type { TeamExpenseEntry, TeamShareClaim } from "../teamTypes";
 
 export interface TeamShareStatus {
     memberId: string;
     amount: number;
     paid: boolean;
+    /** Aviso do membro de que já mandou; só enquanto a parte não foi confirmada. */
+    claim?: TeamShareClaim;
 }
 
 /**
@@ -42,5 +44,19 @@ export function buildTeamShareStatus(expenses: TeamExpenseEntry[]): Map<string, 
                 });
             result.set(entry.transactionId, shares);
         });
+    return result;
+}
+
+/** Pendura em cada parte ainda não confirmada o aviso de pagamento do membro, se houver. */
+export function attachShareClaims(status: Map<string, TeamShareStatus[]>, expenses: TeamExpenseEntry[], claims: TeamShareClaim[]): Map<string, TeamShareStatus[]> {
+    const result = new Map(status);
+    expenses.forEach((expense) => {
+        const shares = status.get(expense.transactionId);
+        if (!shares || expense.kind !== "expense") return;
+        result.set(expense.transactionId, shares.map((share) => {
+            const claim = share.paid ? undefined : claims.find((item) => item.payerId === expense.payerId && item.groupId === expense.groupId && item.memberId === share.memberId);
+            return claim ? { ...share, claim } : share;
+        }));
+    });
     return result;
 }

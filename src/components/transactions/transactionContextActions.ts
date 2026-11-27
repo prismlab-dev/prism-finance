@@ -23,6 +23,8 @@ interface BuildTransactionContextActionsParams {
     group: TransactionGroup | undefined;
     isSelected?: boolean;
     context?: "transactions" | "invoice";
+    /** Pagamento de uma parte na equipe (aviso ligado a esta transação). */
+    paysTeamShare?: boolean;
 }
 
 function isCreditCardSpending(transaction: Transaction): boolean {
@@ -117,7 +119,7 @@ function getSingleDeleteLabel(transaction: Transaction, group: TransactionGroup 
     return "Excluir";
 }
 
-export function buildTransactionContextActions({ transaction, group, isSelected = false, context = "transactions" }: BuildTransactionContextActionsParams): TransactionContextAction[] {
+export function buildTransactionContextActions({ transaction, group, isSelected = false, context = "transactions", paysTeamShare = false }: BuildTransactionContextActionsParams): TransactionContextAction[] {
     const actions: TransactionContextAction[] = [
         {
             id: "open",
@@ -136,7 +138,7 @@ export function buildTransactionContextActions({ transaction, group, isSelected 
         });
     }
 
-    if (isTeamSplitEntry(group?.teamExpense)) {
+    if (isTeamSplitEntry(group?.teamExpense) || paysTeamShare) {
         actions.push({ id: "view_in_team", label: "Ver na equipe" });
     }
 

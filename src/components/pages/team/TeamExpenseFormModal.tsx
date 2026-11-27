@@ -1,6 +1,6 @@
 import { NotebookPen, X } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useFinanceActions, useFinanceBeneficiaries, useFinanceCreditCards, useFinanceSession, useFinanceFavoriteWallet, useFinanceTransactionGroups, useFinanceWallets, type Category, type Transaction, type TransactionDraft, type CreditCard, type TransactionStatus, type Wallet } from "../../../context/FinanceContext";
+import { useCallback, useMemo, useState } from "react";
+import { useFinanceActions, useFinanceBeneficiaries, useFinanceCreditCards, useFinanceSession, useFinanceFavoriteWallet, useFinanceTransactionGroups, useFinanceWallets, type Category, type Transaction, type TransactionDraft, type TransactionMode, type CreditCard, type TransactionStatus, type Wallet } from "../../../context/FinanceContext";
 import type { TeamSplitMode } from "../../../context/finance/teamExpense";
 import { useModal } from "../../../context/ModalContext";
 import { findTeamBeneficiary, syncedTeamBeneficiary, teamBeneficiaryId } from "../../../context/team/teamBeneficiary";
@@ -20,11 +20,20 @@ import { SingleSelectCombobox, type ComboboxOptionBase } from "../../transaction
 import { CategoryOptionContent, StatusField } from "../../transactions/TransactionFormParts";
 import { DEFAULT_EXPENSE_CATEGORY_ID, DEFAULT_INCOME_CATEGORY_ID } from "../../../context/finance/constants";
 import { createId } from "../../../context/finance/helpers";
-import { saveTransactionDetails } from "../../../supabase/finance/transactionDetailsService";
 import type { TeamShareStatus } from "../../../context/team/teamShareStatus";
 import { AnimatedTransactionFormPanel } from "../../transactions/AnimatedTransactionFormPanel";
 import { TransactionFormTabs, type TransactionFormTab } from "../../transactions/TransactionFormTabs";
+import { TransactionModeField } from "../../transactions/TransactionModeField";
+import { customInstallmentAmounts, NO_INSTALLMENT_OVERRIDES, type InstallmentOverrides } from "../../transactions/installmentPreview";
+import { InstallmentPlanWarning } from "../../transactions/InstallmentPlanWarning";
+import { InstallmentPreviewAside, InstallmentPreviewPanel } from "../../transactions/InstallmentPreviewPanel";
+import { useInstallmentPlan } from "../../transactions/useInstallmentPlan";
+import { TransactionDetailsField } from "../../transactions/TransactionDetailsField";
+import { useTransactionDetails } from "../../transactions/useTransactionDetails";
+import { cancelTeamShareClaim } from "../../../supabase/team";
 import { TeamExpenseSettlements } from "./TeamExpenseSettlements";
+import { TeamShareClaimReview } from "./TeamShareClaimReview";
+import type { TeamShareClaim } from "../../../context/teamTypes";
 import { TeamSplitFields, type TeamSplitMemberState } from "./TeamSplitFields";
 import { useTeamCategories } from "./useTeamCategories";
 import { SkeletonBlock } from "../../loading/SkeletonPrimitives";
@@ -95,6 +104,8 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
     const { user } = useFinanceSession();
     // Id fixo desde a abertura: a anotação pessoal é gravada nessa mesma transação.
     const [transactionId] = useState(() => transaction?.id ?? createId("tx"));
+    // Anexos da aba Avançado; a anotação é a própria observação da equipe.
+    const details = useTransactionDetails({ transactionId, userId: user?.uid, loadExisting: Boolean(transaction) });
     const [mode, setMode] = useState<TeamSplitMode>(existingExpense?.mode ?? "equal");
     const [split, setSplit] = useState<Record<string, TeamSplitMemberState>>(() =>
         Object.fromEntries(team.members.map((member) => {
@@ -103,8 +114,16 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
             return [member.uid, { included: Boolean(share), value: share && share.value ? String(share.value).replace(".", ",") : "", paidAt: share?.paidAt }];
         })),
     );
+    // Tipo só se escolhe na criação; na edição a transação segue o grupo salvo.
+    const [transactionMode, setTransactionMode] = useState<TransactionMode>("single");
+    const [installmentCountInput, setInstallmentCountInput] = useState("2");
+    const [recurrenceCountInput, setRecurrenceCountInput] = useState("");
+    const [installmentOverrides, setInstallmentOverrides] = useState<InstallmentOverrides>(NO_INSTALLMENT_OVERRIDES);
     const [activeTab, setActiveTab] = useState<TransactionFormTab>("simple");
     const [error, setError] = useState("");
+    // Avisos recusados agora; somem do modal sem esperar a equipe recarregar.
+    const [rejectedClaims, setRejectedClaims] = useState<ReadonlySet<string>>(new Set());
+    const [reviewingMemberId, setReviewingMemberId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
     const paymentOptions = useMemo<PaymentOption[]>(() => [
@@ -125,6 +144,19 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
     const categoryId = categoryChoice || (categoryOptions.find((option) => option.id === (isIncome ? DEFAULT_INCOME_CATEGORY_ID : DEFAULT_EXPENSE_CATEGORY_ID)) ?? categoryOptions[0])?.id || "";
     const isCard = paymentId.startsWith("card:");
 
+    const setTotalAmount = useCallback((value: number) => setAmountInput(formatAmount(value)), []);
+    const installmentPlan = useInstallmentPlan({
+        enabled: !transaction && transactionMode === "installment",
+        amount: parseCurrencyDigitsToNumber(extractCurrencyDigits(amountInput)),
+        countInput: installmentCountInput,
+        startDate: date,
+        showDay: true,
+        disabled: submitting,
+        overrides: installmentOverrides,
+        setOverrides: setInstallmentOverrides,
+        setTotalAmount,
+    });
+
     const handleSubmit = async () => {
         if (submitting) return;
         const amount = parseCurrencyDigitsToNumber(extractCurrencyDigits(amountInput));
@@ -138,7 +170,7 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
             .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt }));
         const built = buildTeamSplit({ teamId: team.id, kind, mode, categoryId: categoryId || null, note, total: amount, members });
         if ("error" in built) {
-            setActiveTab("advanced");
+            setActiveTab("team");
             return setError(built.error);
         }
 
@@ -164,16 +196,21 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                 // No cartão o lado pessoal segue a fatura (pendente até pagá-la); o status
                 // escolhido vale só para a equipe, sem debitar a carteira duas vezes.
                 status: card ? "pending" : status,
-                transactionMode: "single",
+                ...(transaction ? { transactionMode: "single" as const } : {
+                    transactionMode,
+                    installmentCount: transactionMode === "installment" ? Number(installmentCountInput) : null,
+                    installmentAmounts: transactionMode === "installment" ? customInstallmentAmounts(amount, Number(installmentCountInput), installmentOverrides) : null,
+                    recurrenceRule: transactionMode === "recurring"
+                        ? { frequency: "monthly" as const, interval: 1, anchorDate: date, amount, excludedDates: [], end: recurrenceCountInput ? { type: "count" as const, count: Number(recurrenceCountInput) } : { type: "never" as const } }
+                        : null,
+                }),
                 teamExpense: card && built.teamExpense.kind === "expense" ? { ...built.teamExpense, teamStatus: status === "paid" ? "paid" : "pending" } : built.teamExpense,
             };
             // Na edição, a compra no cartão mantém o status pessoal (segue a fatura).
             if (transaction) await updateTransaction({ transaction, draft: { ...draft, status: card ? transaction.status : status }, scope: "single" });
             else await addTransaction(draft);
             // A mesma observação vira a anotação da transação no seu espaço pessoal.
-            if (user && note.trim() !== (existingExpense?.note ?? "").trim()) {
-                await saveTransactionDetails({ userId: user.uid, transactionId, annotation: note, files: [], attachmentsToRemove: [] });
-            }
+            await details.commit();
             onSaved();
             // Confirmados agora: abre a receita do reembolso (despesa) ou a despesa do repasse (receita) para revisar.
             const received = (shareStatus ?? []).filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId));
@@ -201,8 +238,40 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         }
     };
 
+    // A confirmação feita aqui ainda não foi salva: vale o que está no formulário.
+    const settlementShares = shareStatus?.map((share) => ({
+        ...share,
+        paid: Boolean(split[share.memberId]?.paidAt) || (share.paid && !existingPaidAt(share.memberId)),
+        claim: rejectedClaims.has(share.memberId) ? undefined : share.claim,
+    }));
+    const confirmShare = (memberId: string) => setSplit((current) => ({
+        ...current,
+        [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: new Date().toISOString() },
+    }));
+    const rejectClaim = (claim: TeamShareClaim) => {
+        setRejectedClaims((current) => new Set(current).add(claim.memberId));
+        void cancelTeamShareClaim(team.id, claim).then(onSaved, () => {
+            setRejectedClaims((current) => { const next = new Set(current); next.delete(claim.memberId); return next; });
+            setError("Não foi possível recusar o aviso.");
+        });
+    };
+    // Recibo do aviso aberto: ao lado do modal no desktop, abaixo da lista no mobile.
+    const reviewedShare = settlementShares?.find((share) => share.memberId === reviewingMemberId && share.claim && !share.paid);
+    const renderReview = (className: string) => reviewedShare?.claim ? (
+        <TeamShareClaimReview
+            className={className}
+            claim={reviewedShare.claim}
+            name={team.members.find((member) => member.uid === reviewedShare.memberId)?.displayName ?? "Ex-membro"}
+            photoUrl={team.members.find((member) => member.uid === reviewedShare.memberId)?.photoUrl ?? null}
+            amount={reviewedShare.amount}
+            onClose={() => setReviewingMemberId(null)}
+            onConfirm={submitting ? undefined : () => { confirmShare(reviewedShare.memberId); setReviewingMemberId(null); }}
+            onReject={submitting || !reviewedShare.claim ? undefined : () => { if (reviewedShare.claim) rejectClaim(reviewedShare.claim); setReviewingMemberId(null); }}
+        />
+    ) : null;
+
     return (
-        <ModalStructure height="650px" width="720px" topContent={<TransactionFormTabs activeTab={activeTab} onChange={setActiveTab} />}>
+        <ModalStructure height="650px" width="720px" topContent={<TransactionFormTabs showTeam activeTab={activeTab} onChange={setActiveTab} />} aside={<><InstallmentPreviewAside plan={installmentPlan} />{activeTab === "team" ? renderReview("hidden min-[1280px]:block") : null}</>}>
             <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.09] bg-surface p-4 text-white shadow-[0_26px_70px_-38px_rgba(0,0,0,0.95)]">
                 <header className="flex shrink-0 items-center justify-between gap-3">
                     <h1 className="ml-1 text-sm uppercase opacity-50">{`${transaction ? "Editando" : "Nova"} ${isIncome ? "receita" : "despesa"} da equipe`}</h1>
@@ -243,7 +312,10 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                                     <textarea
                                         aria-label="Observação"
                                         value={note}
-                                        onChange={(event) => setNote(event.target.value)}
+                                        onChange={(event) => {
+                                            setNote(event.target.value);
+                                            details.setAnnotation(event.target.value);
+                                        }}
                                         disabled={submitting}
                                         maxLength={2000}
                                         rows={3}
@@ -256,6 +328,21 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                                         ? "Entra no seu saldo e você repassa as partes. A equipe vê só que você recebeu, nunca a carteira."
                                         : "Sai do seu saldo ou da sua fatura. A equipe vê só que você pagou, nunca a carteira ou o cartão."}
                                 </p>
+                            </section>
+                        ) : activeTab === "advanced" ? (
+                            <section className="flex flex-col gap-3">
+                                <TransactionModeField
+                                    mode={transactionMode}
+                                    onModeChange={setTransactionMode}
+                                    installmentCountInput={installmentCountInput}
+                                    onInstallmentCountChange={setInstallmentCountInput}
+                                    recurrenceCountInput={recurrenceCountInput}
+                                    onRecurrenceCountChange={setRecurrenceCountInput}
+                                    disabled={submitting || Boolean(transaction)}
+                                />
+                                {installmentPlan ? <InstallmentPreviewPanel plan={installmentPlan} className="max-h-96 min-[1280px]:hidden" /> : null}
+                                <div className="h-px bg-white/[0.06]" />
+                                <TransactionDetailsField hideAnnotation details={details} disabled={submitting} />
                             </section>
                         ) : (
                             <section className="elegant-scrollbar flex h-full flex-col gap-4 overflow-y-auto pr-1">
@@ -271,7 +358,9 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                                 {shareStatus?.length ? (
                                     <TeamExpenseSettlements
                                         // A confirmação feita aqui ainda não foi salva: vale o que está no formulário.
-                                        shares={shareStatus.map((share) => ({ ...share, paid: Boolean(split[share.memberId]?.paidAt) || (share.paid && !existingPaidAt(share.memberId)) }))}
+                                        shares={settlementShares ?? []}
+                                        onReview={setReviewingMemberId}
+                                        reviewingMemberId={reviewedShare?.memberId ?? null}
                                         members={team.members}
                                         kind={kind}
                                         canRevert={(memberId) => Boolean(split[memberId]?.paidAt)}
@@ -280,16 +369,16 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                                             ...current,
                                             [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: undefined },
                                         }))}
-                                        onConfirm={submitting ? undefined : (memberId) => setSplit((current) => ({
-                                            ...current,
-                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: new Date().toISOString() },
-                                        }))}
+                                        onConfirm={submitting ? undefined : confirmShare}
                                     />
                                 ) : null}
+                                {renderReview("min-[1280px]:hidden")}
                             </section>
                         )}
                     </AnimatedTransactionFormPanel>
                 </div>
+
+                {installmentPlan && activeTab === "simple" ? <InstallmentPlanWarning plan={installmentPlan} className="mt-3 shrink-0 min-[1280px]:hidden" /> : null}
 
                 <footer className="mt-4 flex shrink-0 justify-end border-t border-white/[0.06] pt-4">
                     <FormActionButtons submitting={submitting} justSaved={false} submitLabel="Salvar e fechar" onCancel={closeModal} onSubmit={() => void handleSubmit()} />

@@ -35,6 +35,8 @@ export interface TransactionFormPrefill {
     initialStatus?: TransactionStatus;
     /** Vai para a anotação (observação) da transação nova. */
     initialAnnotation?: string;
+    /** Avisado com o id da transação nova depois que ela é salva. */
+    onCreated?: (transactionId: string) => void;
 }
 
 interface UseTransactionFormOptions {
