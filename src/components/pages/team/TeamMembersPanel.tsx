@@ -1,10 +1,12 @@
 import { X } from "lucide-react";
 import { useFinanceSession } from "../../../context/FinanceContext";
+import { useModal } from "../../../context/ModalContext";
 import { useTeam } from "../../../context/team/TeamContext";
 import { TEAM_ROLE_DESCRIPTIONS, TEAM_ROLE_LABELS, canManageTeam } from "../../../context/team/teamLabels";
 import type { TeamRole, TeamSummary } from "../../../context/teamTypes";
 import { removeSupabaseTeamMember, updateSupabaseTeamMemberRole } from "../../../supabase/team";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
+import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
 import { SETTINGS_DANGER_BUTTON_CLASS, SettingsFeedback } from "../settings/SettingsSection";
 import { assignableTeamRoles, canManageMember } from "../settings/TeamMembersList";
 import { TeamRoleSelect } from "../settings/TeamRoleSelect";
@@ -35,6 +37,7 @@ function CurrentUserTag() {
 export function TeamMembersPanel({ team }: { team: TeamSummary }) {
     const { user } = useFinanceSession();
     const { refreshTeam } = useTeam();
+    const { openModal } = useModal();
     const { feedback, busy, run } = useTeamActionRunner(refreshTeam);
     const isManager = canManageTeam(team.currentUserRole);
     const roles = assignableTeamRoles(team.currentUserRole);
@@ -127,11 +130,14 @@ export function TeamMembersPanel({ team }: { team: TeamSummary }) {
                                                         className={SETTINGS_DANGER_BUTTON_CLASS}
                                                         aria-label={`Remover ${member.displayName}`}
                                                         title="Remover da equipe"
-                                                        onClick={() => {
-                                                            if (window.confirm(`Remover ${member.displayName} da equipe?`)) {
-                                                                void run(() => removeSupabaseTeamMember(team.id, member.uid), `${member.displayName} saiu da equipe.`);
-                                                            }
-                                                        }}
+                                                        onClick={() => openModal(
+                                                            <ConfirmActionModal
+                                                                title={`Remover ${member.displayName.split(" ")[0]}?`}
+                                                                description={`${member.displayName} perde o acesso às finanças da equipe.`}
+                                                                confirmLabel="Remover da equipe"
+                                                                onConfirm={() => void run(() => removeSupabaseTeamMember(team.id, member.uid), `${member.displayName} saiu da equipe.`)}
+                                                            />,
+                                                        )}
                                                     >
                                                         <X size={15} aria-hidden />
                                                     </button>

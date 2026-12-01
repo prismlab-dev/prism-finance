@@ -1,6 +1,7 @@
 import { Building2, Link2, LogOut, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useFinanceSession } from "../../../context/FinanceContext";
+import { useModal } from "../../../context/ModalContext";
 import { useTeam } from "../../../context/team/TeamContext";
 import { TEAM_INVITE_ROLES, TEAM_ROLE_DESCRIPTIONS, TEAM_ROLE_LABELS, canManageTeam, resolveTeamErrorMessage } from "../../../context/team/teamLabels";
 import type { TeamSummary } from "../../../context/teamTypes";
@@ -14,6 +15,7 @@ import {
     updateSupabaseTeam,
     updateSupabaseTeamMemberRole,
 } from "../../../supabase/team";
+import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
 import { TeamAvatar } from "../../team/TeamAvatar";
 import { IconTextField } from "../../transactions/IconTextField";
 import { SETTINGS_DANGER_BUTTON_CLASS, SETTINGS_PRIMARY_BUTTON_CLASS, SETTINGS_SECONDARY_BUTTON_CLASS, SettingsFeedback, SettingsSection } from "./SettingsSection";
@@ -141,6 +143,7 @@ interface TeamManagementProps {
 
 function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementProps) {
     const { user } = useFinanceSession();
+    const { openModal } = useModal();
     const [name, setName] = useState(team.name);
     const [image, setImage] = useState(team.avatarImage);
     const isManager = canManageTeam(team.currentUserRole);
@@ -175,11 +178,14 @@ function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementPr
                     currentUserRole={team.currentUserRole}
                     busy={busy}
                     onChangeRole={(member, role) => void run(() => updateSupabaseTeamMemberRole(team.id, member.uid, role), `${member.displayName} agora é ${TEAM_ROLE_LABELS[role].toLowerCase()}.`)}
-                    onRemove={(member) => {
-                        if (window.confirm(`Remover ${member.displayName} da equipe?`)) {
-                            void run(() => removeSupabaseTeamMember(team.id, member.uid), `${member.displayName} saiu da equipe.`);
-                        }
-                    }}
+                    onRemove={(member) => openModal(
+                        <ConfirmActionModal
+                            title={`Remover ${member.displayName.split(" ")[0]}?`}
+                            description={`${member.displayName} perde o acesso às finanças da equipe.`}
+                            confirmLabel="Remover da equipe"
+                            onConfirm={() => void run(() => removeSupabaseTeamMember(team.id, member.uid), `${member.displayName} saiu da equipe.`)}
+                        />,
+                    )}
                 />
             </SettingsSection>
 
@@ -216,10 +222,15 @@ function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementPr
                     disabled={busy}
                     className={SETTINGS_DANGER_BUTTON_CLASS}
                     onClick={() => {
-                        if (!user || !window.confirm(isOwner ? `Excluir a equipe ${team.name} para todos?` : `Sair da equipe ${team.name}?`)) {
-                            return;
-                        }
-                        void run(() => (isOwner ? deleteSupabaseTeam(team.id) : removeSupabaseTeamMember(team.id, user.uid)), isOwner ? "Equipe excluída." : "Você saiu da equipe.");
+                        if (!user) return;
+                        openModal(
+                            <ConfirmActionModal
+                                title={isOwner ? `Excluir ${team.name}?` : `Sair de ${team.name}?`}
+                                description={isOwner ? "A equipe é removida para todos os membros. Não dá para desfazer." : "Você perde o acesso às finanças da equipe. Para voltar, precisa de um novo convite."}
+                                confirmLabel={isOwner ? "Excluir equipe" : "Sair da equipe"}
+                                onConfirm={() => void run(() => (isOwner ? deleteSupabaseTeam(team.id) : removeSupabaseTeamMember(team.id, user.uid)), isOwner ? "Equipe excluída." : "Você saiu da equipe.")}
+                            />,
+                        );
                     }}
                 >
                     {isOwner ? <Trash2 size={16} aria-hidden /> : <LogOut size={16} aria-hidden />}
