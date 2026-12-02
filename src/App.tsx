@@ -5,8 +5,9 @@ import { consumePostLoginPath } from "./auth/postLoginRedirect";
 import { usePasswordRecoveryPending } from "./auth/passwordRecovery";
 import { RouteErrorBoundary } from "./components/common/RouteErrorBoundary";
 import { AuthShell } from "./components/layout/AuthShell";
+import { FinanceLoadError } from "./components/pages/FinanceLoadError";
 import { LoadingPage, PageSkeletonScreen } from "./components/pages/Loading";
-import { FinanceProvider, useFinanceSession } from "./context/FinanceContext";
+import { FinanceProvider, useFinanceSession, useFinanceSync } from "./context/FinanceContext";
 import { ModalProvider } from "./context/ModalContext";
 import { AppPage, PageProvider, usePage } from "./context/PageContext";
 import { TeamProvider } from "./context/team/TeamContext";
@@ -130,6 +131,7 @@ const PAGE_TITLES: Record<AppPage, string> = {
 
 function MainApp() {
     const { user, loading } = useFinanceSession();
+    const { loadError, retryLoad } = useFinanceSync();
     const { currentPage } = usePage();
     const isMobile = useIsMobile();
     const navigate = useNavigate();
@@ -191,6 +193,8 @@ function MainApp() {
             </Suspense>
         );
     }
+
+    if (loadError) return <FinanceLoadError message={loadError} onRetry={retryLoad} />;
 
     if (isMobile) {
         return (

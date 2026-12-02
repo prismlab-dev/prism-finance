@@ -45,7 +45,7 @@ interface UseFinanceSyncQueueParams {
     backupPendingData: (financeData: SupabaseFinanceData) => Promise<void>;
 }
 
-interface UseFinanceSyncQueueValue extends FinanceSyncValue {
+interface UseFinanceSyncQueueValue extends Omit<FinanceSyncValue, "loadError" | "retryLoad"> {
     hydratedUserId: string | null;
     enqueueSync: (financeData: SupabaseFinanceData, context: EnqueueFinanceSyncContext) => void;
     getPendingSyncData: () => SupabaseFinanceData | null;

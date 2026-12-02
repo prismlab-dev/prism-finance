@@ -81,6 +81,9 @@ export interface FinanceSyncValue {
     lastSyncedAt: string | null;
     lastError: string | null;
     hasPendingSync: boolean;
+    /** Falha da carga inicial sem snapshot: o app não pode mostrar nem gravar dados. */
+    loadError: string | null;
+    retryLoad: () => void;
     retrySync: () => void;
     restoreConfirmedData: () => Promise<void>;
     copySyncDiagnostic: () => Promise<void>;
