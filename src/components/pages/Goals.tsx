@@ -114,10 +114,13 @@ export function GoalsPage() {
                         activeWishlist.items.length === 0 ? (
                             <EmptyState>{activeWishlist.owner.name} ainda não criou metas.</EmptyState>
                         ) : (
+                            <div className="flex flex-col gap-3">
+                            <p className="text-xs text-white/50">Metas compartilhadas por {activeWishlist.owner.name} · somente leitura. Carteira, saldo e valores pagos não são compartilhados.</p>
                             <div className={GRID_CLASS}>
                                 {activeWishlist.items.map((item) => (
                                     <WishlistItemCard key={item.id} item={item} isEditable={false} projectionMonth={null} onEdit={() => undefined} onContextMenu={() => undefined} onOpenProjectionMonth={() => undefined} />
                                 ))}
+                            </div>
                             </div>
                         )
                     ) : isEmpty ? (

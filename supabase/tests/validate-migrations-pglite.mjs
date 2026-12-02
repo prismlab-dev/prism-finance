@@ -99,6 +99,7 @@ const migrationNames = [
     "043_team_expense_rows_index.sql",
     "045_goals.sql",
     "046_goal_completion_guard.sql",
+    "052_family_shared_goal_status.sql",
 ];
 
 let legacyRecurrences;
@@ -139,7 +140,8 @@ for (const migrationName of migrationNames) {
                 set search_path = public, pg_temp;
         `);
     }
-    const sql = await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8");
+    // Git on Windows checks migrations out with CRLF; normalize so the replay is identical everywhere.
+    const sql = (await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8")).replace(/\r\n/g, "\n");
     await database.exec(sql);
     if (migrationName === "001_initial_finance_schema.sql") {
         // Match Supabase, which keeps pgcrypto outside the public schema.
@@ -229,6 +231,10 @@ const commit = await applyChanges(0, {
         wish_items: [{
             id: "shared-wish", value: 250, category_id: "wishlist-category", priority: "2",
             description: "Shared goal", link: null, image_url: null, is_active: true, created_at: "2026-01-01T00:00:00Z",
+        }, {
+            id: "done-wish", value: 900, category_id: "wishlist-category", priority: "2",
+            description: "Done goal", link: null, image_url: null, is_active: true, created_at: "2026-01-02T00:00:00Z",
+            status: "completed", completed_at: "2026-02-01T00:00:00Z", paid_amount: 777,
         }],
     },
     deletes: [],
@@ -243,7 +249,15 @@ const ownerWishlist = familyContextResult.rows[0]?.context?.shared_wishlists?.fi
 );
 const directWishlistResult = await database.query("select count(*)::integer as count from public.wish_items");
 const shareRevisionResult = await database.query("select revision from public.family_share_sync_state where family_id = $1", [familyId]);
-if (ownerWishlist?.items?.length !== 1 || directWishlistResult.rows[0]?.count !== 0 || Number(shareRevisionResult.rows[0]?.revision) < 1) {
+const sharedGoalKeys = Object.keys(ownerWishlist?.items?.[0] ?? {});
+const sharedByStatus = Object.fromEntries((ownerWishlist?.items ?? []).map((item) => [item.id, item.status]));
+if (sharedByStatus["shared-wish"] !== "active" || sharedByStatus["done-wish"] !== "completed") {
+    throw new Error(`family goals projection must expose the goal status: ${JSON.stringify(sharedByStatus)}`);
+}
+if (["wallet_id", "paid_amount", "balance", "counts_in_header"].some((key) => sharedGoalKeys.includes(key))) {
+    throw new Error(`family goals projection leaked private goal fields: ${sharedGoalKeys.join(",")}`);
+}
+if (ownerWishlist?.items?.length !== 2 || directWishlistResult.rows[0]?.count !== 0 || Number(shareRevisionResult.rows[0]?.revision) < 1) {
     throw new Error("family sharing either bypassed RLS or omitted its scoped wishlist/revision projection");
 }
 await database.query("select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', false)");

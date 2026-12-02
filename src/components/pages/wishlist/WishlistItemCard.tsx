@@ -1,4 +1,4 @@
-import { ExternalLink, Flag } from "lucide-react";
+import { Check, ExternalLink, Flag } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type { SharedWishlistSnapshot } from "../../../context/FinanceContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
@@ -75,6 +75,12 @@ export function WishlistItemCard({ item, isEditable, projectionMonth, onEdit, on
                         <CategoryIcon size={40} strokeWidth={1.5} />
                     </div>
                 )}
+
+                {item.status === "completed" ? (
+                    <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-black/60 px-2.5 py-0.5 text-[11px] font-medium text-emerald-100 backdrop-blur-sm">
+                        <Check size={12} /> Concluída
+                    </span>
+                ) : null}
 
                 {projectionMonth ? (
                     <button
