@@ -66,7 +66,9 @@ export function groupGoals({ wishItems, wallets, balances, categories, groups, b
             .map((wallet) => {
                 // Livre usa todas as metas da carteira; a busca só esconde cards.
                 const views = active.filter((goal) => goal.walletId === wallet.id).sort(byPriority).map(toView);
-                return { wallet, goals: views, visibleGoals: views.filter((view) => matches(view.goal)), free: wallet.balance - views.reduce((sum, view) => sum + view.reserved, 0) };
+                const reservedCents = views.reduce((sum, view) => sum + Math.round(view.reserved * 100), 0);
+                const free = (Math.round(wallet.balance * 100) - reservedCents) / 100;
+                return { wallet, goals: views, visibleGoals: views.filter((view) => matches(view.goal)), free };
             })
             .filter((section) => section.visibleGoals.length > 0);
         const walletIds = new Set(wallets.map((wallet) => wallet.id));
