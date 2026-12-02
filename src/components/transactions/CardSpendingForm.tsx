@@ -536,7 +536,7 @@ function CardSpendingFormBody({
             notes: trimmedDescription || undefined,
             transactionMode: resolvedMode,
             installmentCount: resolvedInstallmentCount,
-            installmentAmounts: series ? series.amounts(numericValue, installmentOverrides) : isInstallmentEdit ? null : customInstallmentAmounts(numericValue, resolvedInstallmentCount, installmentOverrides),
+            installmentAmounts: series ? series.installmentAmounts(numericValue, installmentOverrides) : isInstallmentEdit ? null : customInstallmentAmounts(numericValue, resolvedInstallmentCount, installmentOverrides),
             ignoredInstallmentsCount: resolvedMode === "installment" ? resolvedIgnoredInstallmentsCount : undefined,
             recurrenceRule:
                 resolvedMode === "recurring"

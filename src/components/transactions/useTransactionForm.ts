@@ -506,7 +506,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
             notes: trimmedDescription || undefined,
             transactionMode: resolvedTransactionMode,
             installmentCount: resolvedInstallmentCount,
-            installmentAmounts: series ? series.amounts(numericValue, installmentOverrides) : sourceGroup?.transactionMode === "installment" ? null : customInstallmentAmounts(numericValue, resolvedInstallmentCount, installmentOverrides),
+            installmentAmounts: series ? series.installmentAmounts(numericValue, installmentOverrides) : sourceGroup?.transactionMode === "installment" ? null : customInstallmentAmounts(numericValue, resolvedInstallmentCount, installmentOverrides),
             recurrenceRule:
                 resolvedTransactionMode === "recurring"
                     ? {
