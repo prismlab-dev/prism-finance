@@ -25,7 +25,7 @@ import { PlanningInvoiceMonthModal } from "../../modal/PlanningInvoiceMonthModal
 import { PlanningSimulationModal, type PlanningSimulationModalDraft } from "../../modal/PlanningSimulationModal";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "../budgets/budgetRuleOptions";
 import { DEFAULT_TIMELINE_MONTHS, type BudgetProjectionItem, type InheritedExpenseItem, type MonthProjection, type PlanningPanel, type SimulatedExpenseItem, type SimulatedIncomeItem } from "./planningTimelineTypes";
-import { buildTimelineProjection, getCurrentMonthKey, isPlannableGoal, mergePlanningUpdate, parseCurrencyInput } from "./planningTimelineUtils";
+import { buildTimelineProjection, getCurrentMonthKey, isPlannableGoal, mergePlanningUpdate, parseCurrencyInput, resolvePlanningMonthKey } from "./planningTimelineUtils";
 import {
     getAllCreditCardIds,
     getAllWalletIds,
@@ -38,10 +38,6 @@ import {
 } from "./planningWalletScope";
 
 const TIMELINE_PAST_MONTHS = 3;
-
-function isValidPlanningMonthKey(monthKey: string): boolean {
-    return /^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey);
-}
 
 function toInstallmentField(installmentCount: number | null): Pick<PlanningSimulatedExpense, "installmentCount"> {
     return installmentCount ? { installmentCount } : {};
@@ -74,9 +70,8 @@ export function usePlanningPage() {
     const requestedMonthKey = searchParams.get("month");
     const requestedPanel = searchParams.get("panel");
 
-    const [selectedMonthKey, setSelectedMonthKey] = useState(() =>
-        requestedMonthKey && isValidPlanningMonthKey(requestedMonthKey) && requestedMonthKey >= currentMonthKey ? requestedMonthKey : currentMonthKey,
-    );
+    const resolvedRequestedMonthKey = requestedMonthKey ? resolvePlanningMonthKey(requestedMonthKey, currentMonthKey) : null;
+    const [selectedMonthKey, setSelectedMonthKey] = useState(() => resolvedRequestedMonthKey ?? currentMonthKey);
     const [selectedPanel, setSelectedPanel] = useState<PlanningPanel>(() => (isPlanningPanel(requestedPanel) ? requestedPanel : "income"));
 
     const activeWishItems = useMemo(() => wishItems.filter(isPlannableGoal).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)), [wishItems]);
@@ -108,18 +103,18 @@ export function usePlanningPage() {
     );
 
     useEffect(() => {
-        if (!requestedMonthKey && !requestedPanel) {
+        if (!resolvedRequestedMonthKey && !requestedPanel) {
             return;
         }
 
-        if (requestedMonthKey && isValidPlanningMonthKey(requestedMonthKey) && requestedMonthKey >= currentMonthKey) {
-            setSelectedMonthKey(requestedMonthKey);
+        if (resolvedRequestedMonthKey) {
+            setSelectedMonthKey(resolvedRequestedMonthKey);
         }
 
         if (isPlanningPanel(requestedPanel)) {
             setSelectedPanel(requestedPanel);
         }
-    }, [currentMonthKey, requestedMonthKey, requestedPanel]);
+    }, [requestedPanel, resolvedRequestedMonthKey]);
 
     const simulatedBudgetMonths = useMemo(() => new Set(planning.simulatedBudgetMonths ?? []), [planning.simulatedBudgetMonths]);
     // O teto inteiro do orçamento entra como despesa simulada do mês.

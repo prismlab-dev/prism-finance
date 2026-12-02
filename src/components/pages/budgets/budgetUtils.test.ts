@@ -3,7 +3,7 @@ import type { Category, PlanningBudget, Transaction } from "../../../context/Fin
 import { normalizePlanningBudgets } from "../../../context/finance/planningBudgets";
 import { normalizeCreditCardInvoice, type CreditCardInvoice } from "../../../context/financeTypes";
 import { buildBudgetRuleContext, matchesBudgetRules } from "./budgetRules";
-import { buildBudgetsOverview, previewBudgetRules, suggestBudgetAmount } from "./budgetUtils";
+import { buildBudgetsOverview, getBudgetHistoryPointStatus, readBudgetMonthParam, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
 
 function category(id: string, parentId: string | null = null): Category {
     return {
@@ -85,6 +85,20 @@ describe("matchesBudgetRules", () => {
         expect(matchesBudgetRules(spending("n", 1, "2026-10-01", { groupId: "netflix" }), rules, context)).toBe(true);
         expect(matchesBudgetRules(spending("o", 1, "2026-10-01"), rules, context)).toBe(false);
     });
+
+    it("segue a série depois de \"esta e próximas\" criar outro grupo", () => {
+        const rule = (startNumber: number) => ({ frequency: "monthly", interval: 1, anchorDate: "2026-01-10", end: { kind: "never" }, amount: 100, seriesId: "netflix", startNumber }) as never;
+        const groups = [
+            { id: "netflix", recurrenceRule: rule(1) },
+            { id: "netflix-rev", recurrenceRule: rule(5) },
+        ];
+        const seriesContext = buildBudgetRuleContext(categories, groups);
+        const projected = spending("p", 150, "2026-10-10", { groupId: "netflix-rev", isProjected: true, status: "pending" });
+        const rules = { include: [{ kind: "recurring" as const, groupId: "netflix" }], exclude: [] };
+        expect(matchesBudgetRules(projected, rules, seriesContext)).toBe(true);
+        // Regra antiga que guardou o grupo de revisão também casa com a série inteira.
+        expect(matchesBudgetRules(spending("q", 1, "2026-02-10", { groupId: "netflix" }), { include: [{ kind: "recurring", groupId: "netflix-rev" }], exclude: [] }, seriesContext)).toBe(true);
+    });
 });
 
 describe("buildBudgetsOverview", () => {
@@ -92,6 +106,7 @@ describe("buildBudgetsOverview", () => {
         const overview = buildBudgetsOverview({
             budgets: [billsWithoutSubscriptions, subscriptions],
             categories,
+            groups: [],
             transactions: [
                 spending("water", 120, "2026-10-05"),
                 spending("power", 200, "2026-10-20", { categoryId: "power", status: "pending" }),
@@ -118,7 +133,7 @@ describe("buildBudgetsOverview", () => {
         ]);
         // 150 livres / 19 dias restantes (13 a 31, inclusive)
         expect(bills.dailyAllowance).toBeCloseTo(7.89, 2);
-        expect(bills.history[bills.history.length - 2]).toEqual({ monthKey: "2026-09", amount: 90 });
+        expect(bills.history[bills.history.length - 2]).toEqual({ monthKey: "2026-09", amount: 90, spent: 90 });
         expect(subs).toMatchObject({ spent: 50, status: "warning" });
         expect(overview).toMatchObject({ budgeted: 560, spent: 170, projected: 400, unbudgetedSpent: 40, exceededCount: 0, attentionCount: 1 });
     });
@@ -127,6 +142,7 @@ describe("buildBudgetsOverview", () => {
         const overview = buildBudgetsOverview({
             budgets: [budget("bills", { include: [{ kind: "category", categoryId: "bills" }], exclude: [] }, 500), subscriptions],
             categories,
+            groups: [],
             transactions: [spending("netflix", 45, "2026-10-10", { categoryId: "subscriptions" })],
             creditCardInvoices: [],
             monthKey: "2026-10",
@@ -146,6 +162,7 @@ describe("buildBudgetsOverview", () => {
                 budget("warn", { include: [{ kind: "category", categoryId: "market" }], exclude: [] }, 100, 50),
             ],
             categories,
+            groups: [],
             transactions: [spending("n", 45.9, "2026-08-05", { groupId: "netflix" }), spending("m", 60, "2026-08-06", { categoryId: "market" })],
             creditCardInvoices: [],
             monthKey: "2026-08",
@@ -163,6 +180,7 @@ describe("previewBudgetRules", () => {
     it("mostra o que as regras em edição puxam e onde elas se sobrepõem", () => {
         const preview = previewBudgetRules({ include: [{ kind: "category", categoryId: "bills" }], exclude: [] }, [subscriptions], {
             categories,
+            groups: [],
             transactions: [spending("water", 120, "2026-10-05"), spending("netflix", 45, "2026-10-10", { categoryId: "subscriptions" })],
             creditCardInvoices: [],
             monthKey: "2026-10",
@@ -186,8 +204,8 @@ describe("suggestBudgetAmount", () => {
             spending("sub", 999, "2026-09-11", { categoryId: "subscriptions" }),
             spending("4", 5000, "2026-10-01"),
         ];
-        expect(suggestBudgetAmount(billsWithoutSubscriptions, { categories, transactions, creditCardInvoices: [], monthKey: "2026-10" })).toBe(201);
-        expect(suggestBudgetAmount({ include: [{ kind: "category", categoryId: "market" }], exclude: [] }, { categories, transactions, creditCardInvoices: [], monthKey: "2026-10" })).toBeNull();
+        expect(suggestBudgetAmount(billsWithoutSubscriptions, { categories, groups: [], transactions, creditCardInvoices: [], monthKey: "2026-10" })).toBe(201);
+        expect(suggestBudgetAmount({ include: [{ kind: "category", categoryId: "market" }], exclude: [] }, { categories, groups: [], transactions, creditCardInvoices: [], monthKey: "2026-10" })).toBeNull();
     });
 });
 
@@ -245,7 +263,7 @@ describe("parcelas no cartão", () => {
     const installment = (number: number, invoiceId: string) =>
         spending(`parcel-${number}`, 100, "2026-11-15", { paymentMethod: "credit_card", creditCardId: "card", commitment: "posted", status: "pending", installmentNumber: number, invoiceId });
     const amounts = (transactions: Transaction[], creditCardInvoices: CreditCardInvoice[] = []) =>
-        ["2026-11", "2026-12", "2027-01"].map((monthKey) => buildBudgetsOverview({ budgets: [billsWithoutSubscriptions], categories, transactions, creditCardInvoices, monthKey, today: "2026-11-22" }).progresses[0].projected);
+        ["2026-11", "2026-12", "2027-01"].map((monthKey) => buildBudgetsOverview({ budgets: [billsWithoutSubscriptions], categories, groups: [], transactions, creditCardInvoices, monthKey, today: "2026-11-22" }).progresses[0].projected);
 
     it("entram no mês da própria fatura, não todas no mês da compra", () => {
         expect(amounts([installment(1, "invoice-card-2026-12"), installment(2, "invoice-card-2027-01")])).toEqual([0, 100, 100]);
@@ -258,5 +276,45 @@ describe("parcelas no cartão", () => {
     it("usam o vencimento da fatura vinculada mesmo quando o id não traz o ciclo", () => {
         const invoice = normalizeCreditCardInvoice({ id: "legacy-b", creditCardId: "card", cycleKey: "2026-12", dueDate: "2026-12-17", totalAmount: 100 }, new Set(["card"]));
         expect(amounts([installment(3, "legacy-b")], [invoice])).toEqual([0, 100, 0]);
+    });
+});
+
+describe("alterações por id", () => {
+    it("salvar ou excluir um orçamento preserva o criado em outra aba depois de abrir o formulário", () => {
+        const latest = [billsWithoutSubscriptions, subscriptions];
+        const edited = { ...billsWithoutSubscriptions, amount: 600 };
+        expect(upsertBudgetById(latest, edited)).toEqual([edited, subscriptions]);
+        expect(removeBudgetById(latest, "bills")).toEqual([subscriptions]);
+        expect(upsertBudgetById([subscriptions], billsWithoutSubscriptions)).toEqual([subscriptions, billsWithoutSubscriptions]);
+    });
+});
+
+describe("receitas do mês", () => {
+    it("acerto de equipe não conta como receita", () => {
+        const salary = spending("salary", 1000, "2026-10-05", { type: "income" });
+        const settlement = spending("settlement", 100, "2026-10-06", { type: "income", systemKind: "team_settlement" });
+        const overview = buildBudgetsOverview({ budgets: [], categories, groups: [], transactions: [salary, settlement], creditCardInvoices: [], monthKey: "2026-10", today: "2026-10-20" });
+        expect(overview.income).toBe(1000);
+    });
+});
+
+describe("histórico do orçamento", () => {
+    it("despesa só prevista acima do teto é risco, não estouro", () => {
+        const pending = spending("pending", 100, "2026-10-25", { status: "pending" });
+        const cap = budget("water", { include: [{ kind: "category", categoryId: "water" }], exclude: [] }, 80);
+        const [progress] = buildBudgetsOverview({ budgets: [cap], categories, groups: [], transactions: [pending], creditCardInvoices: [], monthKey: "2026-10", today: "2026-10-20" }).progresses;
+        expect(progress.status).toBe("at_risk");
+        const point = progress.history[progress.history.length - 1];
+        expect(point).toMatchObject({ amount: 100, spent: 0 });
+        expect(getBudgetHistoryPointStatus(point, 80)).toBe("at_risk");
+        expect(getBudgetHistoryPointStatus({ ...point, spent: 90 }, 80)).toBe("exceeded");
+    });
+});
+
+describe("mês na URL", () => {
+    it("aceita só yyyy-MM válido", () => {
+        expect(readBudgetMonthParam("2026-03")).toBe("2026-03");
+        expect(readBudgetMonthParam("2026-13")).toBeNull();
+        expect(readBudgetMonthParam(null)).toBeNull();
     });
 });

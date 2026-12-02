@@ -102,7 +102,8 @@ export interface FinanceActionsValue {
     deleteTransaction: (transaction: Transaction) => Promise<void>;
     deleteTransactionWithScope: (transaction: Transaction, scope?: TransactionSeriesScope) => Promise<void>;
     updateInvoicePaymentTransaction: (draft: UpdateInvoicePaymentTransactionDraft) => Promise<void>;
-    updatePlanningState: (planning: PlanningState) => Promise<void>;
+    /** Com função, a alteração é aplicada sobre o planejamento mais recente (ex.: vindo de outra aba). */
+    updatePlanningState: (planning: PlanningState | ((current: PlanningState) => PlanningState)) => Promise<void>;
     updateGoalSettings: (settings: GoalSettings) => void;
     clearTransactions: () => Promise<void>;
     addWallet: (newWallet: Wallet) => Promise<void>;

@@ -1,22 +1,34 @@
-import type { Category, PlanningBudget, PlanningBudgetRule, Transaction } from "./domainTypes";
+import type { Category, PlanningBudget, PlanningBudgetRule, Transaction, TransactionGroup } from "./domainTypes";
 import { normalizeComparisonText } from "./helpers";
 
 export type BudgetRuleSet = Pick<PlanningBudget, "include" | "exclude">;
 
 export interface BudgetRuleContext {
     parentByCategoryId: Map<string, string | null>;
+    /** Editar "esta e próximas" cria outro grupo; a série é a identidade estável. */
+    seriesIdByGroupId: Map<string, string>;
 }
 
-export function buildBudgetRuleContext(categories: Category[]): BudgetRuleContext {
-    return { parentByCategoryId: new Map(categories.map((category) => [category.id, category.parentId])) };
+export function getGroupSeriesId(group: Pick<TransactionGroup, "id" | "recurrenceRule">): string {
+    return group.recurrenceRule?.seriesId ?? group.id;
 }
 
-export function matchesBudgetRule(transaction: Transaction, rule: PlanningBudgetRule, { parentByCategoryId }: BudgetRuleContext): boolean {
+export function buildBudgetRuleContext(categories: Category[], groups: Pick<TransactionGroup, "id" | "recurrenceRule">[] = []): BudgetRuleContext {
+    return {
+        parentByCategoryId: new Map(categories.map((category) => [category.id, category.parentId])),
+        seriesIdByGroupId: new Map(groups.map((group) => [group.id, getGroupSeriesId(group)])),
+    };
+}
+
+export function matchesBudgetRule(transaction: Transaction, rule: PlanningBudgetRule, { parentByCategoryId, seriesIdByGroupId }: BudgetRuleContext): boolean {
     switch (rule.kind) {
         case "category":
             return Boolean(transaction.categoryId) && (transaction.categoryId === rule.categoryId || parentByCategoryId.get(transaction.categoryId ?? "") === rule.categoryId);
-        case "recurring":
-            return transaction.groupId === rule.groupId;
+        case "recurring": {
+            // Regras antigas podem apontar para um grupo de revisão; ambos os lados viram série.
+            const seriesOf = (groupId: string) => seriesIdByGroupId.get(groupId) ?? groupId;
+            return seriesOf(transaction.groupId) === seriesOf(rule.groupId);
+        }
         case "tag":
             return transaction.tagIds.includes(rule.tagId);
         case "beneficiary":

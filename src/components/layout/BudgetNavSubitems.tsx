@@ -27,7 +27,7 @@ export function BudgetNavSubitems(props: BudgetNavSubitemsProps) {
 
     const items = useMemo(() => {
         const { labelOf } = createBudgetRuleResolver(buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }));
-        const { progresses } = buildBudgetsOverview({ budgets, categories, transactions, creditCardInvoices, monthKey, today });
+        const { progresses } = buildBudgetsOverview({ budgets, categories, groups, transactions, creditCardInvoices, monthKey, today });
         return progresses.map(({ budget, usedPercent }) => ({
             id: budget.id,
             label: getBudgetDisplayName(budget, labelOf),

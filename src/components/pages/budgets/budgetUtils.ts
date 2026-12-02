@@ -1,9 +1,15 @@
-import type { Category, CreditCardInvoice, PlanningBudget, Transaction } from "../../../context/FinanceContext";
+import type { Category, CreditCardInvoice, PlanningBudget, Transaction, TransactionGroup } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue, parseCreditCardInvoiceId } from "../../../context/financeTypes";
 import { shiftMonth } from "../statement/statementPageShared";
 import { buildBudgetRuleContext, matchesBudgetRules, type BudgetRuleContext, type BudgetRuleSet } from "./budgetRules";
 
 export const BUDGET_HISTORY_MONTHS = 6;
+export const BUDGET_MONTH_PARAM = "month";
+
+/** `?month=yyyy-MM` da lista e do detalhe; inválido → null (mês atual). */
+export function readBudgetMonthParam(value: string | null): string | null {
+    return value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : null;
+}
 const SUGGESTION_MONTHS = 3;
 
 /** exceeded: realizado passou do teto · at_risk: o previsto do mês vai passar · warning: realizado atingiu o alerta. */
@@ -11,7 +17,16 @@ export type BudgetStatus = "ok" | "warning" | "at_risk" | "exceeded";
 
 export interface BudgetHistoryPoint {
     monthKey: string;
+    /** Realizado + previsto. */
     amount: number;
+    /** Só o realizado; é ele que decide se o mês passou do teto. */
+    spent: number;
+}
+
+/** exceeded: o realizado passou do teto · at_risk: só o previsto leva o mês acima. */
+export function getBudgetHistoryPointStatus(point: BudgetHistoryPoint, cap: number): "ok" | "at_risk" | "exceeded" {
+    if (point.spent > cap) return "exceeded";
+    return point.amount > cap ? "at_risk" : "ok";
 }
 
 export interface BudgetTransactionEntry {
@@ -56,6 +71,8 @@ export interface BudgetsOverview {
 export interface BudgetComputationInput {
     budgets: PlanningBudget[];
     categories: Category[];
+    /** Resolve regras de série recorrente pela série, não pelo grupo de revisão. */
+    groups: TransactionGroup[];
     transactions: Transaction[];
     creditCardInvoices: CreditCardInvoice[];
     monthKey: string;
@@ -142,8 +159,8 @@ function sumEntries(entries: BudgetTransactionEntry[]) {
     return { projected, forecast, spent: roundToCents(projected - forecast) };
 }
 
-export function buildBudgetsOverview({ budgets, categories, transactions, creditCardInvoices, monthKey, today }: BudgetComputationInput): BudgetsOverview {
-    const context = buildBudgetRuleContext(categories);
+export function buildBudgetsOverview({ budgets, categories, groups, transactions, creditCardInvoices, monthKey, today }: BudgetComputationInput): BudgetsOverview {
+    const context = buildBudgetRuleContext(categories, groups);
     const invoices = indexInvoices(creditCardInvoices);
     const spending = transactions.filter(isBudgetSpending);
     const monthSpending = spending.filter((transaction) => isInMonth(transaction, monthKey, invoices));
@@ -165,10 +182,10 @@ export function buildBudgetsOverview({ budgets, categories, transactions, credit
             usedPercent: budget.amount > 0 ? (spent / budget.amount) * 100 : 0,
             status: resolveStatus(spent, projected, budget),
             dailyAllowance: daysLeft === null ? null : roundToCents(Math.max(0, budget.amount - projected) / daysLeft),
-            history: historyMonthKeys.map((historyMonthKey) => ({
-                monthKey: historyMonthKey,
-                amount: sumValues(matched.filter((transaction) => isInMonth(transaction, historyMonthKey, invoices))),
-            })),
+            history: historyMonthKeys.map((historyMonthKey) => {
+                const monthMatched = matched.filter((transaction) => isInMonth(transaction, historyMonthKey, invoices));
+                return { monthKey: historyMonthKey, amount: sumValues(monthMatched), spent: sumValues(monthMatched.filter((transaction) => !isForecast(transaction))) };
+            }),
             entries,
             sharedCount: entries.filter((entry) => entry.alsoInBudgetIds.length > 0).length,
         };
@@ -185,10 +202,20 @@ export function buildBudgetsOverview({ budgets, categories, transactions, credit
         spent: sumValues(monthSpending.filter((transaction) => isBudgeted(transaction) && isPosted(transaction))),
         projected: sumValues(monthSpending.filter(isBudgeted)),
         unbudgetedSpent: sumValues(monthSpending.filter((transaction) => !isBudgeted(transaction) && isPosted(transaction))),
-        income: sumValues(transactions.filter((transaction) => transaction.type === "income" && transaction.status !== "cancelled" && transaction.status !== "skipped" && isInMonth(transaction, monthKey, invoices))),
+        // Acerto de equipe entra no caixa, mas não é receita.
+        income: sumValues(transactions.filter((transaction) => transaction.type === "income" && transaction.systemKind !== "team_settlement" && transaction.status !== "cancelled" && transaction.status !== "skipped" && isInMonth(transaction, monthKey, invoices))),
         exceededCount: progresses.filter((progress) => progress.status === "exceeded").length,
         attentionCount: progresses.filter((progress) => progress.status === "warning" || progress.status === "at_risk").length,
     };
+}
+
+/** Troca (ou acrescenta) só o orçamento com esse id, preservando os demais da lista atual. */
+export function upsertBudgetById(budgets: PlanningBudget[], budget: PlanningBudget): PlanningBudget[] {
+    return budgets.some((item) => item.id === budget.id) ? budgets.map((item) => (item.id === budget.id ? budget : item)) : [...budgets, budget];
+}
+
+export function removeBudgetById(budgets: PlanningBudget[], budgetId: string): PlanningBudget[] {
+    return budgets.filter((item) => item.id !== budgetId);
 }
 
 export interface BudgetRulesPreview {
@@ -202,9 +229,9 @@ export interface BudgetRulesPreview {
 export function previewBudgetRules(
     rules: BudgetRuleSet,
     otherBudgets: PlanningBudget[],
-    { categories, transactions, creditCardInvoices, monthKey }: Omit<BudgetComputationInput, "budgets">,
+    { categories, groups, transactions, creditCardInvoices, monthKey }: Omit<BudgetComputationInput, "budgets">,
 ): BudgetRulesPreview {
-    const context = buildBudgetRuleContext(categories);
+    const context = buildBudgetRuleContext(categories, groups);
     const matched = transactions.filter((transaction) => isBudgetSpending(transaction) && matchesBudgetRules(transaction, rules, context));
     const entries = toMonthEntries(matched, monthKey, indexInvoices(creditCardInvoices), (transaction) => findMatchingBudgetIds(transaction, otherBudgets, context));
 
@@ -214,9 +241,9 @@ export function previewBudgetRules(
 /** Média mensal dos 3 meses anteriores a `monthKey`, arredondada para cima em reais; null sem histórico. */
 export function suggestBudgetAmount(
     rules: BudgetRuleSet,
-    { categories, transactions, creditCardInvoices, monthKey }: Pick<BudgetComputationInput, "categories" | "transactions" | "creditCardInvoices" | "monthKey">,
+    { categories, groups, transactions, creditCardInvoices, monthKey }: Pick<BudgetComputationInput, "categories" | "groups" | "transactions" | "creditCardInvoices" | "monthKey">,
 ): number | null {
-    const context = buildBudgetRuleContext(categories);
+    const context = buildBudgetRuleContext(categories, groups);
     const invoices = indexInvoices(creditCardInvoices);
     const previousMonthKeys = new Set(Array.from({ length: SUGGESTION_MONTHS }, (_, index) => shiftMonth(monthKey, -(index + 1))));
     const total = sumValues(

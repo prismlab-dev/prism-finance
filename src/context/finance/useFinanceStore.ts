@@ -882,9 +882,9 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     );
 
     const updatePlanningState = useCallback(
-        async (nextPlanning: PlanningState) => {
+        async (nextPlanning: PlanningState | ((current: PlanningState) => PlanningState)) => {
             const previousPlanning = planningRef.current;
-            const normalizedPlanning = normalizePlanningState(nextPlanning);
+            const normalizedPlanning = normalizePlanningState(typeof nextPlanning === "function" ? nextPlanning(previousPlanning) : nextPlanning);
             const snapshot = buildSnapshot({ planning: normalizedPlanning });
             setSnapshotState(snapshot);
 
