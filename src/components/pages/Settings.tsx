@@ -39,14 +39,6 @@ export function SettingsPage() {
     const [preferences, setPreferences] = useLocalPreferenceSection(user?.uid, SETTINGS_PAGE_PREFERENCES_SECTION, DEFAULT_SETTINGS_PAGE_PREFERENCES, normalizeSettingsPagePreferences);
     const { activeTab } = preferences;
 
-    async function handleSignOut() {
-        try {
-            await signOutSupabase();
-        } catch (error) {
-            console.error("Falha ao sair da conta:", error);
-        }
-    }
-
     return (
         <div className="flex min-h-[calc(100vh-8rem)] w-full flex-col gap-6 pb-10 lg:flex-row lg:gap-10">
             <aside className="lg:sticky lg:top-[calc(var(--app-header-offset,5.5rem)+0.1rem)] lg:w-60 lg:shrink-0 lg:self-start">
@@ -65,7 +57,7 @@ export function SettingsPage() {
             </aside>
 
             <div className="min-w-0 flex-1">
-                {activeTab === "account" ? <AccountSettingsTab onSignOut={handleSignOut} /> : activeTab === "appearance" ? <AppearanceSettingsTab /> : activeTab === "data" ? <DataSettingsTab /> : activeTab === "team" ? <TeamSettingsTab /> : activeTab === "goals" ? <GoalsSettingsTab /> : <FamilySettingsTab />}
+                {activeTab === "account" ? <AccountSettingsTab onSignOut={signOutSupabase} /> : activeTab === "appearance" ? <AppearanceSettingsTab /> : activeTab === "data" ? <DataSettingsTab /> : activeTab === "team" ? <TeamSettingsTab /> : activeTab === "goals" ? <GoalsSettingsTab /> : <FamilySettingsTab />}
             </div>
         </div>
     );

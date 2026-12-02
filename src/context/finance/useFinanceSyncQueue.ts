@@ -145,6 +145,7 @@ export function useFinanceSyncQueue({
     const retryAttemptRef = useRef(0);
     const retryTimerRef = useRef<number | null>(null);
     const isMountedRef = useRef(false);
+    const hydratedUserIdRef = useRef<string | null>(null);
     const flushSyncRef = useRef<() => void>(() => undefined);
     const syncStateRef = useRef({ status, pendingCount });
 
@@ -352,7 +353,16 @@ export function useFinanceSyncQueue({
     }, [flushSync]);
 
     useEffect(() => {
+        const previousUserId = userIdRef.current;
+        const previousPendingSync = pendingSyncRef.current;
+        // A fila pertence ao dono: na troca, a pendência anterior fica só no registro durável dele.
+        if (previousUserId && previousUserId !== userId && previousPendingSync
+            && durablePendingQueuedAtRef.current !== previousPendingSync.queuedAt) {
+            void writePendingFinanceSync(previousUserId, clientIdRef.current, previousPendingSync).catch(logPendingStorageError);
+        }
         userIdRef.current = userId;
+        pendingSyncRef.current = null;
+        hydratedUserIdRef.current = null;
         durablePendingQueuedAtRef.current = null;
         setHydratedUserId(null);
         clearRetryTimer();
@@ -361,7 +371,6 @@ export function useFinanceSyncQueue({
         retryAttemptRef.current = 0;
 
         if (!userId) {
-            pendingSyncRef.current = null;
             setStatus("synced");
             setPendingCount(0);
             setLastError(null);
@@ -395,6 +404,7 @@ export function useFinanceSyncQueue({
             })
             .finally(() => {
                 if (!cancelled && userIdRef.current === userId) {
+                    hydratedUserIdRef.current = userId;
                     setHydratedUserId(userId);
                 }
             });
@@ -457,7 +467,7 @@ export function useFinanceSyncQueue({
 
     const enqueueSync = useCallback((financeData: SupabaseFinanceData, context: EnqueueFinanceSyncContext) => {
         const activeUserId = userIdRef.current;
-        if (!activeUserId) {
+        if (!activeUserId || hydratedUserIdRef.current !== activeUserId) {
             return;
         }
 

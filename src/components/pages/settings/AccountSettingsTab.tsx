@@ -11,16 +11,18 @@ import { PasswordSection } from "./account/PasswordSection";
 import { ProfileSection } from "./account/ProfileSection";
 import { SignInMethodsSection } from "./account/SignInMethodsSection";
 import { useLinkedIdentities } from "./account/useLinkedIdentities";
-import { SETTINGS_DANGER_BUTTON_CLASS, SettingsSection } from "./SettingsSection";
+import { SETTINGS_DANGER_BUTTON_CLASS, SettingsFeedback, SettingsSection } from "./SettingsSection";
 
 type AccountSettingsTabProps = {
-    onSignOut: () => void | Promise<void>;
+    onSignOut: () => Promise<void>;
 };
 
 export function AccountSettingsTab({ onSignOut }: AccountSettingsTabProps) {
     const { user, profile } = useFinanceSession();
     const { identities, loading: identitiesLoading, redirectError, reload } = useLinkedIdentities(user?.uid);
     const [demoModeEnabled, setDemoModeEnabledState] = useState(isDemoModeEnabled);
+    const [signingOut, setSigningOut] = useState(false);
+    const [signOutError, setSignOutError] = useState<string | null>(null);
 
     if (!user) {
         return null;
@@ -33,6 +35,19 @@ export function AccountSettingsTab({ onSignOut }: AccountSettingsTabProps) {
         identitiesLoading
             ? user.providerData.some((entry) => entry.providerId === (provider === "email" ? "password" : provider))
             : identities.some((identity) => identity.provider === provider);
+
+    async function handleSignOut() {
+        setSigningOut(true);
+        setSignOutError(null);
+        try {
+            await onSignOut();
+        } catch (error) {
+            console.error("Falha ao sair da conta:", error);
+            setSignOutError("Não foi possível sair deste dispositivo. Verifique a conexão e tente novamente.");
+        } finally {
+            setSigningOut(false);
+        }
+    }
 
     return (
         <div className="space-y-6">
@@ -66,10 +81,13 @@ export function AccountSettingsTab({ onSignOut }: AccountSettingsTabProps) {
                 </SettingsSection>
 
                 <SettingsSection title="Sessão" description="Sai deste dispositivo. Seus dados ficam salvos na conta.">
-                    <button type="button" onClick={() => void onSignOut()} className={SETTINGS_DANGER_BUTTON_CLASS}>
-                        <LogOut size={16} aria-hidden />
-                        Sair da conta
-                    </button>
+                    <div className="space-y-3">
+                        <button type="button" onClick={() => void handleSignOut()} disabled={signingOut} className={SETTINGS_DANGER_BUTTON_CLASS}>
+                            <LogOut size={16} aria-hidden />
+                            {signingOut ? "Saindo..." : "Sair da conta"}
+                        </button>
+                        <SettingsFeedback feedback={signOutError ? { type: "error", message: signOutError } : null} />
+                    </div>
                 </SettingsSection>
 
                 <DeleteAccountSection />
