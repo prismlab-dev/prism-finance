@@ -4,6 +4,7 @@ import { resolveSupabaseAuthErrorMessage } from "../../supabase/auth/authErrorMe
 import type { ExpiredLinkPurpose } from "../../auth/expiredLink";
 import { resendSignUpConfirmation, sendSupabasePasswordReset } from "../../supabase/auth/authService";
 import { IconTextField } from "../transactions/IconTextField";
+import { Button } from "../ui/Button";
 import { SettingsFeedback } from "./settings/SettingsSection";
 
 type ExpiredLinkPageProps = {
@@ -82,30 +83,17 @@ export function ExpiredLinkPage({ purpose, isSignedIn, onLeave }: ExpiredLinkPag
 
                     <SettingsFeedback feedback={feedback} />
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="mt-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-canvas transition hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-70"
-                    >
+                    <Button type="submit" variant="solid" size="lg" disabled={loading} className="mt-2 w-full">
                         {loading ? "Enviando..." : PURPOSE_BUTTON[purpose ?? "none"]}
-                    </button>
+                    </Button>
                     {purpose === null ? (
-                        <button
-                            type="button"
-                            disabled={loading}
-                            onClick={() => void resend("signup")}
-                            className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-70"
-                        >
+                        <Button variant="secondary" size="lg" type="button" disabled={loading} onClick={() => void resend("signup")}>
                             Reenviar confirmação de cadastro
-                        </button>
+                        </Button>
                     ) : null}
-                    <button
-                        type="button"
-                        onClick={onLeave}
-                        className="rounded-xl px-4 py-2.5 text-sm text-neutral-400 transition hover:text-white focus-visible:outline-2 focus-visible:outline-white"
-                    >
+                    <Button variant="ghost" size="lg" className="font-normal! text-neutral-400!" type="button" onClick={onLeave}>
                         {isSignedIn ? "Continuar no Silus" : "Voltar para o login"}
-                    </button>
+                    </Button>
                 </form>
             </div>
         </main>

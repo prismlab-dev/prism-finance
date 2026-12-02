@@ -1,4 +1,5 @@
 import { Building2, Link2, LogOut, Save, Trash2 } from "lucide-react";
+import { Button } from "../../ui/Button";
 import { useState } from "react";
 import { useFinanceSession } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
@@ -18,7 +19,7 @@ import {
 import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
 import { TeamAvatar } from "../../team/TeamAvatar";
 import { IconTextField } from "../../transactions/IconTextField";
-import { SETTINGS_DANGER_BUTTON_CLASS, SETTINGS_PRIMARY_BUTTON_CLASS, SETTINGS_SECONDARY_BUTTON_CLASS, SettingsFeedback, SettingsSection } from "./SettingsSection";
+import { SettingsFeedback, SettingsSection } from "./SettingsSection";
 import { TeamInvitesPanel } from "./TeamInvitesPanel";
 import { TeamMembersList, assignableTeamRoles } from "./TeamMembersList";
 import { TeamPhotoPicker } from "./TeamPhotoPicker";
@@ -103,30 +104,28 @@ function TeamOnboarding({ busy, run, onError }: { busy: boolean; run: RunAction;
                 <div className="max-w-md space-y-4">
                     <TeamPhotoPicker name={name || "Equipe"} image={image} onChange={setImage} onError={onError} disabled={busy} />
                     <IconTextField ariaLabel="Nome da equipe" icon={Building2} value={name} onChange={setName} placeholder="Nome da empresa ou do time" maxLength={80} disabled={busy} />
-                    <button
+                    <Button variant="success" size="lg"
                         type="button"
                         disabled={busy || !name.trim()}
-                        className={SETTINGS_PRIMARY_BUTTON_CLASS}
                         onClick={() => void run(() => createSupabaseTeam(name.trim(), image), "Equipe criada. Ela já aparece no menu lateral.")}
                     >
                         <Building2 size={16} aria-hidden />
                         {busy ? "Criando..." : "Criar equipe"}
-                    </button>
+                    </Button>
                 </div>
             </SettingsSection>
 
             <SettingsSection title="Entrar com convite" description="Cole o código que o dono ou um admin da equipe enviou para você.">
                 <div className="max-w-md space-y-3">
                     <IconTextField ariaLabel="Código do convite" icon={Link2} value={code} onChange={setCode} placeholder="Código do convite" disabled={busy} />
-                    <button
+                    <Button variant="secondary" size="lg"
                         type="button"
                         disabled={busy || !code.trim()}
-                        className={SETTINGS_SECONDARY_BUTTON_CLASS}
                         onClick={() => void run(() => acceptSupabaseTeamInvite(code), "Você entrou na equipe.")}
                     >
                         <Link2 size={16} aria-hidden />
                         Aceitar convite
-                    </button>
+                    </Button>
                 </div>
             </SettingsSection>
         </>
@@ -158,15 +157,14 @@ function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementPr
                     <div className="max-w-md space-y-4">
                         <TeamPhotoPicker name={name || team.name} image={image} onChange={setImage} onError={onError} disabled={busy} />
                         <IconTextField ariaLabel="Nome da equipe" icon={Building2} value={name} onChange={setName} placeholder="Nome da equipe" maxLength={80} disabled={busy} />
-                        <button
+                        <Button variant="success" size="lg"
                             type="button"
                             disabled={busy || !name.trim() || !hasIdentityChanges}
-                            className={SETTINGS_PRIMARY_BUTTON_CLASS}
                             onClick={() => void run(() => updateSupabaseTeam(team.id, name.trim(), image), "Alterações salvas.")}
                         >
                             <Save size={16} aria-hidden />
                             Salvar alterações
-                        </button>
+                        </Button>
                     </div>
                 </SettingsSection>
             ) : null}
@@ -217,10 +215,9 @@ function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementPr
             </SettingsSection>
 
             <SettingsSection title={isOwner ? "Excluir equipe" : "Sair da equipe"} description={isOwner ? "Remove a equipe para todos os membros. Não dá para desfazer." : "Você perde o acesso às finanças da equipe."}>
-                <button
+                <Button variant="danger" size="lg"
                     type="button"
                     disabled={busy}
-                    className={SETTINGS_DANGER_BUTTON_CLASS}
                     onClick={() => {
                         if (!user) return;
                         openModal(
@@ -235,7 +232,7 @@ function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementPr
                 >
                     {isOwner ? <Trash2 size={16} aria-hidden /> : <LogOut size={16} aria-hidden />}
                     {isOwner ? "Excluir equipe" : "Sair da equipe"}
-                </button>
+                </Button>
             </SettingsSection>
         </>
     );

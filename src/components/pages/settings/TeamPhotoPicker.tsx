@@ -1,8 +1,8 @@
 import { ImageUp, Trash2 } from "lucide-react";
+import { Button } from "../../ui/Button";
 import { useRef, type ChangeEvent } from "react";
 import { cropImageFileToSquare } from "../../../lib/squareImage";
 import { TeamAvatar } from "../../team/TeamAvatar";
-import { SETTINGS_SECONDARY_BUTTON_CLASS } from "./SettingsSection";
 
 interface TeamPhotoPickerProps {
     name: string;
@@ -34,14 +34,14 @@ export function TeamPhotoPicker({ name, image, onChange, onError, disabled = fal
             <TeamAvatar name={name} image={image} className="size-20 rounded-[20px]" iconSize={30} />
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => inputRef.current?.click()} disabled={disabled} className={SETTINGS_SECONDARY_BUTTON_CLASS}>
+                    <Button variant="secondary" size="lg" type="button" onClick={() => inputRef.current?.click()} disabled={disabled}>
                         <ImageUp size={15} aria-hidden />
                         {image ? "Trocar foto" : "Escolher foto"}
-                    </button>
+                    </Button>
                     {image ? (
-                        <button type="button" onClick={() => onChange(null)} disabled={disabled} className={SETTINGS_SECONDARY_BUTTON_CLASS} aria-label="Remover foto">
+                        <Button variant="secondary" size="lg" type="button" onClick={() => onChange(null)} disabled={disabled} aria-label="Remover foto">
                             <Trash2 size={15} aria-hidden />
-                        </button>
+                        </Button>
                     ) : null}
                 </div>
                 <p className="text-xs text-white/40">A foto é cortada no centro em formato quadrado.</p>

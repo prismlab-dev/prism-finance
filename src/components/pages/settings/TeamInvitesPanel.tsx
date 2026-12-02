@@ -1,8 +1,8 @@
 import { Copy, UserPlus, X } from "lucide-react";
+import { Button } from "../../ui/Button";
 import { useState } from "react";
 import { TEAM_ROLE_LABELS } from "../../../context/team/teamLabels";
 import type { TeamInvite, TeamInviteRole } from "../../../context/teamTypes";
-import { SETTINGS_PRIMARY_BUTTON_CLASS, SETTINGS_SECONDARY_BUTTON_CLASS } from "./SettingsSection";
 import { TeamRoleSelect } from "./TeamRoleSelect";
 
 interface TeamInvitesPanelProps {
@@ -24,10 +24,10 @@ export function TeamInvitesPanel({ invites, roles, isFull, busy, onCreate, onCop
                 <div className="w-36">
                     <TeamRoleSelect label="Papel de quem entrar pelo convite" value={role} roles={roles} disabled={busy} onChange={setRole} />
                 </div>
-                <button type="button" onClick={() => onCreate(role)} disabled={busy || isFull} className={SETTINGS_PRIMARY_BUTTON_CLASS}>
+                <Button variant="success" size="lg" type="button" onClick={() => onCreate(role)} disabled={busy || isFull}>
                     <UserPlus size={16} aria-hidden />
                     Gerar convite
-                </button>
+                </Button>
             </div>
             {isFull ? <p className="text-sm text-white/45">A equipe está cheia. Remova alguém para convidar outra pessoa.</p> : null}
             {invites.length === 0 ? (
@@ -42,13 +42,13 @@ export function TeamInvitesPanel({ invites, roles, isFull, busy, onCreate, onCop
                                     Entra como {TEAM_ROLE_LABELS[invite.role].toLowerCase()}. Criado em {new Date(invite.createdAt).toLocaleString("pt-BR")}
                                 </p>
                             </div>
-                            <button type="button" onClick={() => onCopy(invite)} className={SETTINGS_SECONDARY_BUTTON_CLASS}>
+                            <Button variant="secondary" size="lg" type="button" onClick={() => onCopy(invite)}>
                                 <Copy size={15} aria-hidden />
                                 Copiar
-                            </button>
-                            <button type="button" onClick={() => onCancel(invite)} disabled={busy} className={SETTINGS_SECONDARY_BUTTON_CLASS} aria-label={`Cancelar convite ${invite.code}`}>
+                            </Button>
+                            <Button variant="secondary" size="lg" type="button" onClick={() => onCancel(invite)} disabled={busy} aria-label={`Cancelar convite ${invite.code}`}>
                                 <X size={15} aria-hidden />
-                            </button>
+                            </Button>
                         </li>
                     ))}
                 </ul>

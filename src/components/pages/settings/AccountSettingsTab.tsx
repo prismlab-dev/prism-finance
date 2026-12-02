@@ -11,7 +11,8 @@ import { PasswordSection } from "./account/PasswordSection";
 import { ProfileSection } from "./account/ProfileSection";
 import { SignInMethodsSection } from "./account/SignInMethodsSection";
 import { useLinkedIdentities } from "./account/useLinkedIdentities";
-import { SETTINGS_DANGER_BUTTON_CLASS, SettingsFeedback, SettingsSection } from "./SettingsSection";
+import { SettingsFeedback, SettingsSection } from "./SettingsSection";
+import { Button } from "../../ui/Button";
 
 type AccountSettingsTabProps = {
     onSignOut: () => Promise<void>;
@@ -82,10 +83,10 @@ export function AccountSettingsTab({ onSignOut }: AccountSettingsTabProps) {
 
                 <SettingsSection title="Sessão" description="Sai deste dispositivo. Seus dados ficam salvos na conta.">
                     <div className="space-y-3">
-                        <button type="button" onClick={() => void handleSignOut()} disabled={signingOut} className={SETTINGS_DANGER_BUTTON_CLASS}>
+                        <Button variant="danger" size="lg" type="button" onClick={() => void handleSignOut()} disabled={signingOut}>
                             <LogOut size={16} aria-hidden />
                             {signingOut ? "Saindo..." : "Sair da conta"}
-                        </button>
+                        </Button>
                         <SettingsFeedback feedback={signOutError ? { type: "error", message: signOutError } : null} />
                     </div>
                 </SettingsSection>

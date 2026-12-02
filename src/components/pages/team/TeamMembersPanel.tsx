@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { Button } from "../../ui/Button";
 import { useFinanceSession } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
 import { useTeam } from "../../../context/team/TeamContext";
@@ -7,7 +8,7 @@ import type { TeamRole, TeamSummary } from "../../../context/teamTypes";
 import { removeSupabaseTeamMember, updateSupabaseTeamMemberRole } from "../../../supabase/team";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
 import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
-import { SETTINGS_DANGER_BUTTON_CLASS, SettingsFeedback } from "../settings/SettingsSection";
+import { SettingsFeedback } from "../settings/SettingsSection";
 import { assignableTeamRoles, canManageMember } from "../settings/TeamMembersList";
 import { TeamRoleSelect } from "../settings/TeamRoleSelect";
 import { useTeamActionRunner } from "../settings/TeamSettingsTab";
@@ -124,10 +125,9 @@ export function TeamMembersPanel({ team }: { team: TeamSummary }) {
                                         {isManager ? (
                                             <td className={`${CELL} text-right`}>
                                                 {canManage ? (
-                                                    <button
+                                                    <Button variant="danger" size="lg"
                                                         type="button"
                                                         disabled={busy}
-                                                        className={SETTINGS_DANGER_BUTTON_CLASS}
                                                         aria-label={`Remover ${member.displayName}`}
                                                         title="Remover da equipe"
                                                         onClick={() => openModal(
@@ -140,7 +140,7 @@ export function TeamMembersPanel({ team }: { team: TeamSummary }) {
                                                         )}
                                                     >
                                                         <X size={15} aria-hidden />
-                                                    </button>
+                                                    </Button>
                                                 ) : null}
                                             </td>
                                         ) : null}

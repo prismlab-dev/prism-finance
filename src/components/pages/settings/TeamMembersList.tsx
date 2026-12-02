@@ -1,8 +1,8 @@
 import { X } from "lucide-react";
+import { Button } from "../../ui/Button";
 import { TEAM_INVITE_ROLES, TEAM_ROLE_LABELS } from "../../../context/team/teamLabels";
 import type { TeamInviteRole, TeamMember, TeamRole } from "../../../context/teamTypes";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
-import { SETTINGS_DANGER_BUTTON_CLASS } from "./SettingsSection";
 import { TeamRoleSelect } from "./TeamRoleSelect";
 
 interface TeamMembersListProps {
@@ -55,9 +55,9 @@ export function TeamMembersList({ members, currentUserUid, currentUserRole, busy
                                 <div className="w-32">
                                     <TeamRoleSelect label={`Papel de ${member.displayName}`} value={member.role} roles={roles} disabled={busy} menuWidth={288} onChange={(role) => onChangeRole(member, role)} />
                                 </div>
-                                <button type="button" onClick={() => onRemove(member)} disabled={busy} className={SETTINGS_DANGER_BUTTON_CLASS} aria-label={`Remover ${member.displayName}`}>
+                                <Button variant="danger" size="lg" type="button" onClick={() => onRemove(member)} disabled={busy} aria-label={`Remover ${member.displayName}`}>
                                     <X size={15} aria-hidden />
-                                </button>
+                                </Button>
                             </div>
                         ) : (
                             <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-white/60">{TEAM_ROLE_LABELS[member.role]}</span>
