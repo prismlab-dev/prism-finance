@@ -40,7 +40,8 @@ export interface TeamExpenseEntry {
     date: string;
     status: string;
     fromMemberId: string | null;
-    shares: { memberId: string; amount: number; paid: boolean }[];
+    /** settled: quanto de uma parte paga já tinha vindo por acertos. */
+    shares: { memberId: string; amount: number; paid: boolean; settled: number }[];
     /** Categoria do livro da equipe; null em acertos ou sem categoria. */
     category: { id: string; name: string; icon: string | null; color: string | null } | null;
     /** Observação visível para a equipe. */

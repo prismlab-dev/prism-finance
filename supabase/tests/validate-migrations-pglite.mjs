@@ -104,6 +104,7 @@ const migrationNames = [
     "046_goal_completion_guard.sql",
     "047_finance_changes_single_page.sql",
     "047_revoke_helper_function_grants.sql",
+    "048_team_expense_fixes.sql",
     "052_family_shared_goal_status.sql",
 ];
 
@@ -148,6 +149,7 @@ for (const migrationName of migrationNames) {
     // Git on Windows checks migrations out with CRLF; normalize so the replay is identical everywhere.
     // Normaliza CRLF (checkout no Windows) só em memória.
     const sql = (await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8")).replace(/\r\n/g, "\n");
+    const sql = await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8").then((text) => text.replace(/\r\n/g, "\n"));
     await database.exec(sql);
     if (migrationName === "001_initial_finance_schema.sql") {
         // Match Supabase, which keeps pgcrypto outside the public schema.
@@ -681,6 +683,10 @@ async function validateTeams() {
     await commitPersonal([group("team-settle", "income", 45, { kind: "settlement", teamId, fromMemberId: memberId })], [tx("team-settle", 45)]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
     if (net(ownerId) !== 0 || net(memberId) !== 0) throw new Error(`settlement did not zero balances: ${JSON.stringify(view.balances)}`);
+    // Acerto pendente não moveu dinheiro: não abate a dívida.
+    await commitPersonal([group("team-settle-pending", "income", 10, { kind: "settlement", teamId, fromMemberId: memberId })], [{ ...tx("team-settle-pending", 10), status: "pending", paid_at: null }]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (net(ownerId) !== 0 || net(memberId) !== 0) throw new Error(`pending settlement changed balances: ${JSON.stringify(view.balances)}`);
     // Parte confirmada dentro da despesa (paidAt) não gera dívida nem transação nova.
     await commitPersonal([group("team-paid-share", "expense", 20, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0, paidAt: "2026-02-02T00:00:00Z" }] })], [tx("team-paid-share", 20)]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
@@ -695,7 +701,23 @@ async function validateTeams() {
     await expectDatabaseError(() => commitPersonal(
         [group("team-income-bad", "expense", 10, { kind: "income", teamId, mode: "team", shares: [] })], [tx("team-income-bad", 10)],
     ), "TEAM_EXPENSE_INVALID");
+    // Acerto parcial de 20 numa parte de 50: confirmar a parte com settledAmount 20 zera, sem contar o acerto duas vezes.
+    await commitPersonal([group("team-partial", "expense", 100, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-partial", 100)]);
+    await commitPersonal([group("team-partial-settle", "income", 20, { kind: "settlement", teamId, fromMemberId: memberId })], [tx("team-partial-settle", 20)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    // A receita de 60 já deixava o dono devendo 30: os 30 em aberto da parte compensam.
+    if (net(ownerId) !== 0) throw new Error(`partial settlement must leave 30 open: ${JSON.stringify(view.balances)}`);
+    await commitPersonal([group("team-partial", "expense", 100, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0, paidAt: "2026-02-04T00:00:00Z", settledAmount: 20 }] })], [tx("team-partial", 100)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const partialShare = view.expenses.find((e) => e.group_id === "team-partial")?.shares.find((share) => share.memberId === memberId);
+    if (net(ownerId) !== -30 || Number(partialShare?.settled) !== 20) throw new Error(`confirmed partial share double counted: ${JSON.stringify({ balances: view.balances, partialShare })}`);
+    // Centavos: 0,03 entre 2 soma o total (0,02 + 0,01), em vez de 2 x 0,02; o saldo não muda após a limpeza.
+    await commitPersonal([group("team-cents", "expense", 0.03, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-cents", 0.03)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const centShares = view.expenses.find((e) => e.group_id === "team-cents")?.shares.map((share) => Number(share.amount));
+    if (JSON.stringify(centShares) !== JSON.stringify([0.02, 0.01])) throw new Error(`cent split must sum the total: ${JSON.stringify(centShares)}`);
     await actAs(memberId);
+    await database.query("select public.remove_team_expense($1::uuid, $2::uuid, 'team-cents')", [teamId, ownerId]);
     await database.query("select public.remove_team_expense($1::uuid, $2::uuid, 'team-lunch')", [teamId, ownerId]);
     view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
     await actAs(ownerId);
@@ -704,6 +726,19 @@ async function validateTeams() {
         throw new Error("removing from team must hide it for the team and keep it in the payer ledger");
     }
     await actAs(memberId);
+    // Ex-membro: a parte histórica continua e pode ser quitada; parte nova exige membro atual.
+    await actAs(ownerId);
+    const formerShares = [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }];
+    await commitPersonal([group("team-former", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: formerShares })], [tx("team-former", 40)]);
+    await database.query("select public.remove_team_member($1::uuid, $2::uuid)", [teamId, memberId]);
+    await commitPersonal([{ ...group("team-former", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: [formerShares[0], { memberId, value: 0, paidAt: "2026-02-03T00:00:00Z" }] }), title: "renomeada" }], [tx("team-former", 40)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (!view.expenses.find((e) => e.group_id === "team-former")?.shares.find((share) => share.memberId === memberId)?.paid) {
+        throw new Error(`former member share must stay and be settleable: ${JSON.stringify(view.expenses)}`);
+    }
+    await expectDatabaseError(() => commitPersonal(
+        [group("team-former-new", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: formerShares })], [tx("team-former-new", 40)],
+    ), "TEAM_EXPENSE_SHARES_INVALID");
     console.log("RUNTIME OK team expenses: split validation, balances, settlement, removal and narrow projection");
 }
 

@@ -9,9 +9,11 @@ import { ModalStructure } from "./ModalStructure";
 interface AddTransactionModalProps {
     type: Extract<TransactionType, "income" | "spending">;
     prefill?: TransactionFormPrefill;
+    /** Roda depois que a transação foi salva, antes de fechar. */
+    onSaved?: () => Promise<void>;
 }
 
-export function AddTransactionModal({ type, prefill }: AddTransactionModalProps) {
+export function AddTransactionModal({ type, prefill, onSaved }: AddTransactionModalProps) {
     const [activeTab, setActiveTab] = useState<TransactionFormTab>("simple");
     const [installmentPlan, setInstallmentPlan] = useState<InstallmentPlan | null>(null);
 
@@ -22,7 +24,7 @@ export function AddTransactionModal({ type, prefill }: AddTransactionModalProps)
             topContent={<TransactionFormTabs activeTab={activeTab} onChange={setActiveTab} />}
             aside={<InstallmentPreviewAside plan={installmentPlan} />}
         >
-            <TransactionForm type={type} prefill={prefill} activeTab={activeTab} onInstallmentPlanChange={setInstallmentPlan} />
+            <TransactionForm type={type} prefill={prefill} onSaved={onSaved} activeTab={activeTab} onInstallmentPlanChange={setInstallmentPlan} />
         </ModalStructure>
     );
 }

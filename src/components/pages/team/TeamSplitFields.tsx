@@ -1,4 +1,5 @@
 import type { TeamSplitMode } from "../../../context/finance/teamExpense";
+import { splitCents } from "../../../context/team/teamExpenseSplit";
 import type { TeamMember } from "../../../context/teamTypes";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
 import { formatReportCurrency } from "../planning/planningReportFormatting";
@@ -15,6 +16,8 @@ export interface TeamSplitMemberState {
     value: string;
     /** Recebimento já confirmado desta parte; guardado na própria despesa. */
     paidAt?: string;
+    /** Parte dela que já tinha vindo por acertos quando foi confirmada. */
+    settledAmount?: number;
 }
 
 interface TeamSplitFieldsProps {
@@ -39,11 +42,12 @@ function remainderOf(mode: TeamSplitMode, total: number, values: number[]): numb
 
 export function TeamSplitFields({ members, total, mode, onModeChange, state, onStateChange, disabled = false }: TeamSplitFieldsProps) {
     const included = members.filter((member) => state[member.uid]?.included);
-    const shareOf = (memberId: string): number => {
-        const value = parseInput(state[memberId]?.value ?? "");
-        if (mode === "equal") return included.length ? total / included.length : 0;
-        return mode === "percent" ? (total * value) / 100 : value;
-    };
+    // Em centavos, como a equipe vê depois de salvar: o resto vai para as maiores frações.
+    const weights = included.map((member) => (mode === "equal" ? 1 : parseInput(state[member.uid]?.value ?? "")));
+    // Porcentagem incompleta: o que falta para 100% fica fora da prévia.
+    const missingPercent = mode === "percent" ? [Math.max(0, 100 - weights.reduce((acc, weight) => acc + weight, 0))] : [];
+    const shares = mode === "fixed" ? weights : splitCents(total, [...weights, ...missingPercent]);
+    const shareOf = (memberId: string): number => shares[included.findIndex((member) => member.uid === memberId)] ?? 0;
     const remainder = remainderOf(mode, total, included.map((member) => parseInput(state[member.uid]?.value ?? "")));
     const needsValues = mode === "percent" || mode === "fixed";
     const distributed = needsValues ? Math.min(1, Math.max(0, 1 - remainder / (mode === "percent" ? 100 : total || 1))) : 1;

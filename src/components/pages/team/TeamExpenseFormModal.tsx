@@ -4,7 +4,7 @@ import { useFinanceActions, useFinanceBeneficiaries, useFinanceCreditCards, useF
 import type { TeamSplitMode } from "../../../context/finance/teamExpense";
 import { useModal } from "../../../context/ModalContext";
 import { findTeamBeneficiary, syncedTeamBeneficiary, teamBeneficiaryId } from "../../../context/team/teamBeneficiary";
-import { buildTeamSplit } from "../../../context/team/teamExpenseSplit";
+import { buildTeamSplit, keepFormerMemberShares } from "../../../context/team/teamExpenseSplit";
 import type { TeamSummary } from "../../../context/teamTypes";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../../lib/currencyMask";
 import { getLocalDateFromOffset, getLocalTodayDate } from "../../../lib/localDate";
@@ -111,7 +111,7 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         Object.fromEntries(team.members.map((member) => {
             const share = existingExpense?.shares.find((item) => item.memberId === member.uid);
             if (!existingExpense) return [member.uid, { included: member.role !== "viewer", value: "" }];
-            return [member.uid, { included: Boolean(share), value: share && share.value ? String(share.value).replace(".", ",") : "", paidAt: share?.paidAt }];
+            return [member.uid, { included: Boolean(share), value: share && share.value ? String(share.value).replace(".", ",") : "", paidAt: share?.paidAt, settledAmount: share?.settledAmount }];
         })),
     );
     // Tipo só se escolhe na criação; na edição a transação segue o grupo salvo.
@@ -165,9 +165,20 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
         if (!paymentId) return setError(isIncome ? "Escolha a carteira em que o dinheiro entrou." : "Escolha a carteira ou o cartão que pagou.");
         if (!title.trim()) return setError(isIncome ? "Descreva a receita." : "Descreva a despesa.");
 
-        const members = team.members
-            .filter((member) => split[member.uid]?.included)
-            .map((member) => ({ memberId: member.uid, value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0, paidAt: split[member.uid]?.paidAt }));
+        // Confirmados agora só viram quitação depois que o reembolso (ou repasse) for lançado na carteira.
+        const received = (shareStatus ?? []).filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId));
+        const isReceived = (memberId: string) => received.some((share) => share.memberId === memberId);
+        const members = keepFormerMemberShares(
+            team.members
+                .filter((member) => split[member.uid]?.included)
+                .map((member) => ({
+                    memberId: member.uid,
+                    value: Number((split[member.uid]?.value ?? "").replace(",", ".")) || 0,
+                    ...(isReceived(member.uid) ? {} : { paidAt: split[member.uid]?.paidAt, settledAmount: split[member.uid]?.settledAmount }),
+                })),
+            existingExpense?.shares ?? [],
+            team.members.map((member) => member.uid),
+        );
         const built = buildTeamSplit({ teamId: team.id, kind, mode, categoryId: categoryId || null, note, total: amount, members });
         if ("error" in built) {
             setActiveTab("team");
@@ -213,8 +224,8 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
             await details.commit();
             onSaved();
             // Confirmados agora: abre a receita do reembolso (despesa) ou a despesa do repasse (receita) para revisar.
-            const received = (shareStatus ?? []).filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId));
-            if (received.length > 0) {
+            const saved = draft.teamExpense;
+            if (received.length > 0 && transaction && saved && saved.kind !== "settlement") {
                 const names = received.map((share) => team.members.find((member) => member.uid === share.memberId)?.displayName.split(" ")[0] ?? "membro").join(", ");
                 openModal(
                     <AddTransactionModal
@@ -226,6 +237,13 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                             initialBeneficiaryId: teamBeneficiary.id,
                             initialDate: getLocalTodayDate(),
                             initialStatus: "paid",
+                        }}
+                        onSaved={async () => {
+                            const shares = saved.shares.map((share) => (isReceived(share.memberId)
+                                ? { ...share, paidAt: split[share.memberId]?.paidAt, settledAmount: split[share.memberId]?.settledAmount }
+                                : share));
+                            await updateTransaction({ transaction, draft: { teamExpense: { ...saved, shares } }, scope: "single" });
+                            onSaved();
                         }}
                     />,
                 );
@@ -246,7 +264,7 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
     }));
     const confirmShare = (memberId: string) => setSplit((current) => ({
         ...current,
-        [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: new Date().toISOString() },
+        [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: new Date().toISOString(), settledAmount: shareStatus?.find((share) => share.memberId === memberId)?.settled || undefined },
     }));
     const rejectClaim = (claim: TeamShareClaim) => {
         setRejectedClaims((current) => new Set(current).add(claim.memberId));
@@ -367,7 +385,7 @@ export function TeamExpenseFormModal({ team, onSaved, transaction, teamStatus, s
                                         newlyReceived={shareStatus.filter((share) => split[share.memberId]?.paidAt && !existingPaidAt(share.memberId)).reduce((sum, share) => sum + share.amount, 0)}
                                         onRevert={submitting ? undefined : (memberId) => setSplit((current) => ({
                                             ...current,
-                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: undefined },
+                                            [memberId]: { ...(current[memberId] ?? { included: true, value: "" }), paidAt: undefined, settledAmount: undefined },
                                         }))}
                                         onConfirm={submitting ? undefined : confirmShare}
                                     />

@@ -12,7 +12,7 @@ interface TeamExpenseRow {
     scheduled_date: string;
     status: string;
     from_member_id: string | null;
-    shares: { memberId: string; amount: number | string; paid?: boolean }[];
+    shares: { memberId: string; amount: number | string; paid?: boolean; settled?: number | string }[];
     category_id: string | null;
     category_name: string | null;
     category_icon: string | null;
@@ -38,7 +38,7 @@ function fromExpenseRow(row: TeamExpenseRow): TeamExpenseEntry {
         date: row.scheduled_date,
         status: row.status,
         fromMemberId: row.from_member_id,
-        shares: (row.shares ?? []).map((share) => ({ memberId: share.memberId, amount: Number(share.amount), paid: share.paid === true })),
+        shares: (row.shares ?? []).map((share) => ({ memberId: share.memberId, amount: Number(share.amount), paid: share.paid === true, settled: Number(share.settled ?? 0) })),
         category: row.category_id && row.category_name
             ? { id: row.category_id, name: row.category_name, icon: row.category_icon, color: row.category_color }
             : null,
