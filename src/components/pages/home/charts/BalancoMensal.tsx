@@ -23,12 +23,14 @@ interface BalancoMensalProps {
     monthKey?: string;
     /** Já filtradas pelas carteiras desejadas; sem elas, todas. */
     transactions?: Transaction[];
+    /** Série diária pronta (ex.: a do relatório); substitui o cálculo por `transactions` e mostra o mês inteiro. */
+    daily?: { income: number[]; spending: number[]; invoice: number[] };
     /** Esconde o mês e a frase "Sobrou x%" (o relatório já mostra o período). */
     hideCaptions?: boolean;
     className?: string;
 }
 
-export function BalancoMensal({ monthKey, transactions: scopedTransactions, hideCaptions = false, className = "" }: BalancoMensalProps = {}) {
+export function BalancoMensal({ monthKey, transactions: scopedTransactions, daily, hideCaptions = false, className = "" }: BalancoMensalProps = {}) {
     const allTransactions = useFinanceTransactions();
     const transactions = scopedTransactions ?? allTransactions;
 
@@ -40,25 +42,26 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
     const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
     // Mês passado mostra a linha inteira; o mês atual para em hoje.
     const isCurrentMonth = currentYear === now.getFullYear() && currentMonth === now.getMonth();
-    const today = isCurrentMonth ? now.getDate() : daysInMonth;
+    const today = isCurrentMonth && !daily ? now.getDate() : daysInMonth;
     const monthLabel = new Intl.DateTimeFormat("pt-BR", {
         month: "long",
         year: "numeric",
     }).format(currentDate);
 
-    const dailyIncome = Array<number>(daysInMonth).fill(0);
-    const dailySpending = Array<number>(daysInMonth).fill(0);
-    const dailyInvoice = Array<number>(daysInMonth).fill(0);
-    let incomes = 0;
-    let spending = 0;
-    let invoicePaymentSpending = 0;
+    const dailyIncome = daily?.income ?? Array<number>(daysInMonth).fill(0);
+    const dailySpending = daily?.spending ?? Array<number>(daysInMonth).fill(0);
+    const dailyInvoice = daily?.invoice ?? Array<number>(daysInMonth).fill(0);
+    const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+    let incomes = daily ? sum(dailyIncome) : 0;
+    let spending = daily ? sum(dailySpending) : 0;
+    let invoicePaymentSpending = daily ? sum(dailyInvoice) : 0;
 
-    for (const transaction of transactions) {
+    for (const transaction of daily ? [] : transactions) {
         if (transaction.status !== "paid") continue;
         const date = transactionSettlementDate(transaction);
         if (!date || date.getMonth() !== currentMonth || date.getFullYear() !== currentYear) continue;
         const day = date.getDate() - 1;
-        if (transaction.type === "income") {
+        if (transaction.type === "income" && transaction.systemKind !== "team_settlement") {
             dailyIncome[day] += transaction.value;
             incomes += transaction.value;
         } else if (transaction.type === "spending" && transaction.paymentMethod !== "credit_card") {
@@ -93,6 +96,8 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
         });
     };
     const spendingLine = cumulative(dailySpending);
+    // No primeiro dia ainda não há um segundo ponto para desenhar as linhas.
+    const regularPointRadius = today === 1 ? 3 : 0;
 
     const chartData: ChartData<"line", (number | null)[]> = {
         labels: Array.from({ length: daysInMonth }, (_, index) => String(index + 1)),
@@ -105,7 +110,7 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
                 fill: "origin",
                 stepped: true,
                 borderWidth: 2,
-                pointRadius: 0,
+                pointRadius: regularPointRadius,
                 pointHoverRadius: 4,
             },
             {
@@ -116,8 +121,8 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, hide
                 fill: "origin",
                 stepped: true,
                 borderWidth: 2,
-                pointRadius: dailyInvoice.map((value) => (value > 0 ? 4.5 : 0)),
-                pointBackgroundColor: INVOICE_COLOR,
+                pointRadius: dailyInvoice.map((value) => (value > 0 ? 4.5 : regularPointRadius)),
+                pointBackgroundColor: dailyInvoice.map((value) => (value > 0 ? INVOICE_COLOR : SPENDING_COLOR)),
                 pointBorderColor: "#111111",
                 pointBorderWidth: 2,
                 pointHoverRadius: 5,

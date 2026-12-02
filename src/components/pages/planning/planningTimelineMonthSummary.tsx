@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Pencil } from "lucide-react";
+import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, Pencil } from "lucide-react";
 import type { ReactElement } from "react";
 import type { BalanceTone, MonthProjection, PlanningPanel } from "./planningTimelineTypes";
 import { formatCurrency, getAmountClassName, getBalanceTone, getProjectionBgClassName, getProjectionNetClassName, roundToCents } from "./planningTimelineUtils";
@@ -49,6 +49,15 @@ export function buildPlanningTimelineMonthSummary(month: MonthProjection, compar
                 countLabel: formatPlanningItemCount(visibleExpenseCount, month.inheritedItems.length),
                 valueLabel: formatCurrency(compareMode ? month.activeInheritedExpenses : month.inheritedExpenses),
                 valueClassName: getAmountClassName("expense", month.inheritedExpenses),
+            },
+            {
+                panel: "movements",
+                title: "Movimentações",
+                icon: <ArrowRightLeft size={16} />,
+                iconBackgroundClassName: getProjectionBgClassName(month.movementNet),
+                countLabel: formatPlanningItemCount(month.movementItems.length, month.movementItems.length),
+                valueLabel: formatCurrency(month.movementNet),
+                valueClassName: getProjectionNetClassName(month.movementNet),
             },
             {
                 panel: "projections",

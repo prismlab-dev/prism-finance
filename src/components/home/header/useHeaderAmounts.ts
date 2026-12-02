@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { useMemo } from "react";
 import {
     useFinanceCreditCardInvoices,
@@ -11,6 +12,7 @@ import {
 import { headerBalanceExcludingGoals } from "../../../context/finance/goals/goalDeductionNotices";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { getLocalTodayDate } from "../../../lib/localDate";
+import { transactionSettlementDate } from "../../../lib/transactionSettlementDate";
 
 export interface HeaderAmounts {
     balance: number;
@@ -48,11 +50,13 @@ export function useHeaderAmounts(): HeaderAmounts {
 
         const totals = transactions.reduce(
             (acc, transaction) => {
-                if (transaction.status !== "paid") {
+                if (transaction.status !== "paid" || transaction.isNonCashSettlement) {
                     return acc;
                 }
 
-                if (getMonthKeyFromDateValue(transaction.date) !== currentMonthKey) {
+                // Mesmo critério do balanço da Home: conta no mês em que foi paga, não no agendado.
+                const settledAt = transactionSettlementDate(transaction);
+                if (!settledAt || format(settledAt, "yyyy-MM") !== currentMonthKey) {
                     return acc;
                 }
 
@@ -60,7 +64,7 @@ export function useHeaderAmounts(): HeaderAmounts {
                     return acc;
                 }
 
-                if (transaction.type === "income") {
+                if (transaction.type === "income" && transaction.systemKind !== "team_settlement") {
                     acc.receitas += transaction.value;
                     return acc;
                 }

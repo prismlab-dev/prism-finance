@@ -3,12 +3,12 @@ import type { PlanningSimulatedExpense } from "../../../context/FinanceContext";
 export type BalanceTone = "positive" | "tight" | "negative";
 export type ItemIconTone = "expense" | "income" | "wishlist" | "neutral";
 export type SimulatedIncomeSource = "simulated_income" | "legacy_override";
-export type PlanningPanel = "income" | "inherited_expenses" | "projections";
+export type PlanningPanel = "income" | "inherited_expenses" | "movements" | "projections";
 export type PlanningTab = "timeline" | "reports" | "budgets";
 
 export interface IncomeItem {
     id: string;
-    source: "transaction" | "transfer";
+    source: "transaction";
     transactionId: string;
     label: string;
     amount: number;
@@ -28,7 +28,7 @@ export interface SimulatedIncomeItem {
 
 export interface InheritedExpenseItem {
     id: string;
-    source: "transaction" | "transfer" | "invoice";
+    source: "transaction" | "invoice";
     transactionId?: string;
     invoiceId?: string;
     /** Mês de vencimento real da fatura (só para `source === "invoice"`). */
@@ -39,6 +39,15 @@ export interface InheritedExpenseItem {
     amount: number;
     iconName: string | null;
     isDisabled: boolean;
+}
+
+/** Transferência ou acerto de equipe: mexe no saldo, mas não é receita nem despesa. `amount` tem sinal. */
+export interface MovementItem {
+    id: string;
+    kind: "transfer" | "team_settlement";
+    transactionId: string;
+    label: string;
+    amount: number;
 }
 
 export interface MonthReality {
@@ -55,6 +64,9 @@ export interface MonthReality {
     inheritedItems: InheritedExpenseItem[];
     /** Faturas que vencem neste mês mas foram movidas para outro; só exibição, fora dos totais. */
     movedInvoiceItems: InheritedExpenseItem[];
+    movementItems: MovementItem[];
+    /** Soma de `movementItems`; entra no balanço do mês. */
+    movementNet: number;
 }
 
 export interface WishlistProjectionItem {

@@ -6,6 +6,7 @@ import { PLANNING_CONTROL_TRIGGER_CLASS } from "./PlanningControlGroup";
 interface PlanningReportPeriodSelectorProps {
     period: ReportPeriod;
     onPeriodChange: (period: ReportPeriod) => void;
+    align?: "start" | "end";
 }
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -43,7 +44,7 @@ function formatPeriod(period: ReportPeriod): string {
     return period.startMonth === period.endMonth ? formatMonth(period.startMonth) : `${formatMonth(period.startMonth)} - ${formatMonth(period.endMonth)}`;
 }
 
-export function PlanningReportPeriodSelector({ period, onPeriodChange }: PlanningReportPeriodSelectorProps) {
+export function PlanningReportPeriodSelector({ period, onPeriodChange, align = "end" }: PlanningReportPeriodSelectorProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [selectionStart, setSelectionStart] = useState<string | null>(null);
     const [pickerYear, setPickerYear] = useState(() => parseMonthKey(period.endMonth)?.year ?? new Date().getFullYear());
@@ -102,7 +103,7 @@ export function PlanningReportPeriodSelector({ period, onPeriodChange }: Plannin
             </button>
 
             {isOpen ? (
-                <div className="absolute right-0 top-[calc(100%+0.5rem)] z-40 w-[300px] overflow-hidden rounded-2xl border border-white/[0.12] bg-canvas/80 p-3 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+                <div className={`absolute top-[calc(100%+0.5rem)] z-40 w-[300px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-white/[0.12] bg-canvas/80 p-3 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.95)] backdrop-blur-xl ${align === "start" ? "left-0" : "right-0"}`}>
                     <div className="flex items-center justify-between gap-2">
                         <button type="button" onClick={() => setPickerYear((current) => current - 1)} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.02] text-white/75 hover:border-white/[0.24] hover:bg-white/[0.06]" aria-label="Ano anterior">
                             <ChevronLeft size={15} />

@@ -53,7 +53,7 @@ export function MobileReports() {
                         />
                     )}
                 </div>
-                <PlanningReportPeriodSelector period={reportPeriod} onPeriodChange={(nextPeriod) => void updatePlanningState(mergePlanningUpdate(planning, { reportsPeriod: nextPeriod }))} />
+                <PlanningReportPeriodSelector align="start" period={reportPeriod} onPeriodChange={(nextPeriod) => void updatePlanningState(mergePlanningUpdate(planning, { reportsPeriod: nextPeriod }))} />
             </div>
 
             <PlanningReportsTab

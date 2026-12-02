@@ -1,4 +1,4 @@
-import { addMonths, format, isValid, parse, startOfMonth } from "date-fns";
+import { addMonths, format, getDaysInMonth, isValid, parse, startOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import type { Beneficiary, CreditCardInvoice, ReportPeriod, Tag, Transaction } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
@@ -19,6 +19,8 @@ export interface MonthReport {
     invoiceSpending: number;
     net: number;
     transactionCount: number;
+    /** Os mesmos valores do mês, por dia (índice 0 = dia 1); `invoice` é a parte de `spending` paga em fatura. */
+    daily: { income: number[]; spending: number[]; invoice: number[] };
 }
 
 export interface CategoryReport {
@@ -178,18 +180,35 @@ function buildMonthReports(period: ReportPeriod): MonthReport[] {
         monthKeys.push(monthKey);
     }
 
-    return monthKeys.map((monthKey) => ({
-        monthKey,
-        label: formatMonthLabel(monthKey, "MMMM 'de' yyyy"),
-        shortLabel: formatMonthLabel(monthKey),
-        income: 0,
-        spending: 0,
-        walletSpending: 0,
-        cardSpending: 0,
-        invoiceSpending: 0,
-        net: 0,
-        transactionCount: 0,
-    }));
+    return monthKeys.map((monthKey) => {
+        const days = getDaysInMonth(parseMonthKey(monthKey) ?? new Date());
+        return {
+            monthKey,
+            label: formatMonthLabel(monthKey, "MMMM 'de' yyyy"),
+            shortLabel: formatMonthLabel(monthKey),
+            income: 0,
+            spending: 0,
+            walletSpending: 0,
+            cardSpending: 0,
+            invoiceSpending: 0,
+            net: 0,
+            transactionCount: 0,
+            daily: { income: Array<number>(days).fill(0), spending: Array<number>(days).fill(0), invoice: Array<number>(days).fill(0) },
+        };
+    });
+}
+
+/** Dia do mês do relatório; compra de cartão feita antes do mês da fatura entra no dia 1. */
+function getReportDayIndex(transaction: Transaction, report: MonthReport): number {
+    const transactionMonthKey = getMonthKeyFromDateValue(transaction.date);
+    if (transactionMonthKey < report.monthKey) return 0;
+    const lastIndex = report.daily.income.length - 1;
+    if (transactionMonthKey > report.monthKey) return lastIndex;
+    return Math.min(lastIndex, Math.max(0, Number(transaction.date.slice(8, 10)) - 1));
+}
+
+function addToDay(series: number[], index: number, value: number) {
+    series[index] = roundToCents(series[index] + value);
 }
 
 function ensureCategoryAccumulator(map: Map<string, CategoryAccumulator>, transaction: Transaction): CategoryAccumulator {
@@ -399,6 +418,9 @@ export function buildReportsDataset(
 
     const addSpending = (transaction: Transaction, report: MonthReport, method: "wallet" | "card" | "invoice") => {
         report.spending = roundToCents(report.spending + transaction.value);
+        const day = getReportDayIndex(transaction, report);
+        addToDay(report.daily.spending, day, transaction.value);
+        if (method === "invoice") addToDay(report.daily.invoice, day, transaction.value);
         if (method === "wallet") report.walletSpending = roundToCents(report.walletSpending + transaction.value);
         if (method === "card") report.cardSpending = roundToCents(report.cardSpending + transaction.value);
         if (method === "invoice") report.invoiceSpending = roundToCents(report.invoiceSpending + transaction.value);
@@ -429,6 +451,7 @@ export function buildReportsDataset(
             addSpending(transaction, report, "card");
         } else if (isIncomeTransaction(transaction)) {
             report.income = roundToCents(report.income + transaction.value);
+            addToDay(report.daily.income, getReportDayIndex(transaction, report), transaction.value);
             const category = ensureCategoryAccumulator(incomeCategories, transaction);
             category.totalAmount = roundToCents(category.totalAmount + transaction.value);
             category.walletAmount = roundToCents(category.walletAmount + transaction.value);

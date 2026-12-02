@@ -48,7 +48,7 @@ function toBudgetMonthKey(monthKey: string, budgetId: string): string {
 }
 
 function isPlanningPanel(value: string | null): value is PlanningPanel {
-    return value === "income" || value === "inherited_expenses" || value === "projections";
+    return value === "income" || value === "inherited_expenses" || value === "movements" || value === "projections";
 }
 
 // State and actions of the planning page, shared by the desktop and mobile layouts.
@@ -493,13 +493,13 @@ export function usePlanningPage() {
 
     const openTransactionOnTransactionsPage = (transactionId: string) => {
         const transaction = transactions.find((item) => item.id === transactionId);
-        if (!transaction || transaction.type === "transfer") {
+        if (!transaction) {
             return;
         }
 
         goToPage("transactions", {
             page: "transactions",
-            tab: transaction.type === "income" ? "income" : "spending",
+            tab: transaction.type,
             selectedMonth: getMonthKeyFromDateValue(transaction.date),
             targetTransactionId: transaction.id,
         });
