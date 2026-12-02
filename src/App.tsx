@@ -1,7 +1,9 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { isExpiredAuthLink } from "./auth/expiredLink";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { getExpiredLinkPurpose, isExpiredAuthLink } from "./auth/expiredLink";
+import { consumePostLoginPath } from "./auth/postLoginRedirect";
 import { usePasswordRecoveryPending } from "./auth/passwordRecovery";
+import { RouteErrorBoundary } from "./components/common/RouteErrorBoundary";
 import { AuthShell } from "./components/layout/AuthShell";
 import { LoadingPage, PageSkeletonScreen } from "./components/pages/Loading";
 import { FinanceProvider, useFinanceSession } from "./context/FinanceContext";
@@ -18,6 +20,7 @@ initDemoMode();
 
 // Lido antes do roteador, que descarta o hash ao redirecionar.
 const openedWithExpiredLink = isExpiredAuthLink(window.location.href);
+const expiredLinkPurpose = getExpiredLinkPurpose(window.location.href);
 
 const LoginPage = lazy(() => import("./components/pages/Login").then((module) => ({ default: module.LoginPage })));
 const ExpiredLinkPage = lazy(() => import("./components/pages/ExpiredLink").then((module) => ({ default: module.ExpiredLinkPage })));
@@ -32,6 +35,7 @@ const SettingsPage = lazy(() => import("./components/pages/Settings").then((modu
 const TransactionsPage = lazy(() => import("./components/pages/TransactionsPage").then((module) => ({ default: module.TransactionsPage })));
 const MobileApp = lazy(() => import("./mobile/MobileApp").then((module) => ({ default: module.MobileApp })));
 const TeamPage = lazy(() => import("./components/pages/Team").then((module) => ({ default: module.TeamPage })));
+const NotFoundPage = lazy(() => import("./components/pages/NotFound").then((module) => ({ default: module.NotFoundPage })));
 const GoalsPage = lazy(() => import("./components/pages/Goals").then((module) => ({ default: module.GoalsPage })));
 
 // Shared by the desktop shell and the mobile app (which overrides some paths with its own pages).
@@ -75,11 +79,12 @@ const pageRoutes = (
         <Route path="/registry/tags" element={<RegistryPage />} />
         <Route path="/equipe" element={<TeamPage />} />
         <Route path="/team" element={<TeamPage />} />
-        <Route path="/equipe/:section" element={<TeamPage />} />
-        <Route path="/team/:section" element={<TeamPage />} />
+        {["/equipe/transacoes", "/equipe/orcamentos", "/equipe/membros", "/team/transactions", "/team/budgets", "/team/members"].map((path) => (
+            <Route key={path} path={path} element={<TeamPage />} />
+        ))}
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/configuracoes" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/home" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
     </>
 );
 
@@ -128,6 +133,7 @@ function MainApp() {
     const { currentPage } = usePage();
     const isMobile = useIsMobile();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const [showExpiredLink, setShowExpiredLink] = useState(openedWithExpiredLink);
     const mustResetPassword = usePasswordRecoveryPending(user?.uid);
 
@@ -145,10 +151,19 @@ function MainApp() {
         document.title = user ? `Silus ・ ${PAGE_TITLES[currentPage]}` : "Silus ・ Entrar";
     }, [user, currentPage, mustResetPassword, showExpiredLink]);
 
+    const signedInUid = user?.uid;
+    useEffect(() => {
+        if (!signedInUid) return;
+        // Retoma o destino guardado antes do login com Google (o OAuth volta à raiz).
+        const destination = consumePostLoginPath();
+        if (destination) navigate(destination, { replace: true });
+    }, [signedInUid, navigate]);
+
     if (showExpiredLink) {
         return (
             <Suspense fallback={<LoadingPage />}>
                 <ExpiredLinkPage
+                    purpose={expiredLinkPurpose}
                     isSignedIn={user !== null}
                     onLeave={() => {
                         navigate("/home", { replace: true });
@@ -179,17 +194,21 @@ function MainApp() {
 
     if (isMobile) {
         return (
-            <Suspense fallback={<LoadingPage />}>
-                <MobileApp routes={pageRoutes} />
-            </Suspense>
+            <RouteErrorBoundary resetKey={pathname}>
+                <Suspense fallback={<LoadingPage />}>
+                    <MobileApp routes={pageRoutes} />
+                </Suspense>
+            </RouteErrorBoundary>
         );
     }
 
     return (
         <AuthShell mainClassName="text-white">
-            <Suspense fallback={<PageSkeletonScreen page={currentPage} />}>
-                <Routes>{pageRoutes}</Routes>
-            </Suspense>
+            <RouteErrorBoundary resetKey={pathname}>
+                <Suspense fallback={<PageSkeletonScreen page={currentPage} />}>
+                    <Routes>{pageRoutes}</Routes>
+                </Suspense>
+            </RouteErrorBoundary>
         </AuthShell>
     );
 }

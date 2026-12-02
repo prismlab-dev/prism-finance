@@ -1,11 +1,12 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileUp, History, ShieldAlert, TextCursorInput } from "lucide-react";
-import { useFinance } from "../../../context/FinanceContext";
+import { useFinance, useFinanceSync } from "../../../context/FinanceContext";
 import type { FinanceSnapshot } from "../../../context/FinanceContext";
 import { buildFinanceBackupFile, downloadFinanceBackupFile, listLocalFinanceBackups, parseFinanceBackupFile, type FinanceBackupFile, type LocalFinanceBackupRecord } from "../../../lib/financeBackup";
 import { CreditCardInvoiceCsvImportCard } from "./CreditCardInvoiceCsvImportCard";
 import { CsvTransactionImportCard } from "./CsvTransactionImportCard";
 import { IconTextField } from "../../transactions/IconTextField";
+import { resolveRestoreOutcome } from "./restoreOutcome";
 import { SETTINGS_DANGER_BUTTON_CLASS, SETTINGS_PRIMARY_BUTTON_CLASS, SETTINGS_SECONDARY_BUTTON_CLASS, SettingsFeedback, SettingsSection } from "./SettingsSection";
 
 const IMPORT_CONFIRMATION_TEXT = "IMPORTAR";
@@ -58,6 +59,9 @@ export function DataSettingsTab() {
     const [pendingImport, setPendingImport] = useState<FinanceBackupFile | LocalFinanceBackupRecord | null>(null);
     const [importConfirmation, setImportConfirmation] = useState("");
     const [isImporting, setIsImporting] = useState(false);
+    const [awaitingRestoreAck, setAwaitingRestoreAck] = useState(false);
+    const sync = useFinanceSync();
+    const restoreOutcome = resolveRestoreOutcome(sync);
     const [feedback, setFeedback] = useState<{ type: "error" | "success"; message: string } | null>(null);
     const [localBackups, setLocalBackups] = useState<LocalFinanceBackupRecord[]>([]);
 
@@ -146,6 +150,21 @@ export function DataSettingsTab() {
         });
     };
 
+    useEffect(() => {
+        if (!awaitingRestoreAck || restoreOutcome === "pending") {
+            return;
+        }
+
+        setAwaitingRestoreAck(false);
+        if (restoreOutcome === "accepted") {
+            void refreshLocalBackups();
+            setFeedback({ type: "success", message: "Backup restaurado. Uma cópia do estado anterior foi baixada." });
+        } else {
+            setFeedback({ type: "error", message: "O servidor ainda não aceitou o backup. Use \"Tentar agora\" na barra de sincronização; enquanto isso, os dados antigos continuam salvos." });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshLocalBackups só depende do usuário
+    }, [awaitingRestoreAck, restoreOutcome]);
+
     const handleConfirmImport = async () => {
         if (!user || !finance || !pendingImport || isImporting) {
             return;
@@ -179,11 +198,8 @@ export function DataSettingsTab() {
 
             setPendingImport(null);
             setImportConfirmation("");
-            await refreshLocalBackups();
-            setFeedback({
-                type: "success",
-                message: "Backup restaurado. Uma cópia do estado anterior foi baixada.",
-            });
+            setAwaitingRestoreAck(true);
+            setFeedback({ type: "success", message: "Restaurando backup… aguardando a confirmação do servidor." });
         } catch (error) {
             console.error("Failed to import finance backup:", error);
             setFeedback({

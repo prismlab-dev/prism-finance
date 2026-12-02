@@ -1,22 +1,36 @@
 import { Hexagon, Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { resolveSupabaseAuthErrorMessage } from "../../supabase/auth/authErrorMessages";
-import { sendSupabasePasswordReset } from "../../supabase/auth/authService";
+import type { ExpiredLinkPurpose } from "../../auth/expiredLink";
+import { resendSignUpConfirmation, sendSupabasePasswordReset } from "../../supabase/auth/authService";
 import { IconTextField } from "../transactions/IconTextField";
 import { SettingsFeedback } from "./settings/SettingsSection";
 
 type ExpiredLinkPageProps = {
+    /** Finalidade do link vencido; null quando o redirect não a informou. */
+    purpose: ExpiredLinkPurpose | null;
     isSignedIn: boolean;
     onLeave: () => void;
 };
 
-export function ExpiredLinkPage({ isSignedIn, onLeave }: ExpiredLinkPageProps) {
+const PURPOSE_HINT = {
+    signup: "Informe seu e-mail para receber um novo link de confirmação do cadastro.",
+    recovery: "Informe seu e-mail para receber um novo link de redefinição de senha.",
+    none: "Informe seu e-mail e escolha qual link você queria receber de novo: redefinir a senha ou confirmar o cadastro.",
+};
+
+const PURPOSE_BUTTON = {
+    signup: "Reenviar confirmação de cadastro",
+    recovery: "Enviar novo link",
+    none: "Enviar link de redefinição de senha",
+};
+
+export function ExpiredLinkPage({ purpose, isSignedIn, onLeave }: ExpiredLinkPageProps) {
     const [email, setEmail] = useState("");
     const [feedback, setFeedback] = useState<{ type: "error" | "success"; message: string } | null>(null);
     const [loading, setLoading] = useState(false);
 
-    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
+    async function resend(kind: ExpiredLinkPurpose) {
 
         const normalizedEmail = email.trim();
         if (!normalizedEmail) {
@@ -28,14 +42,19 @@ export function ExpiredLinkPage({ isSignedIn, onLeave }: ExpiredLinkPageProps) {
         setLoading(true);
 
         try {
-            await sendSupabasePasswordReset(normalizedEmail);
+            await (kind === "signup" ? resendSignUpConfirmation(normalizedEmail) : sendSupabasePasswordReset(normalizedEmail));
             setFeedback({ type: "success", message: "Se houver uma conta com este e-mail, o novo link chega em alguns minutos." });
         } catch (err) {
-            console.error("Falha ao reenviar redefinição de senha:", err);
+            console.error("Falha ao reenviar link de autenticação:", err);
             setFeedback({ type: "error", message: resolveSupabaseAuthErrorMessage(err, "Não foi possível enviar um novo link agora. Tente novamente em alguns minutos.") });
         } finally {
             setLoading(false);
         }
+    }
+
+    function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        void resend(purpose ?? "recovery");
     }
 
     return (
@@ -47,7 +66,7 @@ export function ExpiredLinkPage({ isSignedIn, onLeave }: ExpiredLinkPageProps) {
 
             <div className="mx-auto my-auto w-full max-w-sm py-10">
                 <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.025em]">Este link expirou ou já foi usado</h1>
-                <p className="mt-2 text-sm leading-relaxed text-neutral-400">Se você queria redefinir a senha, informe seu e-mail para receber um novo link.</p>
+                <p className="mt-2 text-sm leading-relaxed text-neutral-400">{PURPOSE_HINT[purpose ?? "none"]}</p>
 
                 <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-3">
                     <IconTextField
@@ -68,8 +87,18 @@ export function ExpiredLinkPage({ isSignedIn, onLeave }: ExpiredLinkPageProps) {
                         disabled={loading}
                         className="mt-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-canvas transition hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-70"
                     >
-                        {loading ? "Enviando..." : "Enviar novo link"}
+                        {loading ? "Enviando..." : PURPOSE_BUTTON[purpose ?? "none"]}
                     </button>
+                    {purpose === null ? (
+                        <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => void resend("signup")}
+                            className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                            Reenviar confirmação de cadastro
+                        </button>
+                    ) : null}
                     <button
                         type="button"
                         onClick={onLeave}
