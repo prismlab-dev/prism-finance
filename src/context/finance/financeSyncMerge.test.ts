@@ -63,6 +63,19 @@ function invoiceFinanceData(payments: Array<{ id: string; amount: number; paidAt
 }
 
 describe("mergeSupabaseFinanceData", () => {
+    it("não envia uma transação nova com vínculo para uma carteira apagada desde a base", () => {
+        const snapshot = fixtureSnapshot();
+        const otherWallet = { ...fixtureWallet, id: "wallet-survivor" };
+        const targetData = { ...snapshot, wallets: [fixtureWallet, otherWallet], favoriteWalletId: otherWallet.id };
+        const baseData = { ...targetData, transactions: [], transactionGroups: [] };
+        const remoteData = { ...baseData, wallets: [otherWallet] };
+
+        const merged = mergeSupabaseFinanceData({ baseData, remoteData, targetData });
+
+        const walletIds = new Set(merged.wallets.map((item) => item.id));
+        expect(merged.transactionGroups.every((item) => !item.sourceWalletId || walletIds.has(item.sourceWalletId))).toBe(true);
+    });
+
     it("keeps the first canonical settlement date and a single ledger entry after concurrent payments", () => {
         const snapshot = fixtureSnapshot();
         const baseData = { ...snapshot, favoriteWalletId: null };

@@ -292,6 +292,10 @@ const invoiceCommit = await applyChanges(1, {
     },
     deletes: [],
 }, "invoice-runtime");
+const legacyPurchase = invoiceCommit?.changes?.changes?.transactions?.find((row) => row.id === "purchase-runtime");
+if (legacyPurchase?.commitment !== "posted" || legacyPurchase?.routing_override !== false) {
+    throw new Error("legacy transaction upsert did not default commitment and routing_override");
+}
 if (Number(invoiceCommit?.changes?.changes?.credit_card_invoices?.[0]?.total_amount) !== 50) {
     throw new Error("invoice total was not derived from purchase transactions");
 }
