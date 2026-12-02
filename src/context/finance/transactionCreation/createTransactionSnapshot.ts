@@ -1,6 +1,6 @@
 import type { FinanceSnapshot, TransactionDraft, TransactionMode } from "../domainTypes";
 import { createFinanceSnapshot, createLedgerEntriesForPaidTransaction, DEFAULT_BENEFICIARY_NAME, DEFAULT_WALLET_ID, normalizeTransactionGroup, normalizeTransactionStatus, normalizeWalletId } from "../financeCore";
-import { createId, ensureWalletId, resolveGroupType, roundToCents } from "../helpers";
+import { createId, ensureWalletId, resolveGroupType, roundToCents, TRANSFER_WALLETS_ERROR } from "../helpers";
 import { normalizeIgnoredInstallmentsCount, resolveNewTransactionMode } from "../installmentTransactions";
 import { compareCategoriesByTypeParentSort, compareBySortOrderNameAndId } from "../registryOrdering";
 import { requireRecurrenceRule } from "../recurrence/rule";
@@ -50,6 +50,7 @@ export function createTransactionSnapshot(before: FinanceSnapshot, newTransactio
     );
     const destinationWalletIdRaw = newTransaction.destinationWalletId ? normalizeWalletId(newTransaction.destinationWalletId) : null;
     const destinationWalletId = destinationWalletIdRaw ? ensureWalletId(destinationWalletIdRaw, before.wallets) : null;
+    if (groupType === "transfer" && (!destinationWalletId || destinationWalletId === sourceWalletId)) throw new Error(TRANSFER_WALLETS_ERROR);
     const validTagIds = Array.from(new Set(newTransaction.tagIds ?? [])).filter((tagId) => before.tags.some((tag) => tag.id === tagId));
 
     const transactionId = newTransaction.id && newTransaction.id.trim() ? newTransaction.id.trim() : createId("tx");

@@ -413,3 +413,25 @@ export function buildStatementSummary({
         focusedInvoice,
     };
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function normalizeStatementFilterState(value: unknown): StatementFilterState {
+    if (!isRecord(value)) {
+        return INITIAL_STATEMENT_FILTER_STATE;
+    }
+
+    const selectedMonth = typeof value.selectedMonth === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.selectedMonth) ? value.selectedMonth : INITIAL_STATEMENT_FILTER_STATE.selectedMonth;
+    const selectedCardIds = Array.isArray(value.selectedCardIds)
+        ? value.selectedCardIds.filter((cardId): cardId is string => typeof cardId === "string").slice(0, 1)
+        : typeof value.selectedCardId === "string" && value.selectedCardId
+          ? [value.selectedCardId]
+          : INITIAL_STATEMENT_FILTER_STATE.selectedCardIds;
+
+    return {
+        selectedMonth,
+        selectedCardIds,
+    };
+}

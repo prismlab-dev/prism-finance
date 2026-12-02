@@ -1,6 +1,7 @@
 import { addMonthsToLocalDate } from "../../../lib/localDate";
 import { resolveTransactionCreditCardId } from "../financeCore";
 import type { FinanceSnapshot, StoredTransaction, TransactionDraft, TransactionSeriesScope } from "../domainTypes";
+import { TRANSFER_WALLETS_ERROR } from "../helpers";
 import { updateRecurringSeries } from "../recurrence/updateRecurringSeries";
 import { assertInvoiceMutation } from "../invoiceMutations";
 import { buildPatchedMetadataGroup, goalIdForWallets, resolveDraft } from "./draft";
@@ -56,6 +57,7 @@ export function updateTransactionSeriesSnapshot(params: UpdateTransactionSeriesS
         return result;
     }
     const resolved = resolveDraft(snapshot, selected, group, draft);
+    if (group.type === "transfer" && (!resolved.destinationWalletId || resolved.destinationWalletId === resolved.sourceWalletId)) throw new Error(TRANSFER_WALLETS_ERROR);
     const changes = seriesChanges(resolveDraft(snapshot, selected, group, {}), resolved);
     const scope = group.transactionMode === "single" ? "single" : params.scope;
     const affectedTransactionIds = new Set<string>();

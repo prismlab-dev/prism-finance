@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAVIGATION_ITEMS, normalizeNavigationPage } from "../components/layout/appNavigation";
 import { AddCardSpending } from "../components/modal/AddCardSpending";
+import { AddTransferModal } from "../components/modal/AddTransferModal";
 import { AddTransactionModal } from "../components/modal/AddTransaction";
 import { DisplayModal } from "../components/modal/DisplayModal";
 import { PageSkeletonScreen } from "../components/pages/Loading";
@@ -150,6 +151,9 @@ function MobileTabBar() {
                 </button>
                 <button type="button" className={rowClass} onClick={() => create(<AddTransactionModal type="spending" />)}>
                     <ArrowDownLeft size={20} className="text-rose-300" /> Despesa
+                </button>
+                <button type="button" className={rowClass} onClick={() => create(<AddTransferModal />)}>
+                    <ArrowLeftRight size={20} className="text-violet-300" /> Transferência
                 </button>
                 <button type="button" className={rowClass} onClick={() => create(<AddCardSpending />)}>
                     <CreditCard size={20} className="text-sky-300" /> Gasto no cartão

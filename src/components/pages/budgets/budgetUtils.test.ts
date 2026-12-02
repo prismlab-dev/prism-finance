@@ -183,6 +183,7 @@ describe("buildBudgetsOverview", () => {
         const overview = buildBudgetsOverview({
             budgets: [{ ...billsWithoutSubscriptions, amount: cap, alertPercent: 75 }],
             categories,
+            groups: [],
             transactions: [spending("water", spent, "2026-10-05")],
             creditCardInvoices: [],
             monthKey: "2026-10",
