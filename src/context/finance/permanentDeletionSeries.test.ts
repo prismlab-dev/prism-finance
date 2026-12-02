@@ -4,6 +4,7 @@ import { buildInvoicePaymentNote, normalizeCreditCardInvoice } from "./financeCo
 import { listCardWalletPayments, permanentlyDeleteCreditCardData, permanentlyDeleteWalletData } from "./permanentDeletion";
 import { recalculateGroupTotals } from "./transactionSeries/helpers";
 import { requireRecurrenceRule } from "./recurrence/rule";
+import { projectOccurrences } from "./recurrence/projectOccurrences";
 
 describe("permanent registry deletion", () => {
     it("keeps installments moved to other accounts and records the ones erased with the card", () => {
@@ -76,6 +77,24 @@ describe("permanent registry deletion", () => {
         expect(result.transactions).toEqual([{ ...charge, sourceWalletId: null }]);
         expect(result.transactionGroups.map((row) => [row.id, row.sourceWalletId])).toEqual([[group.id, null], ["series", null]]);
         expect(result.transactionGroups[1].recurrenceRule?.sourceWalletId).toBeNull();
+    });
+
+    it.each(["installment", "recurring"] as const)("keeps a %s occurrence moved to a surviving wallet when its group's wallet is deleted", (mode) => {
+        const other = { ...fixtureWallet, id: "other-wallet" };
+        const rule = mode === "recurring" ? requireRecurrenceRule({ anchorDate: "2026-01-05", amount: 100, end: { type: "count", count: 3 }, sourceWalletId: fixtureWallet.id }) : null;
+        const group = fixtureGroup({ transactionMode: mode, recurrenceRule: rule });
+        const stays = fixtureTransaction({ id: "stays", occurrenceNumber: 1, installmentNumber: 1 });
+        const moved = fixtureTransaction({ id: "moved", routingOverride: true, sourceWalletId: other.id, occurrenceNumber: 2, installmentNumber: 2 });
+        const snapshot = fixtureSnapshot([group], [stays, moved]);
+        snapshot.wallets.push(other);
+        const result = permanentlyDeleteWalletData({ ...snapshot, walletId: fixtureWallet.id });
+        expect(result.transactions.map((row) => [row.id, row.groupId, row.sourceWalletId])).toEqual([["moved", `${group.id}-${fixtureWallet.id}`, other.id]]);
+        expect(result.transactionGroups.map((row) => [row.id, row.sourceWalletId, row.recurrenceRule?.sourceWalletId])).toEqual([[`${group.id}-${fixtureWallet.id}`, other.id, rule ? other.id : undefined]]);
+        if (rule) {
+            const projected = projectOccurrences({ groups: result.transactionGroups, transactions: result.transactions, transactionTags: [], creditCards: [],
+                period: { startDate: "2026-01-01", endDate: "2026-12-31" } }).transactions;
+            expect(projected.map((row) => row.id)).toEqual(["moved"]);
+        }
     });
 
     it("keeps a paid invoice payment without wallet when the paying wallet is deleted", () => {
