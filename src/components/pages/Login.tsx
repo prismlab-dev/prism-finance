@@ -31,7 +31,7 @@ export function LoginPage() {
     const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<string | null>(null);
     const [showEmailForm, setShowEmailForm] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [authActionLoading, setAuthActionLoading] = useState<"email" | "google" | null>(null);
+    const [authActionLoading, setAuthActionLoading] = useState<"email" | "google" | "reset" | null>(null);
 
     const handleEmailAuth = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -116,7 +116,7 @@ export function LoginPage() {
             return;
         }
 
-        setAuthActionLoading("email");
+        setAuthActionLoading("reset");
         try {
             await sendSupabasePasswordReset(normalizedEmail);
             setSuccess("Enviamos um link de redefinicao para seu e-mail.");
@@ -283,7 +283,7 @@ export function LoginPage() {
                                             disabled={isLoading}
                                             className="ml-auto mt-2 block text-xs text-neutral-500 underline-offset-4 transition hover:text-white hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                                         >
-                                            Esqueci minha senha
+                                            {authActionLoading === "reset" ? "Enviando link..." : "Esqueci minha senha"}
                                         </button>
                                     ) : null}
                                 </div>

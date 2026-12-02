@@ -25,14 +25,18 @@ export async function copyImageAndMessage(image: Promise<Blob>, message: string)
     const text = new Blob([message], { type: "text/plain" });
     try {
         const html = image.then(async (blob) => {
-            const dataUrl = await new Promise<string>((resolve) => {
+            const dataUrl = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(String(reader.result));
+                reader.onerror = () => reject(reader.error);
+                reader.onabort = () => reject(reader.error);
                 reader.readAsDataURL(blob);
             });
             const body = escapeHtml(message).replace(/(https?:\/\/\S+)/g, '<a href="$1">$1</a>').replace(/\n/g, "<br>");
             return new Blob([`<img src="${dataUrl}" alt=""><p>${body}</p>`], { type: "text/html" });
         });
+        // A ClipboardItem pode rejeitar os formatos antes de assumir as Promises.
+        void html.catch(() => undefined);
         await navigator.clipboard.write([new ClipboardItem({ "image/png": image, "text/plain": text, "text/html": html })]);
         return "all";
     } catch (error) {

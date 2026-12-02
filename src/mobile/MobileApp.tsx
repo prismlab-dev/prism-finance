@@ -2,7 +2,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CreditCard, FileText, Home
 import { Suspense, lazy, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { APP_NAVIGATION_ITEMS } from "../components/layout/appNavigation";
+import { APP_NAVIGATION_ITEMS, normalizeNavigationPage } from "../components/layout/appNavigation";
 import { AddCardSpending } from "../components/modal/AddCardSpending";
 import { AddTransactionModal } from "../components/modal/AddTransaction";
 import { DisplayModal } from "../components/modal/DisplayModal";
@@ -78,7 +78,6 @@ export function MobileApp({ routes }: { routes: ReactNode }) {
     );
 }
 
-const MORE_PATHS = new Set(MORE_ITEMS.map((item) => getPathForPage(item.page)).concat(getPathForPage("settings")));
 const PILL_TRANSITION = { type: "spring", stiffness: 500, damping: 40 } as const;
 
 function TabButton({ active, label, icon, ...rest }: { active: boolean; label: string; icon: ReactNode } & ({ to: string } | { onClick: () => void })) {
@@ -109,7 +108,8 @@ const rowClass = "flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left
 
 function MobileTabBar() {
     const { openModal } = useModal();
-    const { pathname } = useLocation();
+    const { currentPage } = usePage();
+    const activePage = normalizeNavigationPage(currentPage);
     const reduceMotion = useReducedMotion();
     const [sheet, setSheet] = useState<"create" | "more" | null>(null);
     const close = () => setSheet(null);
@@ -117,14 +117,14 @@ function MobileTabBar() {
         close();
         openModal(modal);
     };
-    const onMorePage = [...MORE_PATHS].some((path) => pathname === path || pathname.startsWith(`${path}/`));
+    const onMorePage = activePage === "settings" || MORE_ITEMS.some((item) => item.page === activePage);
 
     return (
         <>
             <nav aria-label="Navegação principal" className="fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40">
                 <div className="flex items-center rounded-[1.4rem] border border-white/[0.08] bg-raised/85 px-1 shadow-[0_12px_40px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl">
-                    <TabButton to="/home" label="Início" icon={<Home size={20} />} active={pathname === "/home"} />
-                    <TabButton to="/transactions" label="Transações" icon={<ArrowLeftRight size={20} />} active={pathname.startsWith("/transactions")} />
+                    <TabButton to="/home" label="Início" icon={<Home size={20} />} active={activePage === "home"} />
+                    <TabButton to="/transactions" label="Transações" icon={<ArrowLeftRight size={20} />} active={activePage === "transactions"} />
                     <div className="flex flex-1 justify-center py-1.5">
                         <motion.button
                             type="button"
@@ -139,7 +139,7 @@ function MobileTabBar() {
                             <Plus size={24} strokeWidth={2.4} />
                         </motion.button>
                     </div>
-                    <TabButton to="/statement" label="Faturas" icon={<FileText size={20} />} active={pathname === "/statement" || pathname === "/fatura"} />
+                    <TabButton to="/statement" label="Faturas" icon={<FileText size={20} />} active={activePage === "statement"} />
                     <TabButton onClick={() => setSheet("more")} label="Mais" icon={<Menu size={20} />} active={sheet === "more" || (sheet === null && onMorePage)} />
                 </div>
             </nav>

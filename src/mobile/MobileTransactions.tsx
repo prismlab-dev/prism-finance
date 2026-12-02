@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { EditTransaction } from "../components/modal/EditTransaction";
+import { useRowHighlight } from "../components/common/useRowHighlight";
 import { MiniTransactionBlock } from "../components/pages/home/SmTransactionBlock";
 import {
     compareTransactions,
@@ -14,10 +15,11 @@ import {
 } from "../components/pages/transactions/transactionsPageShared";
 import { type Transaction, useFinanceTransactions, useFinanceWallets } from "../context/FinanceContext";
 import { normalizeComparisonText } from "../context/finance/helpers";
+import { monthPeriod } from "../context/finance/recurrence/period";
+import { useModal } from "../context/ModalContext";
 import { MobileAccountCombobox } from "./MobileAccountCombobox";
 import { MobileProgressSummary } from "./MobileProgressSummary";
 import { usePage } from "../context/PageContext";
-import { useModal } from "../context/ModalContext";
 import { parseAppDate } from "../lib/localDate";
 
 // Same order and tones as the desktop TransactionsOverviewPanel tabs.
@@ -49,33 +51,41 @@ export function groupByDay(items: Transaction[]) {
 }
 
 export function MobileTransactions() {
-    const transactions = useFinanceTransactions();
     const wallets = useFinanceWallets();
-    const { currentPage, consumePendingNavigation } = usePage();
+    const { consumePendingNavigation, currentPage } = usePage();
     const { key: locationKey } = useLocation();
     const { openModal } = useModal();
     const [tab, setTab] = useState<TransactionsTabKey>(currentPage === "income" ? "income" : currentPage === "transfer" ? "transfer" : "spending");
     const [month, setMonth] = useState(getCurrentMonthKey);
     const [query, setQuery] = useState("");
     const [walletIds, setWalletIds] = useState<string[]>([]);
-    const [pendingTransactionId, setPendingTransactionId] = useState<string | null>(null);
+    const [targetId, setTargetId] = useState<string | null>(null);
+    const [highlightId, setHighlightId] = useState<string | null>(null);
+    const transactions = useFinanceTransactions(monthPeriod(month));
+    const allTransactions = useFinanceTransactions();
 
     useEffect(() => {
-        const navigation = consumePendingNavigation();
-        if (navigation?.page !== "transactions") return;
-        setTab(navigation.tab);
-        if (navigation.selectedMonth) setMonth(navigation.selectedMonth);
-        setPendingTransactionId(navigation.targetTransactionId ?? null);
+        const intent = consumePendingNavigation();
+        if (intent?.page !== "transactions") return;
+        setTab(intent.tab);
+        if (intent.selectedMonth) setMonth(intent.selectedMonth);
+        setQuery("");
+        setWalletIds([]);
+        setTargetId(intent.targetTransactionId ?? null);
+        setHighlightId(intent.highlightTransactionId ?? null);
     }, [consumePendingNavigation, locationKey]);
 
     useEffect(() => {
-        if (!pendingTransactionId) return;
-        const transaction = transactions.find((item) => item.id === pendingTransactionId);
+        if (!targetId) return;
+        const transaction = allTransactions.find((item) => item.id === targetId);
         if (!transaction) return;
+        setTab(transaction.type);
         setMonth(getTransactionMonthKey(transaction.date));
-        setPendingTransactionId(null);
+        setTargetId(null);
         openModal(<EditTransaction transaction={transaction} />);
-    }, [openModal, pendingTransactionId, transactions]);
+    }, [allTransactions, openModal, targetId]);
+
+    useRowHighlight(highlightId, () => setHighlightId(null));
 
     const { pending, done, pendingTotal, doneTotal } = useMemo(() => {
         const walletName = new Map(wallets.map((wallet) => [wallet.id, wallet.name]));
