@@ -55,6 +55,8 @@ await database.exec(`
 
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant usage, select on sequences to anon, authenticated;
+    -- Supabase também concede EXECUTE em funções novas a anon/authenticated; "revoke from public" não remove isso.
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
 `);
 
 const migrationNames = [
@@ -101,6 +103,7 @@ const migrationNames = [
     "045_goals.sql",
     "046_goal_completion_guard.sql",
     "047_finance_changes_single_page.sql",
+    "047_revoke_helper_function_grants.sql",
     "052_family_shared_goal_status.sql",
 ];
 
@@ -143,6 +146,7 @@ for (const migrationName of migrationNames) {
         `);
     }
     // Git on Windows checks migrations out with CRLF; normalize so the replay is identical everywhere.
+    // Normaliza CRLF (checkout no Windows) só em memória.
     const sql = (await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8")).replace(/\r\n/g, "\n");
     await database.exec(sql);
     if (migrationName === "001_initial_finance_schema.sql") {
@@ -582,6 +586,7 @@ await validateGoalsRuntime(database, expectDatabaseError);
 await validateRecurrenceSyncRuntime(database, projectRoot, expectDatabaseError);
 await validatePermanentDeletionRuntime(database, projectRoot);
 await validateTeams();
+await validateHelperFunctionGrants();
 await validateDeleteOwnAccount();
 try {
     await validateFinanceSyncPagination(database, expectDatabaseError);
@@ -725,4 +730,29 @@ async function validateDeleteOwnAccount() {
     await database.exec("set role anon;");
     await expectDatabaseError(() => database.query("select public.delete_own_account()"), "permission denied");
     console.log("RUNTIME OK delete_own_account cascades user data and is denied to anon");
+}
+
+async function validateHelperFunctionGrants() {
+    await database.exec("reset role;");
+    // Mantém em sincronia com a lista de 047_revoke_helper_function_grants.sql.
+    const publicFunctions = [
+        "accept_family_invite", "accept_team_invite", "apply_finance_changes", "apply_team_finance_changes",
+        "cancel_family_invite", "cancel_team_invite", "create_family", "create_family_invite", "create_team",
+        "create_team_invite", "current_team_role", "delete_own_account", "delete_team", "get_current_family",
+        "get_current_family_context", "get_current_team", "get_team_expenses", "is_family_admin", "is_family_member",
+        "is_team_manager", "load_finance_changes", "load_finance_snapshot", "load_team_finance_changes",
+        "load_team_finance_snapshot", "remove_family_member", "remove_team_expense", "remove_team_member",
+        "save_finance_snapshot", "update_team", "update_team_member_role",
+    ];
+    const exposed = await database.query(`
+        select p.oid::regprocedure::text as signature
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.prosecdef and p.proname <> all($1::text[])
+           and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+         order by 1
+    `, [publicFunctions]);
+    if (exposed.rows.length) {
+        throw new Error(`helpers SECURITY DEFINER com EXECUTE para anon/authenticated: ${exposed.rows.map((r) => r.signature).join(", ")}`);
+    }
+    console.log("RUNTIME OK helper SECURITY DEFINER functions are not executable by anon/authenticated");
 }
