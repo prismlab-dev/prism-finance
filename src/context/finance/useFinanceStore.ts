@@ -284,7 +284,10 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const goalSettingsRef = useRef(goalSettings);
     const financeClientId = useMemo(() => getFinanceClientId(), []);
     const currentRevisionRef = useRef(0);
+    const latestAnnouncedRevisionRef = useRef(0);
+    const refreshFromConfirmedRevisionRef = useRef<(revision: number, trigger: string, updatedBy: string | null) => Promise<void>>(async () => undefined);
     const lastAcknowledgedDataRef = useRef<SupabaseFinanceData | null>(null);
+    const offlineBaseDataRef = useRef<SupabaseFinanceData | null>(null);
 
     useEffect(() => {
         profileRef.current = profile;
@@ -480,6 +483,9 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             if (user) {
                 publishFinanceRevisionToTabs(user.uid, revision, financeClientId);
             }
+            if (latestAnnouncedRevisionRef.current > revision) {
+                void refreshFromConfirmedRevisionRef.current(latestAnnouncedRevisionRef.current, "announced-during-sync", null);
+            }
         },
         [applySupabaseFinanceData, financeClientId, user],
     );
@@ -551,7 +557,6 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
         enqueueSync: enqueueFinanceSync,
         getPendingSyncData,
         hydratedUserId: pendingSyncHydratedUserId,
-        hasPendingSync: hasPendingFinanceSync,
         retrySync: retryFinanceSync,
     } = financeSync;
 
@@ -625,24 +630,35 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                     profile,
                 });
                 const localSnapshot = applyLocalPlanningPreferences(preparedFinance.snapshot, user.uid);
-                const familyContext = await loadCurrentFamily().catch((error) => {
-                    console.error("Failed to load family data:", error);
-                    return { family: null, sharedWishlists: [] };
-                });
 
                 if (!isActive) {
                     return;
                 }
 
-                currentRevisionRef.current = supabaseFinance.revision;
-                lastAcknowledgedDataRef.current = remoteAcknowledgedData;
-                favoriteWalletIdRef.current = preparedFinance.favoriteWalletId;
-                setSnapshotState(localSnapshot);
-                setFavoriteWalletId(preparedFinance.favoriteWalletId);
-                setFamilyState(familyContext.family, familyContext.sharedWishlists);
-                saveLocalSnapshotBackup(localSnapshot, "load-success", preparedFinance.favoriteWalletId);
+                // Realtime may already have applied a newer revision while the snapshot was loading.
+                const isLatestRevision = supabaseFinance.revision >= currentRevisionRef.current;
+                if (isLatestRevision) {
+                    currentRevisionRef.current = supabaseFinance.revision;
+                    lastAcknowledgedDataRef.current = remoteAcknowledgedData;
+                    favoriteWalletIdRef.current = preparedFinance.favoriteWalletId;
+                    setSnapshotState(localSnapshot);
+                    setFavoriteWalletId(preparedFinance.favoriteWalletId);
+                    saveLocalSnapshotBackup(localSnapshot, "load-success", preparedFinance.favoriteWalletId);
+                }
 
-                if (!pendingSyncFinance && (!supabaseFinance.data || preparedFinance.changed)) {
+                const familyContext = await loadCurrentFamily().catch((error) => {
+                    console.error("Failed to load family data:", error);
+                    return { family: null, sharedWishlists: [] };
+                });
+                if (!isActive) {
+                    return;
+                }
+                setFamilyState(familyContext.family, familyContext.sharedWishlists);
+
+                if (!isLatestRevision) {
+                    // Pending edits still flush below; the newer revision is already on screen.
+                    if (pendingSyncFinance) retryFinanceSync();
+                } else if (!pendingSyncFinance && (!supabaseFinance.data || preparedFinance.changed)) {
                     enqueueFinanceSync(toSupabaseFinanceData(localSnapshot, preparedFinance.favoriteWalletId), {
                         baseRevision: supabaseFinance.revision,
                         baseData: remoteAcknowledgedData,
@@ -663,6 +679,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                         userId: user.uid,
                         profile,
                     });
+                    offlineBaseDataRef.current = toSupabaseFinanceData(fallback.snapshot, fallback.favoriteWalletId);
                     setSnapshotState(fallback.snapshot);
                     setFamilyState(null, []);
                     setFavoriteWalletId(fallback.favoriteWalletId);
@@ -692,7 +709,9 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 return;
             }
 
-            if (hasPendingFinanceSync) {
+            latestAnnouncedRevisionRef.current = Math.max(latestAnnouncedRevisionRef.current, revision);
+            // While a write is in flight the ACK re-requests this revision (applyConfirmedRevision).
+            if (getPendingSyncData()) {
                 retryFinanceSync();
                 return;
             }
@@ -728,13 +747,19 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
                 console.error("Failed to refresh finance data after revision update:", error);
             }
         },
-        [applySupabaseFinanceData, financeClientId, getPendingSyncData, hasPendingFinanceSync, loadFinanceData, retryFinanceSync, teamId, user],
+        [applySupabaseFinanceData, financeClientId, getPendingSyncData, loadFinanceData, retryFinanceSync, teamId, user],
     );
+
+    useEffect(() => {
+        refreshFromConfirmedRevisionRef.current = refreshFromConfirmedRevision;
+    }, [refreshFromConfirmedRevision]);
 
     useEffect(() => {
         if (!user) {
             currentRevisionRef.current = 0;
+            latestAnnouncedRevisionRef.current = 0;
             lastAcknowledgedDataRef.current = null;
+            offlineBaseDataRef.current = null;
             return;
         }
 
@@ -811,7 +836,9 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             saveLocalSnapshotBackup(snapshot, "persist-fields", resolvedFavoriteWalletId);
             enqueueFinanceSync(financeData, {
                 baseRevision: currentRevisionRef.current,
-                baseData: lastAcknowledgedDataRef.current ?? financeData,
+                // Offline boot: the fallback shown on screen is the base, so the edit survives as a
+                // three-way intent when the conflict path merges it onto the canonical snapshot.
+                baseData: lastAcknowledgedDataRef.current ?? offlineBaseDataRef.current ?? financeData,
             });
         },
         [buildSnapshot, enqueueFinanceSync, saveLocalSnapshotBackup, user],

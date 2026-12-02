@@ -16,6 +16,7 @@ import {
     type SupabaseFinanceLoadResult,
     type SupabaseFinanceSaveResult,
 } from "../../supabase/finance";
+import { claimFinancePendingSyncId } from "./crossTabSync";
 import {
     readPendingFinanceSync,
     removePendingFinanceSync,
@@ -131,6 +132,7 @@ export function useFinanceSyncQueue({
 
     const userIdRef = useRef(userId);
     const clientIdRef = useRef(clientId);
+    const pendingSyncIdRef = useRef(clientId);
     const saveFinanceDataRef = useRef(saveFinanceData);
     const loadFinanceDataRef = useRef(loadFinanceData);
     const mergeFinanceDataRef = useRef(mergeFinanceData);
@@ -228,7 +230,7 @@ export function useFinanceSyncQueue({
                 original: pendingSync,
                 resolved: mergedPendingSync,
                 isCurrent: (pending) => isMountedRef.current && userIdRef.current === activeUserId && pendingSyncRef.current?.queuedAt === pending.queuedAt,
-                persist: (pending) => writePendingFinanceSync(activeUserId, clientIdRef.current, pending),
+                persist: (pending) => writePendingFinanceSync(activeUserId, pendingSyncIdRef.current, pending),
                 publish: (pending) => {
                     pendingSyncRef.current = pending;
                     durablePendingQueuedAtRef.current = pending.queuedAt;
@@ -243,6 +245,30 @@ export function useFinanceSyncQueue({
         },
         [],
     );
+
+    const persistPendingThenFlush = useCallback((activeUserId: string, pendingSync: PendingFinanceSync) => {
+        void persistPendingSync({
+            pending: pendingSync,
+            isCurrent: (candidate) => isMountedRef.current
+                && userIdRef.current === activeUserId
+                && pendingSyncRef.current?.queuedAt === candidate.queuedAt,
+            persist: (candidate) => writePendingFinanceSync(activeUserId, pendingSyncIdRef.current, candidate),
+            onDurable: (candidate) => {
+                durablePendingQueuedAtRef.current = candidate.queuedAt;
+                flushSyncRef.current();
+            },
+        }).catch((error) => {
+            logPendingStorageError(error);
+            if (!isMountedRef.current
+                || userIdRef.current !== activeUserId
+                || pendingSyncRef.current?.queuedAt !== pendingSync.queuedAt) {
+                return;
+            }
+            setStatus("error");
+            setPendingCount(1);
+            setLastError("Não foi possível proteger as alterações locais no armazenamento do navegador. Tente novamente antes de sair.");
+        });
+    }, []);
 
     const flushSync = useCallback(() => {
         const activeUserId = userIdRef.current;
@@ -277,13 +303,24 @@ export function useFinanceSyncQueue({
                 if (currentPendingSync?.queuedAt === pendingSync.queuedAt) {
                     pendingSyncRef.current = null;
                     durablePendingQueuedAtRef.current = null;
-                    void removePendingFinanceSync(activeUserId, clientIdRef.current, pendingSync.queuedAt).catch(logPendingStorageError);
+                    void removePendingFinanceSync(activeUserId, pendingSyncIdRef.current, pendingSync.queuedAt).catch(logPendingStorageError);
                     retryAttemptRef.current = 0;
                     onSyncAcceptedRef.current(result.data, result.revision);
                     setStatus("synced");
                     setPendingCount(0);
                     setLastSyncedAt(new Date().toISOString());
                     setLastError(null);
+                } else if (currentPendingSync) {
+                    // Later edits were made against the sent target, not the old base: rebase them onto the ACK.
+                    const rebasedData = mergeFinanceDataRef.current({
+                        baseData: pendingSync.targetData,
+                        remoteData: result.data,
+                        targetData: currentPendingSync.targetData,
+                    });
+                    pendingSyncRef.current = createPendingSync(rebasedData, { baseRevision: result.revision, baseData: result.data });
+                    retryAttemptRef.current = 0;
+                    onConflictMergedRef.current(rebasedData, result.data, result.revision);
+                    persistPendingThenFlush(activeUserId, pendingSyncRef.current);
                 }
             })
             .catch((error) => {
@@ -346,7 +383,7 @@ export function useFinanceSyncQueue({
                     flushSyncRef.current();
                 }
             });
-    }, [clearRetryTimer, handleRevisionConflict, scheduleRetry]);
+    }, [clearRetryTimer, handleRevisionConflict, persistPendingThenFlush, scheduleRetry]);
 
     useEffect(() => {
         flushSyncRef.current = flushSync;
@@ -378,7 +415,11 @@ export function useFinanceSyncQueue({
         }
 
         let cancelled = false;
-        void readPendingFinanceSync(userId, clientIdRef.current)
+        void claimFinancePendingSyncId()
+            .then((pendingSyncId) => {
+                pendingSyncIdRef.current = pendingSyncId;
+                return readPendingFinanceSync(userId, pendingSyncId);
+            })
             .then((storedPendingSync) => {
                 if (cancelled || userIdRef.current !== userId || pendingSyncRef.current) {
                     return;
@@ -441,30 +482,6 @@ export function useFinanceSyncQueue({
         return () => window.removeEventListener("beforeunload", handleBeforeUnload);
     }, []);
 
-    const persistPendingThenFlush = useCallback((activeUserId: string, pendingSync: PendingFinanceSync) => {
-        void persistPendingSync({
-            pending: pendingSync,
-            isCurrent: (candidate) => isMountedRef.current
-                && userIdRef.current === activeUserId
-                && pendingSyncRef.current?.queuedAt === candidate.queuedAt,
-            persist: (candidate) => writePendingFinanceSync(activeUserId, clientIdRef.current, candidate),
-            onDurable: (candidate) => {
-                durablePendingQueuedAtRef.current = candidate.queuedAt;
-                flushSyncRef.current();
-            },
-        }).catch((error) => {
-            logPendingStorageError(error);
-            if (!isMountedRef.current
-                || userIdRef.current !== activeUserId
-                || pendingSyncRef.current?.queuedAt !== pendingSync.queuedAt) {
-                return;
-            }
-            setStatus("error");
-            setPendingCount(1);
-            setLastError("Não foi possível proteger as alterações locais no armazenamento do navegador. Tente novamente antes de sair.");
-        });
-    }, []);
-
     const enqueueSync = useCallback((financeData: SupabaseFinanceData, context: EnqueueFinanceSyncContext) => {
         const activeUserId = userIdRef.current;
         if (!activeUserId || hydratedUserIdRef.current !== activeUserId) {
@@ -493,7 +510,7 @@ export function useFinanceSyncQueue({
             await recoverPendingSync({
                 load: () => loadFinanceDataRef.current(activeUserId),
                 backup: () => backupPendingDataRef.current(pending.targetData),
-                removePending: () => removePendingFinanceSync(activeUserId, clientIdRef.current, pending.queuedAt),
+                removePending: () => removePendingFinanceSync(activeUserId, pendingSyncIdRef.current, pending.queuedAt),
                 isCurrent: () => isMountedRef.current && activeFlushIdRef.current === recoveryId && userIdRef.current === activeUserId && pendingSyncRef.current?.queuedAt === pending.queuedAt,
                 publish: (remote) => {
                     pendingSyncRef.current = null;
