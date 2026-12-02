@@ -8,6 +8,7 @@ import { PayCreditCardInvoiceModal } from "./PayCreditCardInvoiceModal";
 vi.mock("../../context/FinanceContext", () => ({
     useFinanceActions: () => ({ payCreditCardInvoice: vi.fn() }),
     useFinanceWallets: () => [],
+    useFinanceSession: () => ({ user: null }),
 }));
 
 it("exibe quitação ao preencher o saldo em centavos de uma fatura parcialmente paga", () => {

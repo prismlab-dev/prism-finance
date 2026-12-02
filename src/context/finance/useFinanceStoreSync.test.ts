@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe("sincronização pelo store financeiro", () => {
-    it("envia o primeiro ajuste de saldo depois de abrir offline sem fila", async () => {
+    it("bloqueia edições após abrir offline sem fila e envia o ajuste depois de tentar novamente", async () => {
         const remote = { data: walletData(100), revision: 7, tombstones: [] };
         load.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(remote);
         vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -111,7 +111,21 @@ describe("sincronização pelo store financeiro", () => {
         });
 
         renderStore();
-        const store = await waitForStore();
+        const offline = await vi.waitFor(() => {
+            const value = renderStore();
+            expect(value.sync.loadError).not.toBeNull();
+            return value;
+        });
+        await expect(offline.setStartBalance(DEFAULT_WALLET.id, 250)).rejects.toThrow();
+        expect(save).not.toHaveBeenCalled();
+
+        offline.sync.retryLoad();
+        const store = await vi.waitFor(() => {
+            const value = renderStore();
+            expect(value.loading).toBe(false);
+            expect(value.sync.loadError).toBeNull();
+            return value;
+        });
         await store.setStartBalance(DEFAULT_WALLET.id, 250);
         await vi.waitFor(() => expect(acceptingCommit).toHaveBeenCalledTimes(1));
 

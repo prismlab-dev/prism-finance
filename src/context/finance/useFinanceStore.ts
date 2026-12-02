@@ -754,12 +754,16 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
         refreshFromConfirmedRevisionRef.current = refreshFromConfirmedRevision;
     }, [refreshFromConfirmedRevision]);
 
+    // Revisões são por conta: na troca direta, a revisão da conta anterior não pode barrar o snapshot da nova.
+    useEffect(() => {
+        currentRevisionRef.current = 0;
+        latestAnnouncedRevisionRef.current = 0;
+        lastAcknowledgedDataRef.current = null;
+        offlineBaseDataRef.current = null;
+    }, [user?.uid]);
+
     useEffect(() => {
         if (!user) {
-            currentRevisionRef.current = 0;
-            latestAnnouncedRevisionRef.current = 0;
-            lastAcknowledgedDataRef.current = null;
-            offlineBaseDataRef.current = null;
             return;
         }
 

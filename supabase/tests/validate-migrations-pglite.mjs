@@ -102,9 +102,9 @@ const migrationNames = [
     "043_team_expense_rows_index.sql",
     "045_goals.sql",
     "046_goal_completion_guard.sql",
-    "047_finance_changes_single_page.sql",
-    "047_revoke_helper_function_grants.sql",
-    "048_team_expense_fixes.sql",
+    "048_finance_changes_single_page.sql",
+    "049_team_expense_fixes.sql",
+    "050_revoke_helper_function_grants.sql",
     "052_family_shared_goal_status.sql",
 ];
 
@@ -147,9 +147,7 @@ for (const migrationName of migrationNames) {
         `);
     }
     // Git on Windows checks migrations out with CRLF; normalize so the replay is identical everywhere.
-    // Normaliza CRLF (checkout no Windows) só em memória.
     const sql = (await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8")).replace(/\r\n/g, "\n");
-    const sql = await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8").then((text) => text.replace(/\r\n/g, "\n"));
     await database.exec(sql);
     if (migrationName === "001_initial_finance_schema.sql") {
         // Match Supabase, which keeps pgcrypto outside the public schema.
@@ -769,7 +767,7 @@ async function validateDeleteOwnAccount() {
 
 async function validateHelperFunctionGrants() {
     await database.exec("reset role;");
-    // Mantém em sincronia com a lista de 047_revoke_helper_function_grants.sql.
+    // Mantém em sincronia com a lista de 050_revoke_helper_function_grants.sql.
     const publicFunctions = [
         "accept_family_invite", "accept_team_invite", "apply_finance_changes", "apply_team_finance_changes",
         "cancel_family_invite", "cancel_team_invite", "create_family", "create_family_invite", "create_team",
