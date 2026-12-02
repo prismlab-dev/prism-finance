@@ -138,7 +138,9 @@ function getDaysLeftInMonth(monthKey: string, today: string): number | null {
 function resolveStatus(spent: number, projected: number, budget: PlanningBudget): BudgetStatus {
     if (spent > budget.amount) return "exceeded";
     if (projected > budget.amount) return "at_risk";
-    if (spent >= (budget.amount * budget.alertPercent) / 100) return "warning";
+    const spentCents = Math.round(spent * 100);
+    const capCents = Math.round(budget.amount * 100);
+    if (spentCents * 100 >= capCents * budget.alertPercent) return "warning";
     return "ok";
 }
 
