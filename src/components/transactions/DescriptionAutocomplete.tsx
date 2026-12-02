@@ -88,8 +88,8 @@ export function DescriptionAutocomplete({
     const selectSuggestion = (suggestion: Transaction) => {
         onChange(suggestion.description);
         onSuggestionSelect(suggestion);
-        setIsOpen(false);
         inputRef.current?.focus();
+        setIsOpen(false);
     };
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
