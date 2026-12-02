@@ -27,6 +27,8 @@ function complete(from: SupabaseFinanceData, balance: number, payment: GoalPayme
     return data(buildGoalCompletion({ snapshot: from, goal: from.wishItems.find((item) => item.id === goal.id)!, balance, paidAmount, payment, date: "2026-11-26", now }));
 }
 const payFromMain: GoalPayment = { kind: "wallet", walletId: fixtureWallet.id };
+const refundsOf = (merged: SupabaseFinanceData) => merged.transactions.filter((item) => item.goalId === goal.id
+    && merged.transactionGroups.find((group) => group.id === item.groupId)?.type === "transfer");
 
 describe("merge de metas", () => {
     it("conclusão concorrente: mantém a do servidor e descarta a compra local", () => {
@@ -90,5 +92,34 @@ describe("merge de metas", () => {
         const base = baseData(0);
         const merged = mergeSupabaseFinanceData({ baseData: base, remoteData: base, targetData: tagged(base) });
         expect(merged.transactions.find((item) => item.id === "tx-in")?.goalId).toBe(goal.id);
+    });
+
+    it("aporte local antes da conclusão: recalcula só a devolução, não o aporte", () => {
+        const base = baseData(400);
+        const remote = { ...base, goalBalances: [{ goalId: goal.id, taggedNet: 450, autoDeducted: 0, balance: 450 }] };
+        const target = complete(tagged(base), 400, payFromMain);
+        const merged = mergeSupabaseFinanceData({ baseData: base, remoteData: remote, targetData: target });
+        expect(merged.transactions.find((item) => item.id === "tx-in")?.amount).toBe(50);
+        expect(refundsOf(merged).filter((item) => item.id !== "tx-in").map((item) => item.amount)).toEqual([450]);
+    });
+
+    it("meta excluída no servidor: descarta a conclusão local junto com a meta", () => {
+        const base = baseData(600);
+        const remote = { ...base, wishItems: [], goalBalances: [] };
+        const merged = mergeSupabaseFinanceData({ baseData: base, remoteData: remote, targetData: complete(base, 600, payFromMain) });
+        expect(merged.wishItems).toEqual([]);
+        expect(merged.transactions).toEqual([]);
+        expect(merged.transactionGroups).toEqual([]);
+        expect(merged.ledgerEntries).toEqual([]);
+    });
+
+    it("saldo local zerado e confirmado positivo: cria a devolução pelo saldo do servidor", () => {
+        const base = baseData(0);
+        const remote = { ...base, goalBalances: [{ goalId: goal.id, taggedNet: 400, autoDeducted: 0, balance: 400 }] };
+        const merged = mergeSupabaseFinanceData({ baseData: base, remoteData: remote, targetData: complete(base, 0, payFromMain) });
+        const [refund] = refundsOf(merged);
+        expect(refund?.amount).toBe(400);
+        expect(merged.ledgerEntries.filter((entry) => entry.transactionId === refund?.id).map((entry) => entry.amount).sort()).toEqual([-400, 400]);
+        expect(merged.transactions).toHaveLength(2);
     });
 });
