@@ -1,4 +1,4 @@
-import { addMonthsToLocalDate, getLocalTodayDate } from "../../../lib/localDate";
+import { addMonthsToLocalDate, getBusinessTodayDate } from "../../../lib/localDate";
 import { createLedgerEntriesForPaidTransaction, resolveTransactionBeneficiaryId, resolveTransactionCategoryId, resolveTransactionCreditCardId, resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId, resolveTransactionTitle } from "../financeCore";
 import type { StoredTransaction, TransactionGroup } from "../domainTypes";
 import { buildPatchedMetadataGroup, goalIdForWallets, resolveDraft } from "../transactionSeries/draft";
@@ -8,6 +8,7 @@ import { requireRecurrenceRule } from "./rule";
 import { occurrenceDate } from "./projectOccurrences";
 import { seriesChanges } from "./seriesChanges";
 import { remapExcludedDates } from "./remapExcludedDates";
+import type { RecurrenceRule } from "./types";
 
 export function recurringOrdinal(transaction: StoredTransaction, group: TransactionGroup): number {
     const rule = requireRecurrenceRule(group.recurrenceRule);
@@ -16,6 +17,10 @@ export function recurringOrdinal(transaction: StoredTransaction, group: Transact
 
 export function isConsolidatedOccurrence(transaction: StoredTransaction, group: TransactionGroup, today: string): boolean {
     return transaction.status === "paid" || Boolean(resolveTransactionCreditCardId(transaction, group) && transaction.commitment !== "forecast" && transaction.scheduledDate <= today);
+}
+
+function isBeyondEnd(rule: RecurrenceRule, number: number): boolean {
+    return rule.end.type === "count" ? number > rule.end.count : rule.end.type === "until" && occurrenceDate(rule, number) > rule.end.date;
 }
 
 export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotParams): TransactionSeriesUpdateResult {
@@ -29,7 +34,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
     const selectedNumber = recurringOrdinal(selected, original);
     const resolved = resolveDraft(snapshot, selected, original, draft);
     const changes = seriesChanges(resolveDraft(snapshot, selected, original, {}), resolved);
-    const today = getLocalTodayDate(params.now ? new Date(params.now) : new Date());
+    const today = getBusinessTodayDate(params.now ? new Date(params.now) : new Date());
     const now = params.now ?? new Date().toISOString();
     const dateChanged = resolved.scheduledDate !== selected.scheduledDate;
     const amountChanged = resolved.amount !== selected.amount;
@@ -39,6 +44,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
     const targetStart = scope === "all" ? 1 : selectedNumber;
     let nextGroups = snapshot.transactionGroups;
     let targetGroup = original;
+    const bridgeGroups = new Map<number, TransactionGroup>();
 
     if (seriesScope) {
         if (changes.status === "paid") throw new Error("Registre o pagamento ou recebimento de cada ocorrência individualmente.");
@@ -48,27 +54,38 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
         const activeSegments = seriesGroups.filter((item) => (item.recurrenceRule?.stopNumber ?? Infinity) >= (item.recurrenceRule?.startNumber ?? 1));
         const lastSegment = [...activeSegments].sort((a, b) => (b.recurrenceRule?.startNumber ?? 1) - (a.recurrenceRule?.startNumber ?? 1))[0] ?? original;
         const end = draft.recurrenceRule?.end ?? lastSegment.recurrenceRule!.end;
-        const targetAnchor = dateChanged
-            ? addMonthsToLocalDate(resolved.scheduledDate, (targetStart - selectedNumber) * originalRule.interval)
-            : addMonthsToLocalDate(originalRule.anchorDate, (targetStart - (originalRule.startNumber ?? 1)) * originalRule.interval);
-        targetGroup = {
-            ...buildPatchedMetadataGroup(snapshot, original, defaults),
-            id: params.createGroupId?.() ?? `group-revision-${transactionId}-${now}`,
-            sourceWalletId: defaults.sourceWalletId, destinationWalletId: defaults.destinationWalletId, creditCardId: defaults.creditCardId,
-            recurrenceEndDate: null,
-            recurrenceRule: requireRecurrenceRule({
-                ...originalRule, seriesId, startNumber: targetStart, stopNumber: changes.status === "skipped" || changes.status === "cancelled" ? targetStart - 1 : undefined, end,
-                anchorDate: targetAnchor, amount: amountChanged ? resolved.amount : originalRule.amount,
-                excludedDates: remapExcludedDates(originalRule, targetAnchor, targetStart),
-                notes: defaults.notes, tagIds: changes.tagIds ?? originalRule.tagIds,
+        const ends = changes.status === "skipped" || changes.status === "cancelled";
+        // A segment takes its day from its anchor: starting on a clamped date (Feb 28 of a day-31 rule)
+        // would move every later occurrence. Bridge those ordinals with one-occurrence segments instead.
+        let mainStart = targetStart;
+        const ruleDay = originalRule.anchorDate.slice(8);
+        while (!dateChanged && !ends && mainStart < targetStart + 12 && occurrenceDate(originalRule, mainStart).slice(8) !== ruleDay) mainStart++;
+        if (mainStart === targetStart + 12) mainStart = targetStart;
+        const segment = (startNumber: number, stopNumber: number | undefined, id: string): TransactionGroup => {
+            const anchorDate = dateChanged
+                ? addMonthsToLocalDate(resolved.scheduledDate, (startNumber - selectedNumber) * originalRule.interval)
+                : occurrenceDate(originalRule, startNumber);
+            return {
+                ...buildPatchedMetadataGroup(snapshot, original, defaults),
+                id,
                 sourceWalletId: defaults.sourceWalletId, destinationWalletId: defaults.destinationWalletId, creditCardId: defaults.creditCardId,
-                goalId: goalIdForWallets(snapshot, defaults.goalId, defaults.sourceWalletId, defaults.destinationWalletId),
-            }),
-            createdAt: now,
+                recurrenceEndDate: null,
+                recurrenceRule: requireRecurrenceRule({
+                    ...originalRule, seriesId, startNumber, stopNumber, end,
+                    anchorDate, amount: amountChanged ? resolved.amount : originalRule.amount,
+                    excludedDates: remapExcludedDates(originalRule, anchorDate, startNumber),
+                    notes: defaults.notes, tagIds: changes.tagIds ?? originalRule.tagIds,
+                    sourceWalletId: defaults.sourceWalletId, destinationWalletId: defaults.destinationWalletId, creditCardId: defaults.creditCardId,
+                    goalId: goalIdForWallets(snapshot, defaults.goalId, defaults.sourceWalletId, defaults.destinationWalletId),
+                }),
+                createdAt: now,
+            };
         };
+        targetGroup = segment(mainStart, ends ? targetStart - 1 : undefined, params.createGroupId?.() ?? `group-revision-${transactionId}-${now}`);
+        for (let number = targetStart; number < mainStart; number++) bridgeGroups.set(number, segment(number, number, `${targetGroup.id}-${number}`));
         nextGroups = snapshot.transactionGroups.map((group) => groupsById.has(group.id)
             ? { ...group, recurrenceRule: { ...group.recurrenceRule!, seriesId, stopNumber: Math.min(group.recurrenceRule?.stopNumber ?? Infinity, targetStart - 1) } }
-            : group).concat(targetGroup);
+            : group).concat(targetGroup, ...bridgeGroups.values());
     } else if ((resolved.creditCardId === null && original.creditCardId) || (resolved.destinationWalletId === null && original.destinationWalletId)) {
         // Nullable row fields inherit routing. A non-projecting revision gives
         // this occurrence explicit routing while retaining its series identity.
@@ -94,7 +111,11 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
             return [transaction];
         }
         affectedTransactionIds.add(transaction.id);
-        if (seriesScope && params.wasProjected && transaction.id === selected.id && resolved.status === "pending" && resolved.commitment === selected.commitment) return [];
+        // A shortened series ends its editable stored occurrences too.
+        if (seriesScope && isBeyondEnd(targetGroup.recurrenceRule!, number)) return [];
+        if (seriesScope && params.wasProjected && transaction.id === selected.id && resolved.status === "pending" && resolved.commitment === selected.commitment
+            // A chosen invoice is an occurrence override; reprojection would discard it.
+            && resolved.invoiceId === selected.invoiceId) return [];
         const rowDraft = seriesScope
             ? resolveDraft(snapshot, transaction, oldGroup, transaction.id === selected.id && draft.commitment !== undefined ? { ...changes, commitment: resolved.commitment } : changes)
             : resolved;
@@ -107,7 +128,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
         const invoiceRoutingChanged = dateChanged || creditCardId !== resolveTransactionCreditCardId(transaction, oldGroup);
         const invoiceId = transaction.id === selected.id ? resolved.invoiceId : invoiceRoutingChanged ? null : transaction.invoiceId;
         const changed: StoredTransaction = {
-            ...transaction, groupId: targetGroup.id, occurrenceNumber: number,
+            ...transaction, groupId: (bridgeGroups.get(number) ?? targetGroup).id, occurrenceNumber: number,
             amount: seriesScope && !amountChanged ? transaction.amount : resolved.amount,
             scheduledDate, status, commitment: status === "paid" ? "posted" : rowDraft.commitment, paidAt: status === "paid" ? transaction.paidAt ?? now : null,
             invoiceId,
