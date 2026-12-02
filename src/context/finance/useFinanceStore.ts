@@ -491,7 +491,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     );
 
     const mergeAndPrepareFinanceData = useCallback(
-        (params: { baseData: SupabaseFinanceData; remoteData: SupabaseFinanceData; targetData: SupabaseFinanceData }): SupabaseFinanceData => {
+        (params: Parameters<typeof mergeSupabaseFinanceData>[0]): SupabaseFinanceData => {
             const resolvedProfile = profileRef.current ?? (user ? buildUserProfileData(user) : null);
             const mergedData = mergeSupabaseFinanceData(params);
             if (!resolvedProfile) {

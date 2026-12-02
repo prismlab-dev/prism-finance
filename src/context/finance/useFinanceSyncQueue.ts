@@ -5,6 +5,7 @@ import { version } from "../../../package.json";
 import { getRecentUserActions } from "../../lib/userActionLog";
 import { toSupabasePlanningState } from "../../lib/planningLocalPreferences";
 import { describeFinanceSyncError } from "./financeSyncErrors";
+import type { mergeSupabaseFinanceData } from "./financeSyncMerge";
 import { persistConflictResolution } from "./persistConflictResolution";
 import { persistPendingSync } from "./persistPendingSync";
 import { recoverPendingSync } from "./recoverPendingSync";
@@ -29,11 +30,7 @@ interface EnqueueFinanceSyncContext {
     baseData: SupabaseFinanceData;
 }
 
-interface MergeFinanceSyncDataParams {
-    baseData: SupabaseFinanceData;
-    remoteData: SupabaseFinanceData;
-    targetData: SupabaseFinanceData;
-}
+type MergeFinanceSyncDataParams = Parameters<typeof mergeSupabaseFinanceData>[0];
 
 interface UseFinanceSyncQueueParams {
     userId: string | null;
@@ -220,6 +217,8 @@ export function useFinanceSyncQueue({
                 baseData: pendingSync.baseData,
                 remoteData,
                 targetData: pendingSync.targetData,
+                tombstones: remoteFinance.tombstones,
+                baseRevision: pendingSync.baseRevision,
             });
             const mergedPendingSync = createPendingSync(mergedData, {
                 baseRevision: remoteFinance.revision,
