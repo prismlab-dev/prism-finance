@@ -1,13 +1,13 @@
 import type { ButtonHTMLAttributes } from "react";
 import { forwardRef } from "react";
 
-export type ButtonVariant = "secondary" | "success" | "danger" | "solid" | "ghost" | "link";
+export type ButtonVariant = "primary" | "secondary" | "success" | "danger" | "solid" | "ghost" | "link";
 export type ButtonSize = "sm" | "md" | "lg";
 export type ButtonShape = "rounded" | "pill";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     /**
-     * `secondary` = contorno neutro (cancelar), `success`/`danger` = ação confirmada, `solid` = CTA branco,
+     * `primary` = CTA principal na cor do Silus (uma por tela), `secondary` = contorno neutro (cancelar), `success`/`danger` = ação confirmada, `solid` = CTA branco,
      * `ghost` = sem borda (ação terciária), `link` = texto sublinhado no hover, sem padding.
      */
     variant?: ButtonVariant;
@@ -17,9 +17,10 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BASE_CLASS =
-    "inline-flex items-center justify-center gap-1.5 border transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60";
+    "inline-flex items-center justify-center gap-1.5 border transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/70";
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
+    primary: "border-transparent bg-accent font-semibold text-accent-fg hover:bg-accent-deep",
     secondary: "border-white/[0.12] bg-white/[0.03] font-medium text-white/70 hover:border-white/[0.2] hover:text-white",
     success: "border-emerald-300/35 bg-emerald-400/[0.14] font-semibold text-emerald-50 hover:border-emerald-300/55 hover:bg-emerald-400/[0.2]",
     danger: "border-red-400/40 bg-red-500/15 font-semibold text-red-100 hover:border-red-400/60 hover:bg-red-500/20",

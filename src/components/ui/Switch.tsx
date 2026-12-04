@@ -17,8 +17,8 @@ export const Switch = forwardRef<ElementRef<typeof SwitchPrimitive.Root>, Switch
             ref={ref}
             className={joinClassNames(
                 "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-white/[0.12] transition-colors outline-none",
-                "data-[state=checked]:bg-cyan-500/70",
-                "focus-visible:ring-2 focus-visible:ring-cyan-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950",
+                "data-[state=checked]:bg-accent",
+                "focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950",
                 "disabled:cursor-not-allowed disabled:opacity-50",
                 className,
             )}

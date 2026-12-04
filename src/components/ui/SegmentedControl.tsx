@@ -45,7 +45,7 @@ const ITEM_CLASS: Record<SegmentedControlVariant, string> = {
     field: "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-medium",
     compact: "rounded-lg px-3 py-1.5",
     pill: "rounded-full px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.05em]",
-    tabs: "rounded-xl border py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60",
+    tabs: "rounded-xl border py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
 };
 
 const ACTIVE_CLASS: Record<SegmentedControlVariant, string> = {

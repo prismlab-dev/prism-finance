@@ -15,7 +15,7 @@ export function AppBrand({ compactAtLaptop = false, showVersion = true }: AppBra
                 compactAtLaptop ? "laptop:flex-none laptop:gap-0 desktop:flex-1 desktop:gap-2" : "",
             ].join(" ")}
         >
-            <Hexagon className="shrink-0" size={25} />
+            <Hexagon className="shrink-0 text-accent" size={25} />
             <h1
                 className={[
                     "flex max-w-full flex-1 items-baseline justify-between overflow-hidden whitespace-nowrap uppercase leading-none opacity-100 transition-[max-width,opacity] duration-300 ease-out text-xl",

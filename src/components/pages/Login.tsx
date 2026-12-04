@@ -13,7 +13,7 @@ import { IconButton } from "../ui/IconButton";
 function SilusMark() {
     return (
         <div className="relative flex items-center gap-2 font-medium text-white">
-            <Hexagon size={25} />
+            <Hexagon size={25} className="text-accent" />
             <span className="uppercase">Silus</span>
         </div>
     );
@@ -306,7 +306,7 @@ export function LoginPage() {
                                     </p>
                                 )}
 
-                                <Button type="submit" variant="solid" size="lg" disabled={isLoading} className="mt-2 w-full">
+                                <Button type="submit" variant="primary" size="lg" disabled={isLoading} className="mt-2 w-full">
                                     {authActionLoading === "email" && <LoaderCircle size={16} aria-hidden className="animate-spin" />}
                                     {authActionLoading === "email" ? (isSignUpMode ? "Criando conta..." : "Entrando...") : isSignUpMode ? "Criar conta" : "Entrar"}
                                 </Button>

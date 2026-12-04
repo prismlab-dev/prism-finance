@@ -16,6 +16,7 @@ Words: calm, editorial, sober. Never like: a raw spreadsheet (a dense grid with 
 ## Brand
 Design system source: `src/index.css` + `src/styles/themes.css` (tokens; themes dark default, light, lead, graphite, silver, mist),
 `src/components/ui/` (Alert, Badge, Button, ContextMenu, EmptyState, IconButton, SegmentedControl, Surface, Switch), Storybook (`Tokens/`, `Componentes/`).
+Accent (Silus color): `--color-accent` #3dd6c3 fill, `--color-accent-bright` #7eeadb teal text/icons, `--color-accent-deep` #1f9f90 hover/pressed (light themes: #0e8a7c / #0b7a6e / #0a6c61), text on fill `--color-accent-fg`.
 Fonts: Spline Sans (UI), Spline Sans Mono / Azeret Mono / DM Mono (numbers). Dark surfaces (canvas #0e0e10).
 
 ## References
@@ -43,6 +44,8 @@ New components need a Storybook story.
 - 2026-12-03 — Both directions drop the top strip/hero; the side summary (new component BudgetsSummary, evolves BudgetsOverviewPanel) carries the month: remaining + per-day, cumulative pace chart vs. ideal, income→caps→free bar, status counts — the user liked the side card and wanted it richer instead of a header band.
 - 2026-12-03 — BudgetsSummary drops the pace chart; "Receitas do mês" becomes "Como fecha o mês": Receitas − despesas feitas − previstas − a gastar nos tetos = sobra prevista (all expenses, not only budgeted) — the user wants a slice of the month's planning in the card.
 - 2026-12-03 — Direction A picked and implemented (cards + BudgetsSummary side panel, no top strip). The per-budget list left the side panel (the cards already show it).
+- 2026-12-04 — Silus accent #3dd6c3 becomes a token, used sparingly: Button `primary` (main CTA), active nav icon/subitem bar, Switch on, focus rings, text selection/caret/accent-color. Not for money values (green/red keep meaning). Google sign-in stays `solid` (white) — the user wanted the product less black-and-white.
+- 2026-12-04 — Accent direction A "Assinatura" picked (Doop page "Explorações · Cor Silus", over B "Seleção" and C "Atmosfera"): teal only for the brand hexagon (wordmark stays white), primary CTA, active nav icon + subitem bar, Switch on, focus — keeps the calm brief; teal stays a rare signal.
 
 ## Open questions
 - Budgets overview: A or B? Are budgets ever shared with family?

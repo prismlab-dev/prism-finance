@@ -19,7 +19,7 @@ export function BudgetsEmptyState({ onCreate }: { onCreate: () => void }) {
                     Escolha quais despesas entram — categorias, despesas recorrentes, tags, beneficiários ou um trecho da descrição — e quais ficam de fora. O Silus acompanha o
                     lançado, o previsto e avisa antes de estourar.
                 </p>
-                <Button variant="solid" onClick={onCreate} className="mt-6">
+                <Button variant="primary" onClick={onCreate} className="mt-6">
                     <Plus size={15} />
                     Criar primeiro orçamento
                 </Button>

@@ -9,7 +9,7 @@ export function FinanceLoadError({ message, onRetry }: FinanceLoadErrorProps) {
     return (
         <main className="flex min-h-screen flex-col bg-canvas px-4 py-8 text-white sm:px-8">
             <div className="flex items-center gap-2 font-medium">
-                <Hexagon size={25} aria-hidden />
+                <Hexagon size={25} aria-hidden className="text-accent" />
                 <span className="uppercase">Silus</span>
             </div>
 

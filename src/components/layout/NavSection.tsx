@@ -73,13 +73,13 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                     "text-[12.5px] font-medium tracking-[0.02em] transition-colors duration-[180ms]",
                                     compactAtLaptop ? "laptop:justify-center desktop:justify-start" : "",
                                     isLit ? "text-neutral-300" : "text-neutral-600",
-                                    isActive ? "bg-white/[0.15] text-white" : "",
+                                    isActive ? "bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-black)_4%)] text-white" : "",
                                 ].join(" ")}
                             >
                                 {indicatorTarget === label ? (
                                     <motion.span
                                         layoutId={indicatorLayoutId}
-                                        className="absolute inset-0 w-full rounded-lg bg-white/[0.05]"
+                                        className="absolute inset-0 w-full rounded-lg bg-[color-mix(in_oklab,var(--color-accent)_5%,var(--color-black)_3%)]"
                                         transition={{ type: "spring", stiffness: 500, damping: 40 }}
                                     />
                                 ) : null}
@@ -90,7 +90,7 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                         compactAtLaptop ? "laptop:gap-0 desktop:gap-2" : "",
                                     ].join(" ")}
                                 >
-                                    <span className="flex shrink-0 items-center justify-center">{icon}</span>
+                                    <span className={["flex shrink-0 items-center justify-center", isActive ? "text-accent-bright" : ""].join(" ")}>{icon}</span>
                                     <span
                                         className={[
                                             "max-w-44 translate-y-px overflow-hidden whitespace-nowrap text-xs uppercase opacity-100 transition-[max-width,opacity] duration-300 ease-out",

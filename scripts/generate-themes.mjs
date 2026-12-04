@@ -9,8 +9,10 @@ for (const [, hue, step, value] of tailwindTheme.matchAll(/--color-([a-z]+)-(\d+
     (scales[hue] ??= {})[step] = value.trim();
 }
 
-// Tokens próprios do app (os mesmos de @theme em index.css): fundo da página, cards e popovers.
-const DARK_TOKENS = { white: "#fff", canvas: "#0e0e10", surface: "#111111", raised: "#161618" };
+// Tokens próprios do app (os mesmos de @theme em index.css): fundo da página, cards, popovers e o destaque do Silus.
+// accent = preenchimento, accent-bright = texto/ícone teal, accent-deep = hover/pressionado.
+// Temas claros escurecem o destaque (#3dd6c3 não tem contraste sobre branco).
+const DARK_TOKENS = { white: "#fff", canvas: "#0e0e10", surface: "#111111", raised: "#161618", accent: "#3dd6c3", "accent-bright": "#7eeadb", "accent-deep": "#1f9f90", "accent-fg": "#04211d" };
 
 // Claro: inverte cada escala (300 ↔ 700, 950 ↔ 50…) para que as classes pensadas para o escuro continuem legíveis.
 function invertedScales() {
@@ -27,7 +29,7 @@ function invertedScales() {
 const THEMES = {
     light: {
         scheme: "light",
-        vars: { ...invertedScales(), white: "#16181d", canvas: "#f3f4f6", surface: "#ffffff", raised: "#ffffff" },
+        vars: { ...invertedScales(), white: "#16181d", canvas: "#f3f4f6", surface: "#ffffff", raised: "#ffffff", accent: "#0e8a7c", "accent-bright": "#0b7a6e", "accent-deep": "#0a6c61", "accent-fg": "#ffffff" },
     },
     // Chumbo: meio-termo entre o Escuro e o Grafite.
     lead: {
@@ -60,12 +62,12 @@ const THEMES = {
     // Prata: claro neutro, um degrau abaixo do Claro (menos branco, sem matiz).
     silver: {
         scheme: "light",
-        vars: { ...invertedScales(), white: "#1a1b1f", canvas: "#dcdde0", surface: "#e9eaec", raised: "#f2f3f4", "zinc-950": "#cfd0d4", "neutral-950": "#e4e5e7" },
+        vars: { ...invertedScales(), white: "#1a1b1f", canvas: "#dcdde0", surface: "#e9eaec", raised: "#f2f3f4", "zinc-950": "#cfd0d4", "neutral-950": "#e4e5e7", accent: "#0e8a7c", "accent-bright": "#0b7a6e", "accent-deep": "#0a6c61", "accent-fg": "#ffffff" },
     },
     // Névoa: claro frio, cinza-azulado com texto azul-ardósia.
     mist: {
         scheme: "light",
-        vars: { ...invertedScales(), white: "#1c2433", canvas: "#e8ecf2", surface: "#f6f8fb", raised: "#ffffff", "zinc-950": "#dde3ec", "neutral-950": "#f1f4f8" },
+        vars: { ...invertedScales(), white: "#1c2433", canvas: "#e8ecf2", surface: "#f6f8fb", raised: "#ffffff", "zinc-950": "#dde3ec", "neutral-950": "#f1f4f8", accent: "#0e8a7c", "accent-bright": "#0b7a6e", "accent-deep": "#0a6c61", "accent-fg": "#ffffff" },
     },
 };
 

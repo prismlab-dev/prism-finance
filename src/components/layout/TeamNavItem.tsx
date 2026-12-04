@@ -35,7 +35,7 @@ export function TeamNavItem({ compactAtLaptop, indicatorLayoutId, onNavigate }: 
                     "flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2 py-[7px] transition-colors duration-[180ms]",
                     "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40",
                     compactAtLaptop ? "laptop:justify-center laptop:gap-0 desktop:justify-start desktop:gap-2" : "",
-                    isActive ? "bg-white/[0.15] text-white" : isTeamPage ? "text-neutral-300 hover:bg-white/[0.05]" : "text-neutral-600 hover:bg-white/[0.05] hover:text-neutral-300",
+                    isActive ? "bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-black)_4%)] text-white" : isTeamPage ? "text-neutral-300 hover:bg-white/[0.05]" : "text-neutral-600 hover:bg-white/[0.05] hover:text-neutral-300",
                 ].join(" ")}
             >
                 <TeamAvatar name={team.name} image={team.avatarImage} className="size-5 shrink-0 rounded-[5px]" iconSize={12} />

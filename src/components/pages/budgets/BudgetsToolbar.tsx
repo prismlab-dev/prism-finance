@@ -24,7 +24,7 @@ export function BudgetsToolbar({ monthKey, onMonthChange, onCreate }: BudgetsToo
                 />
             </div>
             {onCreate ? (
-                <Button variant="solid" onClick={onCreate} className="h-[40px]">
+                <Button variant="primary" onClick={onCreate} className="h-[40px]">
                     <Plus size={15} />
                     Novo orçamento
                 </Button>

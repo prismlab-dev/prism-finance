@@ -50,7 +50,7 @@ function ThemeCard({ id, label }: { id: string; label: string }) {
                     <Button variant="secondary">Cancelar</Button>
                     <Button variant="success"><Check size={14} /> Salvar</Button>
                     <Button variant="danger">Excluir</Button>
-                    <Button variant="solid">Continuar</Button>
+                    <Button variant="primary">Continuar</Button>
                     <IconButton aria-label="Fechar"><X size={15} /></IconButton>
                 </div>
             </div>

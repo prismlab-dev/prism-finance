@@ -25,12 +25,13 @@ export const Link: Story = { args: { variant: "link", children: "Esqueci minha s
 export const SmallPill: Story = { args: { variant: "secondary", size: "sm", shape: "pill", children: "Mostrar inativos" } };
 export const Disabled: Story = { args: { variant: "success", disabled: true } };
 export const WithIcon: Story = {
-    args: { variant: "solid", children: (<><Plus size={15} /> Novo orçamento</>) },
+    args: { variant: "primary", children: (<><Plus size={15} /> Novo orçamento</>) },
 };
 
 export const AllVariants: Story = {
     render: (args) => (
         <div className="flex flex-wrap items-center gap-3">
+            <Button {...args} variant="primary">Criar meta</Button>
             <Button {...args} variant="secondary">Cancelar</Button>
             <Button {...args} variant="success">Confirmar</Button>
             <Button {...args} variant="danger">Excluir</Button>

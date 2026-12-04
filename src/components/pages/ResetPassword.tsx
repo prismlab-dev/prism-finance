@@ -92,7 +92,7 @@ export function ResetPasswordPage({ email }: ResetPasswordPageProps) {
 
                     <SettingsFeedback feedback={error ? { type: "error", message: error } : null} />
 
-                    <Button type="submit" variant="solid" size="lg" disabled={loading !== null} className="mt-2 w-full">
+                    <Button type="submit" variant="primary" size="lg" disabled={loading !== null} className="mt-2 w-full">
                         {loading === "save" ? "Salvando..." : "Salvar nova senha"}
                     </Button>
                     <Button variant="ghost" size="lg" className="font-normal! text-neutral-400!" type="button" onClick={() => void handleCancel()} disabled={loading !== null}>

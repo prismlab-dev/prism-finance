@@ -90,6 +90,30 @@ export const TextoEBordas: Story = {
     ),
 };
 
+const ACCENT = [
+    { token: "accent", use: "Preenchimento (CTA, switch)" },
+    { token: "accent-bright", use: "Texto e ícone teal" },
+    { token: "accent-deep", use: "Hover e pressionado" },
+    { token: "accent-fg", use: "Texto sobre o destaque" },
+];
+
+const ACCENT_USES = ["Botão primary (CTA principal, um por tela)", "Hexágono da marca (o nome Silus fica branco)", "Ícone do item ativo no menu (accent-bright) e barrinha do subitem ativo", "Switch ligado", "Anel de foco", "Seleção de texto, cursor e controles nativos (accent-color)"];
+
+export const Destaque: Story = {
+    render: () => (
+        <Section title="Destaque" hint="Direção "Assinatura". #3dd6c3 nos temas escuros; #0e8a7c nos claros (contraste sobre branco). Texto teal pequeno usa accent-bright, nunca a base. Use pouco: o app continua sóbrio, o destaque marca o que é ação ou estado atual. Não use para valores: verde/vermelho seguem sendo entrada/saída.">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {ACCENT.map(({ token, use }) => (
+                    <Swatch key={token} label={use} detail={`--color-${token}`} style={{ background: `var(--color-${token})` }} />
+                ))}
+            </div>
+            <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-white/70">
+                {ACCENT_USES.map((use) => <li key={use}>{use}</li>)}
+            </ul>
+        </Section>
+    ),
+};
+
 export const Semanticas: Story = {
     name: "Semânticas",
     render: () => (

@@ -41,7 +41,7 @@ export function NavSubitems({ items, activeId, compactAtLaptop = false, indicato
                                 <motion.span
                                     aria-hidden
                                     layoutId={indicatorLayoutId}
-                                    className={["absolute -left-px top-1.5 bottom-1.5 w-px", isActive ? "bg-white" : "bg-white/40"].join(" ")}
+                                    className={["absolute -left-px top-1.5 bottom-1.5 w-px", isActive ? "bg-accent" : "bg-white/40"].join(" ")}
                                     transition={{ type: "spring", stiffness: 500, damping: 40 }}
                                 />
                             ) : null}

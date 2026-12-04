@@ -61,7 +61,7 @@ export function ExpiredLinkPage({ purpose, isSignedIn, onLeave }: ExpiredLinkPag
     return (
         <main className="flex min-h-screen flex-col bg-canvas px-4 py-8 text-white sm:px-8">
             <div className="flex items-center gap-2 font-medium">
-                <Hexagon size={25} aria-hidden />
+                <Hexagon size={25} aria-hidden className="text-accent" />
                 <span className="uppercase">Silus</span>
             </div>
 
@@ -83,7 +83,7 @@ export function ExpiredLinkPage({ purpose, isSignedIn, onLeave }: ExpiredLinkPag
 
                     <SettingsFeedback feedback={feedback} />
 
-                    <Button type="submit" variant="solid" size="lg" disabled={loading} className="mt-2 w-full">
+                    <Button type="submit" variant="primary" size="lg" disabled={loading} className="mt-2 w-full">
                         {loading ? "Enviando..." : PURPOSE_BUTTON[purpose ?? "none"]}
                     </Button>
                     {purpose === null ? (

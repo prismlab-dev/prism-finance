@@ -156,7 +156,7 @@ export function GoalsPage() {
                             sort={sort}
                             onSortChange={setSort}
                             action={
-                                <Button variant="solid" onClick={() => openModal(<AddWishItem />)} className="px-5">
+                                <Button variant="primary" onClick={() => openModal(<AddWishItem />)} className="px-5">
                                     <Goal size={14} strokeWidth={2.25} />
                                     Nova meta
                                 </Button>

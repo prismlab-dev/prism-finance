@@ -12,9 +12,22 @@
     --color-canvas: #0e0e10;
     --color-surface: #111111;
     --color-raised: #161618;
+
+    /* Destaque do Silus (direção "Assinatura"): marca, CTA principal, ícone do item ativo, switch, foco e seleção.
+       accent = preenchimento, accent-bright = texto/ícone teal pequeno, accent-deep = hover/pressionado, accent-fg = texto sobre o destaque. */
+    --color-accent: #3dd6c3;
+    --color-accent-bright: #7eeadb;
+    --color-accent-deep: #1f9f90;
+    --color-accent-fg: #04211d;
+}
+
+::selection {
+    background-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
 }
 
 :root {
+    accent-color: var(--color-accent);
+    caret-color: var(--color-accent);
     font-family: "Spline Sans", sans-serif;
     line-height: 1.5;
     font-weight: 400;
