@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildTransactionLink, readTransactionLinkParams } from "./PageContext";
+import { buildTransactionLink, getPageFromPathname, readTransactionLinkParams } from "./PageContext";
 
 describe("readTransactionLinkParams", () => {
     it("mantém o id e o mês de um link válido", () => {
@@ -17,5 +17,12 @@ describe("readTransactionLinkParams", () => {
         expect(link.pathname).toBe("/equipe/transacoes");
         expect(readTransactionLinkParams(link.search)).toEqual({ transactionId: "tx-1", selectedMonth: "2025-03" });
         vi.unstubAllGlobals();
+    });
+});
+
+describe("getPageFromPathname", () => {
+    it("a página de uma meta continua em Metas", () => {
+        expect(getPageFromPathname("/metas/goal-1")).toBe("goals");
+        expect(getPageFromPathname("/goals/goal-1")).toBe("goals");
     });
 });

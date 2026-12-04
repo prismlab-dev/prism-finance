@@ -139,18 +139,21 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                             indicatorLayoutId={`${indicatorLayoutId}-budgets`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     ) : page === "goals" ? (
                                         <GoalNavSubitems
                                             indicatorLayoutId={`${indicatorLayoutId}-goals`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     ) : page === "statement" ? (
                                         <StatementNavSubitems
                                             indicatorLayoutId={`${indicatorLayoutId}-statement`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     ) : (
                                         <NavSubitems
@@ -159,6 +162,7 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                             indicatorLayoutId={`${indicatorLayoutId}-${page}`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     )}
                                 </motion.div>

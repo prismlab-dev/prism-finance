@@ -48,7 +48,7 @@ export function TeamNavItem({ compactAtLaptop, indicatorLayoutId, onNavigate }: 
                     {team.name}
                 </span>
             </Link>
-            <NavSubitems items={TEAM_NAVIGATION_SUBITEMS} activeId={currentPage} indicatorLayoutId={indicatorLayoutId} compactAtLaptop={compactAtLaptop} onNavigate={onNavigate} />
+            <NavSubitems items={TEAM_NAVIGATION_SUBITEMS} activeId={currentPage} indicatorLayoutId={indicatorLayoutId} compactAtLaptop={compactAtLaptop} onNavigate={onNavigate} sectionActive={isTeamPage} />
         </div>
     );
 }

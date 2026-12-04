@@ -36,7 +36,7 @@ export function SidebarContent({ variant, onClose, showBrand = true }: SidebarCo
                         ) : null}
                     </div>
 
-                    <Divider />
+                    <Divider className="bg-accent/60" />
                 </div>
             ) : null}
 
@@ -53,10 +53,10 @@ export function SidebarContent({ variant, onClose, showBrand = true }: SidebarCo
     );
 }
 
-function Divider() {
+function Divider({ className = "bg-zinc-500/20" }: { className?: string }) {
     return (
         <div className="my-1 w-full px-2">
-            <div className="h-px w-full bg-zinc-500/20" />
+            <div className={`h-px w-full ${className}`} />
         </div>
     );
 }

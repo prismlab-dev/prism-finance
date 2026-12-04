@@ -17,9 +17,11 @@ interface NavSubitemsProps {
     compactAtLaptop?: boolean;
     indicatorLayoutId: string;
     onNavigate?: () => void;
+    /** A página dona destas subpáginas está aberta: as linhas ganham o teal. */
+    sectionActive?: boolean;
 }
 
-export function NavSubitems({ items, activeId, compactAtLaptop = false, indicatorLayoutId, onNavigate }: NavSubitemsProps) {
+export function NavSubitems({ items, activeId, compactAtLaptop = false, indicatorLayoutId, onNavigate, sectionActive = false }: NavSubitemsProps) {
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const indicatorId = hoveredId ?? activeId;
 
@@ -30,7 +32,7 @@ export function NavSubitems({ items, activeId, compactAtLaptop = false, indicato
         <div className="w-full [@media(max-height:820px)]:hidden">
             <ul
                 onMouseLeave={() => setHoveredId(null)}
-                className={["ml-2 w-[calc(100%-0.5rem)] border-l border-white/10 py-0.5", compactAtLaptop ? "laptop:hidden desktop:block" : ""].join(" ")}
+                className={["ml-2 w-[calc(100%-0.5rem)] border-l py-0.5", sectionActive ? "border-accent-deep/25" : "border-white/10", compactAtLaptop ? "laptop:hidden desktop:block" : ""].join(" ")}
             >
                 {items.map(({ id, label, path, marker, onSelect }) => {
                     const isActive = id === activeId;
@@ -41,7 +43,7 @@ export function NavSubitems({ items, activeId, compactAtLaptop = false, indicato
                                 <motion.span
                                     aria-hidden
                                     layoutId={indicatorLayoutId}
-                                    className={["absolute -left-px top-1.5 bottom-1.5 w-px", isActive ? "bg-accent" : "bg-white/40"].join(" ")}
+                                    className={["absolute -left-px top-1.5 bottom-1.5 w-px", isActive ? "bg-accent" : sectionActive ? "bg-accent-deep/60" : "bg-white/40"].join(" ")}
                                     transition={{ type: "spring", stiffness: 500, damping: 40 }}
                                 />
                             ) : null}
