@@ -185,11 +185,11 @@ function metadataDraft(snapshot: FinanceSnapshot, transactionId: string, descrip
 }
 
 describe("updateTransactionSeriesSnapshot", () => {
-    it("trocar a carteira da serie limpa a meta das linhas que deixam de tocar a carteira dela", () => {
+    it("editar a serie limpa marcacoes antigas de meta das linhas editadas", () => {
         const base = standardSeries();
         const before: FinanceSnapshot = {
             ...base,
-            wishItems: [{ id: "goal-1", walletId: wallet.id, status: "active" } as FinanceSnapshot["wishItems"][number]],
+            wishItems: [{ id: "goal-1", status: "active" } as FinanceSnapshot["wishItems"][number]],
             transactions: base.transactions.map((transaction) => ({ ...transaction, goalId: "goal-1" })),
         };
         const result = updateTransactionSeriesSnapshot({

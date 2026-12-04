@@ -24,19 +24,22 @@ import {
     type SimulatedExpenseItem,
     type SimulatedIncomeItem,
     type TimelineProjection,
-    type WishlistProjectionItem,
+    type GoalProjectionItem,
     type BudgetProjectionItem,
 } from "./planningTimelineTypes";
 import { currencyFormatter } from "../../../lib/formatters";
+import { firstSavingMonth, monthlyNeeded } from "../../../context/finance/goals/goalPlanning";
 import { isIncludedStatus } from "./planningPageShared";
 import { getCurrentMonthKey, monthKeyToDate, shiftMonth } from "../../../lib/monthKey";
 import { roundToCents, capitalizeLabel } from "../../../lib/primitives";
 export { roundToCents } from "../../../lib/primitives";
 
 const MONTH_KEY_FORMAT = "yyyy-MM";
+const TRANSFER_ICON_NAME = "arrow-right-left";
 const INHERITED_EXPENSE_SOURCE_ORDER: Record<InheritedExpenseItem["source"], number> = {
     transaction: 0,
-    invoice: 1,
+    transfer: 1,
+    invoice: 2,
 };
 
 export { getCurrentMonthKey };
@@ -186,18 +189,10 @@ function getMonthReality(params: {
     let walletSpendings = 0;
     const incomeItems: MonthReality["incomeItems"] = [];
     const inheritedItems: MonthReality["inheritedItems"] = [];
-    const movementItems: MonthReality["movementItems"] = [];
 
     for (const transaction of transactions) {
         const cashDate = transaction.status === "paid" ? transactionSettlementDate(transaction) : parseAppDate(transaction.date);
         if (transaction.isNonCashSettlement || !isIncludedStatus(transaction.status) || !cashDate || format(cashDate, MONTH_KEY_FORMAT) !== monthKey) {
-            continue;
-        }
-
-        if (transaction.type === "income" && transaction.systemKind === "team_settlement") {
-            if (activeWalletIds.has(transaction.inWallet)) {
-                movementItems.push({ id: `team-settlement:${transaction.id}`, kind: "team_settlement", transactionId: transaction.id, label: getTransactionDisplayName(transaction), amount: roundToCents(transaction.value) });
-            }
             continue;
         }
 
@@ -218,12 +213,30 @@ function getMonthReality(params: {
         }
 
         if (transaction.type === "transfer") {
-            const label = getTransactionDisplayName(transaction);
-            if (activeWalletIds.has(transaction.inWallet)) {
-                movementItems.push({ id: `transfer-out:${transaction.id}`, kind: "transfer", transactionId: transaction.id, label, amount: -roundToCents(transaction.value) });
-            }
             if (transaction.destinationWalletId !== null && activeWalletIds.has(transaction.destinationWalletId)) {
-                movementItems.push({ id: `transfer-in:${transaction.id}`, kind: "transfer", transactionId: transaction.id, label, amount: roundToCents(transaction.value) });
+                income += transaction.value;
+                incomeItems.push({
+                    id: `income-transfer:${transaction.id}`,
+                    source: "transfer",
+                    transactionId: transaction.id,
+                    label: getTransactionDisplayName(transaction),
+                    amount: roundToCents(transaction.value),
+                    iconName: TRANSFER_ICON_NAME,
+                    isDisabled: disabledIncomeIds.has(`income-transfer:${transaction.id}`),
+                });
+            }
+
+            if (activeWalletIds.has(transaction.inWallet)) {
+                walletSpendings += transaction.value;
+                inheritedItems.push({
+                    id: `transfer:${transaction.id}`,
+                    source: "transfer",
+                    transactionId: transaction.id,
+                    label: getTransactionDisplayName(transaction),
+                    amount: roundToCents(transaction.value),
+                    iconName: TRANSFER_ICON_NAME,
+                    isDisabled: disabledInheritedExpenseIds.has(`transfer:${transaction.id}`),
+                });
             }
             continue;
         }
@@ -311,8 +324,6 @@ function getMonthReality(params: {
         disabledInheritedExpenses,
         inheritedItems,
         movedInvoiceItems,
-        movementItems,
-        movementNet: sumAmounts(movementItems),
     };
 }
 
@@ -335,12 +346,16 @@ export function buildTimelineProjection(params: {
     transactions: Transaction[];
     ledgerEntries: LedgerEntry[];
     wishItems: WishItem[];
+    /** Saldo de cada meta (goal_balances), para o valor previsto por mês. */
+    goalBalances?: Map<string, number>;
     planning: PlanningState;
     monthsToShow: number;
     pastMonthsToShow?: number;
     pinnedMonthKey?: string | null;
-    /** Folga do teto de cada orçamento simulado, por mês. */
+    /** Teto de cada orçamento simulado, por mês. */
     budgetItemsByMonth?: Map<string, BudgetProjectionItem[]>;
+    /** Despesas de cada orçamento por mês (`buildBudgetSpendingByMonth`): as ativas abatem o teto. */
+    budgetSpendingByMonth?: Map<string, Map<string, Transaction[]>>;
 }): TimelineProjection {
     const currentMonth = getCurrentMonthKey();
     const safeMonthsToShow = TIMELINE_MONTH_OPTIONS.includes(params.monthsToShow as (typeof TIMELINE_MONTH_OPTIONS)[number]) ? params.monthsToShow : DEFAULT_TIMELINE_MONTHS;
@@ -356,7 +371,6 @@ export function buildTimelineProjection(params: {
     const revenueOverridesByMonth = new Map(params.planning.revenueOverrides.map((override) => [override.monthKey, override]));
     const simulatedExpensesByMonth = new Map<string, Omit<SimulatedExpenseItem, "isDisabled">[]>();
     const simulatedIncomesByMonth = new Map<string, PlanningSimulatedIncome[]>();
-    const wishlistSelectionsByMonth = new Map<string, WishlistProjectionItem[]>();
 
     params.planning.simulatedExpenses.forEach((expense) => {
         if (!expense.installmentCount) {
@@ -373,20 +387,13 @@ export function buildTimelineProjection(params: {
         pushPlanningItemByMonth(simulatedIncomesByMonth, income);
     });
 
-    // Cada meta ativa com mês alvo entra como saída prevista naquele mês.
-    params.wishItems.forEach((wishItem) => {
-        if (!isPlannableGoal(wishItem) || !wishItem.targetMonth) {
-            return;
-        }
-
-        pushPlanningItemByMonth(wishlistSelectionsByMonth, {
-            id: `planning-wishlist-${wishItem.id}`,
-            wishItemId: wishItem.id,
-            monthKey: wishItem.targetMonth,
-            label: wishItem.description.trim() || "Meta",
-            amount: roundToCents(wishItem.value),
-            createdAt: wishItem.createdAt,
-        });
+    const goalItemsByMonth = buildGoalProjectionItems({
+        goals: params.wishItems.filter(isPlannableGoal),
+        goalBalances: params.goalBalances ?? new Map(),
+        transactions: params.transactions,
+        walletIds: new Set(params.wallets.filter((wallet) => wallet.isActive).map((wallet) => wallet.id)),
+        toggledIds: new Set(params.planning.toggledGoalProjectionIds ?? []),
+        currentMonth,
     });
 
     const firstOpeningBalance = pastMonthsToShow > 0 ? getOpeningBalance(monthKeys[0], params.wallets, params.ledgerEntries) : openingBalance;
@@ -417,8 +424,11 @@ export function buildTimelineProjection(params: {
                 ...expense,
                 isDisabled: disabledSimulatedExpenseIds.has(expense.id),
             }));
-            const wishlistExpenseItems = wishlistSelectionsByMonth.get(monthKey) ?? [];
-            const budgetExpenseItems = params.budgetItemsByMonth?.get(monthKey) ?? [];
+            const goalItems = goalItemsByMonth.get(monthKey) ?? [];
+            const budgetExpenseItems = (params.budgetItemsByMonth?.get(monthKey) ?? []).map((item) => ({
+                ...item,
+                amount: remainingBudgetAmount(item.amount, params.budgetSpendingByMonth?.get(monthKey)?.get(item.budgetId) ?? [], reality.inheritedItems),
+            }));
             const simulatedIncomeItems: SimulatedIncomeItem[] = (simulatedIncomesByMonth.get(monthKey) ?? []).map((income) => ({
                 id: income.id,
                 label: income.description.trim() || "Receita simulada",
@@ -445,10 +455,10 @@ export function buildTimelineProjection(params: {
             }
 
             const simulatedIncome = roundToCents(sumAmounts(simulatedIncomeItems.filter((item) => !item.isDisabled)));
-            const simulatedExpenses = roundToCents(sumAmounts(simulatedExpenseItems.filter((item) => !item.isDisabled)) + sumAmounts(wishlistExpenseItems) + sumAmounts(budgetExpenseItems));
+            const simulatedExpenses = roundToCents(sumAmounts(simulatedExpenseItems.filter((item) => !item.isDisabled)) + sumAmounts(goalItems.filter((item) => !item.isDisabled)) + sumAmounts(budgetExpenseItems));
             const currentIncome = roundToCents(reality.activeIncome + simulatedIncome);
-            const originalMonthBalance = roundToCents(reality.originalIncome - reality.inheritedExpenses + reality.movementNet);
-            const currentMonthBalance = roundToCents(currentIncome - reality.activeInheritedExpenses - simulatedExpenses + reality.movementNet);
+            const originalMonthBalance = roundToCents(reality.originalIncome - reality.inheritedExpenses);
+            const currentMonthBalance = roundToCents(currentIncome - reality.activeInheritedExpenses - simulatedExpenses);
 
             originalAccumulated = roundToCents(originalAccumulated + originalMonthBalance);
             currentAccumulated = roundToCents(currentAccumulated + currentMonthBalance);
@@ -466,7 +476,7 @@ export function buildTimelineProjection(params: {
                 currentIncome,
                 simulatedExpenses,
                 simulatedExpenseItems,
-                wishlistExpenseItems,
+                goalItems,
                 budgetExpenseItems,
                 originalMonthBalance,
                 currentMonthBalance,
@@ -475,6 +485,76 @@ export function buildTimelineProjection(params: {
             };
         }),
     };
+}
+
+/**
+ * Linhas de metas nas projeções, por mês:
+ * - "previsto": a parcela mensal até o mês alvo menos o que já foi guardado naquele mês (desligado por padrão);
+ * - "guardado": o que foi reservado (ou devolvido) na meta naquele mês, ligado por padrão. Só movimentos
+ *   em carteiras do Planejamento: a linha separa do livre o que já está guardado.
+ * `toggledIds` inverte o padrão de cada linha.
+ */
+export function buildGoalProjectionItems(params: {
+    goals: WishItem[];
+    goalBalances: Map<string, number>;
+    transactions: Transaction[];
+    walletIds: Set<string>;
+    toggledIds: Set<string>;
+    currentMonth: string;
+}): Map<string, GoalProjectionItem[]> {
+    const byMonth = new Map<string, GoalProjectionItem[]>();
+    const push = (goal: WishItem, kind: GoalProjectionItem["kind"], monthKey: string, amount: number) => {
+        const id = `goal-${kind}:${goal.id}:${monthKey}`;
+        const toggled = params.toggledIds.has(id);
+        const items = byMonth.get(monthKey) ?? [];
+        items.push({ id, wishItemId: goal.id, kind, label: goal.description.trim() || "Meta", amount: roundToCents(amount), isDisabled: kind === "expected" ? !toggled : toggled });
+        byMonth.set(monthKey, items);
+    };
+
+    for (const goal of params.goals) {
+        // A parcela vem do saldo no início do mês atual, para o que já foi guardado neste mês
+        // abater só a parcela do mês (e não ser redistribuído por todos os meses).
+        const movedByMonth = new Map<string, number>();
+        for (const movement of goal.movements) {
+            const monthKey = movement.date.slice(0, 7);
+            if (monthKey >= params.currentMonth) movedByMonth.set(monthKey, (movedByMonth.get(monthKey) ?? 0) + movement.amount);
+        }
+        const movedSinceMonthStart = [...movedByMonth.values()].reduce((sum, amount) => sum + amount, 0);
+        const monthly = monthlyNeeded(goal, (params.goalBalances.get(goal.id) ?? 0) - movedSinceMonthStart, params.currentMonth);
+        if (goal.targetMonth && monthly && monthly > 0) {
+            const firstMonth = firstSavingMonth(goal, params.currentMonth);
+            const months = Math.max(1, (getMonthOffset(firstMonth, goal.targetMonth) ?? 0) + 1);
+            for (let index = 0; index < months; index += 1) {
+                const monthKey = shiftMonth(firstMonth, index);
+                const remaining = monthly - Math.max(0, movedByMonth.get(monthKey) ?? 0);
+                if (remaining >= 0.01) push(goal, "expected", monthKey, remaining);
+            }
+        }
+
+        const savedByMonth = new Map<string, number>();
+        for (const movement of goal.movements) {
+            if (!params.walletIds.has(movement.walletId)) continue;
+            const monthKey = movement.date.slice(0, 7);
+            savedByMonth.set(monthKey, (savedByMonth.get(monthKey) ?? 0) + movement.amount);
+        }
+        savedByMonth.forEach((amount, monthKey) => {
+            if (Math.abs(amount) >= 0.01) push(goal, "saved", monthKey, amount);
+        });
+    }
+    return byMonth;
+}
+
+/**
+ * O que resta do teto de um orçamento no mês: o teto menos as despesas dele que estão ativas no
+ * Planejamento (a própria despesa, ou a fatura do cartão em que ela caiu). Nunca negativo.
+ */
+export function remainingBudgetAmount(cap: number, spending: Transaction[], inheritedItems: InheritedExpenseItem[]): number {
+    const activeTransactionIds = new Set(inheritedItems.filter((item) => !item.isDisabled && item.transactionId).map((item) => item.transactionId));
+    const activeInvoiceIds = new Set(inheritedItems.filter((item) => !item.isDisabled && item.invoiceId).map((item) => item.invoiceId));
+    const spent = spending
+        .filter((transaction) => activeTransactionIds.has(transaction.id) || (!!transaction.invoiceId && activeInvoiceIds.has(transaction.invoiceId)))
+        .reduce((sum, transaction) => sum + transaction.value, 0);
+    return roundToCents(Math.max(0, cap - spent));
 }
 
 /** Metas que o Planejamento considera: ativas e não concluídas. */
@@ -492,6 +572,7 @@ export function mergePlanningUpdate(planning: PlanningState, update: Partial<Pla
         disabledIncomeIds: update.disabledIncomeIds ?? planning.disabledIncomeIds ?? [],
         disabledSimulatedExpenseIds: update.disabledSimulatedExpenseIds ?? planning.disabledSimulatedExpenseIds ?? [],
         disabledSimulatedIncomeIds: update.disabledSimulatedIncomeIds ?? planning.disabledSimulatedIncomeIds ?? [],
+        toggledGoalProjectionIds: update.toggledGoalProjectionIds ?? planning.toggledGoalProjectionIds ?? [],
         simulatedBudgetMonths: update.simulatedBudgetMonths ?? planning.simulatedBudgetMonths ?? [],
         invoiceMonthOverrides: update.invoiceMonthOverrides ?? planning.invoiceMonthOverrides ?? {},
         timelineSelectedWalletIds: update.timelineSelectedWalletIds ?? planning.timelineSelectedWalletIds ?? [],

@@ -127,14 +127,12 @@ export function useTransactionContextActionHandler() {
         }
 
         if (action.id === "view_in_team") {
-            // Pagamento de uma parte: abre a despesa da equipe que ele pagou.
-            const teamExpense = teamPaymentExpenseOf(transaction.id);
-            if (teamExpense) {
-                const link = new URL(buildTransactionLink({ id: teamExpense.transactionId, date: teamExpense.date, type: "spending" }, true));
-                navigate(`${link.pathname}${link.search}`);
-                return;
-            }
-            goToPage("teamTransactions");
+            // Pagamento/recebimento de uma parte abre a entrada da equipe ligada a ele;
+            // sem aviso, a própria transação é a entrada da equipe (mesmo id).
+            const teamEntry = teamPaymentExpenseOf(transaction.id, transaction.date);
+            const target = teamEntry ? { id: teamEntry.transactionId, date: teamEntry.date } : transaction;
+            const link = new URL(buildTransactionLink({ id: target.id, date: target.date, type: transaction.type }, true));
+            navigate(`${link.pathname}${link.search}`);
             return;
         }
 

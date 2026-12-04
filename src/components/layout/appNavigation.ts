@@ -36,16 +36,16 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
         description: "Projeção mês a mês e simulações financeiras.",
     },
     {
-        label: "Orçamentos",
-        page: "budgets",
-        icon: createElement(PiggyBank, { size: 20 }),
-        description: "Tetos de gastos por categoria e por recorrência.",
-    },
-    {
         label: "Relatórios",
         page: "reports",
         icon: createElement(BarChart3, { size: 20 }),
         description: "Fluxo, categorias e rankings de um período.",
+    },
+    {
+        label: "Orçamentos",
+        page: "budgets",
+        icon: createElement(PiggyBank, { size: 20 }),
+        description: "Tetos de gastos por categoria e por recorrência.",
     },
     {
         label: "Metas",

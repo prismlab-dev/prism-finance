@@ -301,7 +301,7 @@ describe("useFinanceStore — cadastros", () => {
 
     it("ignora desejo inválido e adiciona o válido", async () => {
         const { result } = await renderLoadedStore();
-        const base = { id: "wish", userId: null, value: 0, categoryId: "food", priority: 2 as const, description: "Fone", link: null, imageUrl: null, isActive: true, createdAt: "2026-06-01T00:00:00.000Z", targetMonth: null, walletId: null, status: "active" as const, completedAt: null, paidAmount: null, completionTransactionId: null, countsInHeader: null };
+        const base = { id: "wish", userId: null, value: 0, categoryId: "food", priority: 2 as const, description: "Fone", link: null, imageUrl: null, isActive: true, createdAt: "2026-06-01T00:00:00.000Z", targetMonth: null, startMonth: null, status: "active" as const, completedAt: null, paidAmount: null, completionTransactionId: null, countsInHeader: null, movements: [] };
 
         await act(() => result.current.addWishItem(base));
         expect(result.current.wishItems).toEqual([]);

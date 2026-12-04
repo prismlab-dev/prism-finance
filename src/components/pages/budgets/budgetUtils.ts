@@ -63,6 +63,14 @@ export interface BudgetsOverview {
     spent: number;
     projected: number;
     unbudgetedSpent: number;
+    /** Despesas fora dos orçamentos, lançadas + previstas. */
+    unbudgetedProjected: number;
+    /** Visão de caixa do mês: despesas fora do cartão pagas + o já pago das faturas que vencem no mês. */
+    cashSpent: number;
+    /** Despesas fora do cartão ainda não pagas + o que falta pagar das faturas que vencem no mês (lançado e previsto). */
+    cashForecast: number;
+    /** O que ainda cabe nos tetos: soma do restante de cada orçamento, sem contar os estourados. */
+    remainingInCaps: number;
     /** Receitas do mês (recebidas e previstas). */
     income: number;
     exceededCount: number;
@@ -103,23 +111,23 @@ function indexInvoices(invoices: CreditCardInvoice[]): InvoicesById {
     return new Map(invoices.map((invoice) => [invoice.id, invoice]));
 }
 
-/** Parcelas no cartão guardam a data da compra; o mês de cada uma é o da sua fatura. */
+/** O orçamento conta a despesa quando ela é paga: compra no cartão entra no mês em que a fatura dela vence. */
 function getBudgetMonthKey(transaction: Transaction, invoices: InvoicesById): string {
     const purchaseMonth = getMonthKeyFromDateValue(transaction.date);
-    if (!transaction.creditCardId || !transaction.installmentNumber) return purchaseMonth;
+    if (!transaction.creditCardId) return purchaseMonth;
     const invoice = invoices.get(transaction.invoiceId ?? "");
     if (invoice) return getMonthKeyFromDateValue(invoice.dueDate);
-    return parseCreditCardInvoiceId(transaction.invoiceId ?? "")?.cycleKey ?? shiftMonth(purchaseMonth, transaction.installmentNumber - 1);
+    return parseCreditCardInvoiceId(transaction.invoiceId ?? "")?.cycleKey ?? shiftMonth(purchaseMonth, Math.max(1, transaction.installmentNumber ?? 1) - 1);
 }
 
 function isInMonth(transaction: Transaction, monthKey: string, invoices: InvoicesById): boolean {
     return getBudgetMonthKey(transaction, invoices) === monthKey;
 }
 
-/** Gasto = pago (carteira) ou lançado na fatura (cartão); o resto é previsto, independente da data. */
-function isForecast(transaction: Transaction): boolean {
+/** Gasto = pago: na carteira, a própria despesa; no cartão, a fatura dela. O resto é previsto, independente da data. */
+function isForecast(transaction: Transaction, invoices: InvoicesById): boolean {
     if (transaction.isProjected) return true;
-    return transaction.creditCardId ? transaction.commitment === "forecast" : transaction.status !== "paid";
+    return transaction.creditCardId ? invoices.get(transaction.invoiceId ?? "")?.status !== "paid" : transaction.status !== "paid";
 }
 
 function getDaysLeftInMonth(monthKey: string, today: string): number | null {
@@ -148,7 +156,7 @@ function findMatchingBudgetIds(transaction: Transaction, budgets: PlanningBudget
 function toMonthEntries(matched: Transaction[], monthKey: string, invoices: InvoicesById, alsoIn: (transaction: Transaction) => string[]): BudgetTransactionEntry[] {
     return matched
         .filter((transaction) => isInMonth(transaction, monthKey, invoices))
-        .map((transaction) => ({ transaction, isForecast: isForecast(transaction), alsoInBudgetIds: alsoIn(transaction) }))
+        .map((transaction) => ({ transaction, isForecast: isForecast(transaction, invoices), alsoInBudgetIds: alsoIn(transaction) }))
         .sort((a, b) => b.transaction.date.localeCompare(a.transaction.date) || b.transaction.value - a.transaction.value);
 }
 
@@ -156,6 +164,19 @@ function sumEntries(entries: BudgetTransactionEntry[]) {
     const projected = sumValues(entries.map((entry) => entry.transaction));
     const forecast = sumValues(entries.filter((entry) => entry.isForecast).map((entry) => entry.transaction));
     return { projected, forecast, spent: roundToCents(projected - forecast) };
+}
+
+/** Compras no cartão chegam pelo valor da fatura que vence no mês; as demais despesas, pela própria transação. */
+function summarizeMonthCash(monthSpending: Transaction[], invoices: CreditCardInvoice[], monthKey: string) {
+    const outsideCard = monthSpending.filter((transaction) => !transaction.creditCardId);
+    const dueInvoices = invoices.filter((invoice) => getMonthKeyFromDateValue(invoice.dueDate) === monthKey);
+    const invoicePaid = dueInvoices.reduce((sum, invoice) => sum + invoice.paidAmount, 0);
+    const invoiceOpen = dueInvoices.reduce((sum, invoice) => sum + Math.max(0, invoice.totalAmount + (invoice.forecastAmount ?? 0) - invoice.paidAmount), 0);
+
+    return {
+        cashSpent: roundToCents(sumValues(outsideCard.filter((transaction) => !isForecast(transaction, new Map()))) + invoicePaid),
+        cashForecast: roundToCents(sumValues(outsideCard.filter((transaction) => isForecast(transaction, new Map()))) + invoiceOpen),
+    };
 }
 
 export function buildBudgetsOverview({ budgets, categories, groups, transactions, creditCardInvoices, monthKey, today }: BudgetComputationInput): BudgetsOverview {
@@ -183,7 +204,7 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
             dailyAllowance: daysLeft === null ? null : roundToCents(Math.max(0, budget.amount - projected) / daysLeft),
             history: historyMonthKeys.map((historyMonthKey) => {
                 const monthMatched = matched.filter((transaction) => isInMonth(transaction, historyMonthKey, invoices));
-                return { monthKey: historyMonthKey, amount: sumValues(monthMatched), spent: sumValues(monthMatched.filter((transaction) => !isForecast(transaction))) };
+                return { monthKey: historyMonthKey, amount: sumValues(monthMatched), spent: sumValues(monthMatched.filter((transaction) => !isForecast(transaction, invoices))) };
             }),
             entries,
             sharedCount: entries.filter((entry) => entry.alsoInBudgetIds.length > 0).length,
@@ -193,7 +214,7 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
     progresses.sort((a, b) => STATUS_SEVERITY[b.status] - STATUS_SEVERITY[a.status] || b.projected / b.budget.amount - a.projected / a.budget.amount);
 
     const isBudgeted = (transaction: Transaction) => (budgetIdsByTransactionId.get(transaction.id) ?? []).length > 0;
-    const isPosted = (transaction: Transaction) => !isForecast(transaction);
+    const isPosted = (transaction: Transaction) => !isForecast(transaction, invoices);
 
     return {
         progresses,
@@ -201,6 +222,9 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
         spent: sumValues(monthSpending.filter((transaction) => isBudgeted(transaction) && isPosted(transaction))),
         projected: sumValues(monthSpending.filter(isBudgeted)),
         unbudgetedSpent: sumValues(monthSpending.filter((transaction) => !isBudgeted(transaction) && isPosted(transaction))),
+        unbudgetedProjected: sumValues(monthSpending.filter((transaction) => !isBudgeted(transaction))),
+        ...summarizeMonthCash(monthSpending, creditCardInvoices, monthKey),
+        remainingInCaps: roundToCents(progresses.reduce((sum, progress) => sum + Math.max(0, progress.remaining), 0)),
         // Acerto de equipe entra no caixa, mas não é receita.
         income: sumValues(transactions.filter((transaction) => transaction.type === "income" && transaction.systemKind !== "team_settlement" && transaction.status !== "cancelled" && transaction.status !== "skipped" && isInMonth(transaction, monthKey, invoices))),
         exceededCount: progresses.filter((progress) => progress.status === "exceeded").length,
@@ -252,4 +276,21 @@ export function suggestBudgetAmount(
     );
 
     return total > 0 ? Math.ceil(total / SUGGESTION_MONTHS) : null;
+}
+
+/** Despesas de cada orçamento por mês (o do pagamento: compra no cartão conta no mês em que a fatura vence). */
+export function buildBudgetSpendingByMonth({ budgets, categories, groups, transactions, creditCardInvoices }: Omit<BudgetComputationInput, "monthKey" | "today">): Map<string, Map<string, Transaction[]>> {
+    const context = buildBudgetRuleContext(categories, groups);
+    const invoices = indexInvoices(creditCardInvoices);
+    const byMonth = new Map<string, Map<string, Transaction[]>>();
+    for (const transaction of transactions.filter(isBudgetSpending)) {
+        const monthKey = getBudgetMonthKey(transaction, invoices);
+        for (const budget of budgets) {
+            if (!matchesBudgetRules(transaction, budget, context)) continue;
+            const byBudget = byMonth.get(monthKey) ?? new Map<string, Transaction[]>();
+            byBudget.set(budget.id, [...(byBudget.get(budget.id) ?? []), transaction]);
+            byMonth.set(monthKey, byBudget);
+        }
+    }
+    return byMonth;
 }

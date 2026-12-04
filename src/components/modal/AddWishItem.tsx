@@ -1,20 +1,21 @@
-import { CalendarClock, CircleDollarSign, Flag, Image as ImageIcon, Link2, Trash2 } from "lucide-react";
+import { ArrowRight, CircleDollarSign, Flag, Image as ImageIcon, Link2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
-import type { Category, Wallet, WishItem, WishItemPriority } from "../../context/FinanceContext";
-import { SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID, useFinanceActions, useFinanceCategories, useFinanceWallets, useFinanceWishItems } from "../../context/FinanceContext";
-import { formatGoalMonth, shiftGoalMonth } from "../pages/goals/goalFormat";
-import { getCurrentMonthKey } from "../pages/planning/planningTimelineUtils";
+import type { Category, WishItem, WishItemPriority } from "../../context/FinanceContext";
+import { SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID, useFinanceActions, useFinanceCategories, useFinanceWishItems } from "../../context/FinanceContext";
 import { DEFAULT_EXPENSE_CATEGORY_ID } from "../../context/finance/constants";
 import { useModal } from "../../context/ModalContext";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../lib/currencyMask";
 import { WISH_ITEM_PRIORITY_OPTIONS } from "../../lib/wishlistPriority";
-import { CategoryOptionContent, WalletOptionContent } from "../transactions/TransactionFormParts";
+import { CategoryOptionContent } from "../transactions/TransactionFormParts";
 import { IconTextField } from "../transactions/IconTextField";
 
 import { SingleSelectCombobox, type ComboboxOptionBase } from "../transactions/SingleSelectCombobox";
 import { ModalBody, ModalCancelButton, ModalFooter, ModalFooterAction, ModalHeader, ModalPanel, ModalPrimaryButton } from "./ModalChrome";
 import { ModalStructure } from "./ModalStructure";
+import { PlanningMonthField } from "./PlanningSimulationModal";
+import { goalStartMonth } from "../../context/finance/goals/goalPlanning";
+import { getCurrentMonthKey } from "../../lib/monthKey";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { Alert } from "../ui/Alert";
 
@@ -25,12 +26,7 @@ interface CategoryOption extends ComboboxOptionBase {
     categoryId: string;
 }
 
-interface WalletChoice extends ComboboxOptionBase {
-    wallet: Wallet | null;
-}
-
 const NO_VALUE = "none";
-const TARGET_MONTH_RANGE = 120;
 
 interface AddWishItemProps {
     mode?: "create" | "edit";
@@ -63,8 +59,7 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
     const [link, setLink] = useState("");
     const [imageUrl, setImageUrl] = useState("");
     const [targetMonth, setTargetMonth] = useState(NO_VALUE);
-    const [walletId, setWalletId] = useState(NO_VALUE);
-    const wallets = useFinanceWallets();
+    const [startMonth, setStartMonth] = useState(getCurrentMonthKey());
     const [submitting, setSubmitting] = useState(false);
 
     const editingWishItem = useMemo(() => {
@@ -128,20 +123,7 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
             });
     }, [availableCategories]);
 
-    const monthOptions = useMemo<ComboboxOptionBase[]>(() => {
-        const current = getCurrentMonthKey();
-        const keys = Array.from({ length: TARGET_MONTH_RANGE }, (_, index) => shiftGoalMonth(current, index));
-        if (targetMonth !== NO_VALUE && !keys.includes(targetMonth)) keys.unshift(targetMonth);
-        return [{ id: NO_VALUE, label: "Sem mês alvo", searchText: "sem mes alvo" }, ...keys.map((key) => ({ id: key, label: formatGoalMonth(key), searchText: `${formatGoalMonth(key)} ${key}` }))];
-    }, [targetMonth]);
 
-    const walletChoices = useMemo<WalletChoice[]>(
-        () => [
-            { id: NO_VALUE, label: "Sem carteira (desejo)", searchText: "sem carteira desejo", wallet: null },
-            ...wallets.filter((wallet) => wallet.isActive || wallet.id === walletId).map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name, wallet })),
-        ],
-        [walletId, wallets],
-    );
 
     const selectedCategoryOptionId = useMemo(() => {
         if (!categoryId) {
@@ -168,7 +150,7 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
             setLink(editingWishItem.link ?? "");
             setImageUrl(editingWishItem.imageUrl ?? "");
             setTargetMonth(editingWishItem.targetMonth ?? NO_VALUE);
-            setWalletId(editingWishItem.walletId ?? NO_VALUE);
+            setStartMonth(goalStartMonth(editingWishItem));
             return;
         }
 
@@ -179,7 +161,7 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
         setLink("");
         setImageUrl("");
         setTargetMonth(NO_VALUE);
-        setWalletId(NO_VALUE);
+        setStartMonth(getCurrentMonthKey());
     }, [editingWishItem]);
 
     const handleCategorySelect = (optionId: string) => {
@@ -223,6 +205,7 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
                 paidAmount: null,
                 completionTransactionId: null,
                 countsInHeader: null,
+                movements: [],
                 ...targetWishItem,
                 id: targetWishItem?.id ?? uuidv4(),
                 userId: targetWishItem?.userId ?? null,
@@ -233,7 +216,7 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
                 link: normalizedLink,
                 imageUrl: normalizedImageUrl,
                 targetMonth: targetMonth === NO_VALUE ? null : targetMonth,
-                walletId: walletId === NO_VALUE ? null : walletId,
+                startMonth,
                 isActive: targetWishItem?.isActive ?? true,
                 createdAt: targetWishItem?.createdAt ?? new Date().toISOString(),
             });
@@ -276,28 +259,10 @@ export function AddWishItem({ mode = "create", wishItemId, initialWishItem }: Ad
                         />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <SingleSelectCombobox
-                            label="Mês alvo"
-                            hideLabel
-                            value={targetMonth}
-                            placeholder="Mês alvo"
-                            emptyMessage="Nenhum mês encontrado."
-                            options={monthOptions}
-                            onChange={setTargetMonth}
-                            leadingIcon={<CalendarClock size={16} />}
-                            renderOptionContent={(option) => <span className="truncate">{option.label}</span>}
-                        />
-                        <SingleSelectCombobox
-                            label="Carteira"
-                            hideLabel
-                            value={walletId}
-                            placeholder="Carteira onde vai guardar"
-                            emptyMessage="Nenhuma carteira encontrada."
-                            options={walletChoices}
-                            onChange={setWalletId}
-                            renderOptionContent={(option) => (option.wallet ? <WalletOptionContent option={{ label: option.label, wallet: option.wallet }} /> : <span className="truncate">{option.label}</span>)}
-                        />
+                    <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+                        <PlanningMonthField label="Começar a guardar em" value={startMonth} onChange={(value) => setStartMonth(value || getCurrentMonthKey())} />
+                        <ArrowRight size={16} aria-hidden className="mx-auto rotate-90 text-white/35 sm:rotate-0" />
+                        <PlanningMonthField label="Mês alvo" emptyLabel="Sem mês alvo" value={targetMonth === NO_VALUE ? "" : targetMonth} onChange={(value) => setTargetMonth(value || NO_VALUE)} />
                     </div>
 
                     <SegmentedControl

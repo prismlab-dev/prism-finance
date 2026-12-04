@@ -1,8 +1,9 @@
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { useFinanceActions, useFinanceBeneficiaries, useFinanceSession, useFinanceTransactionGroups, useFinanceTransactions } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
-import { usePage } from "../../../context/PageContext";
+import { buildTransactionLink, usePage } from "../../../context/PageContext";
 import { findTeamBeneficiary, teamBeneficiaryId } from "../../../context/team/teamBeneficiary";
 import { buildTeamShareStatus } from "../../../context/team/teamShareStatus";
 import type { TeamExpenseEntry, TeamSummary } from "../../../context/teamTypes";
@@ -42,6 +43,7 @@ const DAY_MS = 86_400_000;
 export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
     const { user } = useFinanceSession();
     const { goToPage } = usePage();
+    const navigate = useNavigate();
     const me = user?.uid ?? "";
     const { openModal, closeModal } = useModal();
     const transactions = useFinanceTransactions();
@@ -85,6 +87,11 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
     const memberOf = (memberId: string | null) => team.members.find((member) => member.uid === memberId);
     const firstName = (memberId: string) => memberOf(memberId)?.displayName.split(" ")[0] ?? "Ex-membro";
     const openTransactions = () => goToPage("teamTransactions");
+    // Abre a despesa no mês dela (o link leva ?mes= e ?transacao=), não no mês atual.
+    const openExpense = (entry: TeamExpenseEntry) => {
+        const link = new URL(buildTransactionLink({ id: entry.transactionId, date: entry.date, type: "spending" }, true));
+        navigate(`${link.pathname}${link.search}`);
+    };
     const today = new Date();
     const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
     const seeAll = (
@@ -240,7 +247,7 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
                                     entry={entry}
                                     payer={memberOf(entry.payerId)}
                                     offset={Math.round((parseDay(entry.date).getTime() - todayStart) / DAY_MS)}
-                                    onClick={openTransactions}
+                                    onClick={() => openExpense(entry)}
                                 />
                             ))}
                         </div>
@@ -269,7 +276,7 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
                                                     entry={entry}
                                                     payer={memberOf(entry.payerId)}
                                                     from={entry.kind === "settlement" ? memberOf(entry.fromMemberId) : undefined}
-                                                    onClick={openTransactions}
+                                                    onClick={() => openExpense(entry)}
                                                 />
                                             ))}
                                         </div>

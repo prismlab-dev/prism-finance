@@ -1,7 +1,7 @@
 import { addMonthsToLocalDate, getBusinessTodayDate } from "../../../lib/localDate";
 import { createLedgerEntriesForPaidTransaction, resolveTransactionBeneficiaryId, resolveTransactionCategoryId, resolveTransactionCreditCardId, resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId, resolveTransactionTitle } from "../financeCore";
 import type { StoredTransaction, TransactionGroup } from "../domainTypes";
-import { buildPatchedMetadataGroup, goalIdForWallets, resolveDraft } from "../transactionSeries/draft";
+import { buildPatchedMetadataGroup, resolveDraft } from "../transactionSeries/draft";
 import { monthDistance, recalculateGroupTotals, replaceTransactionTags } from "../transactionSeries/helpers";
 import type { TransactionSeriesUpdateResult, UpdateTransactionSeriesSnapshotParams } from "../transactionSeries/updateTransactionSeriesSnapshot";
 import { requireRecurrenceRule } from "./rule";
@@ -76,7 +76,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
                     excludedDates: remapExcludedDates(originalRule, anchorDate, startNumber),
                     notes: defaults.notes, tagIds: changes.tagIds ?? originalRule.tagIds,
                     sourceWalletId: defaults.sourceWalletId, destinationWalletId: defaults.destinationWalletId, creditCardId: defaults.creditCardId,
-                    goalId: goalIdForWallets(snapshot, defaults.goalId, defaults.sourceWalletId, defaults.destinationWalletId),
+                    goalId: null,
                 }),
                 createdAt: now,
             };
@@ -134,7 +134,7 @@ export function updateRecurringSeries(params: UpdateTransactionSeriesSnapshotPar
             invoiceId,
             title: rowDraft.title, notes: rowDraft.notes, categoryId: rowDraft.categoryId, beneficiaryId: rowDraft.beneficiaryId,
             sourceWalletId, destinationWalletId: rowDraft.destinationWalletId, creditCardId,
-            goalId: goalIdForWallets(snapshot, rowDraft.goalId, sourceWalletId, rowDraft.destinationWalletId),
+            goalId: null,
         };
         if (rowDraft.commitment === "posted" && transaction.commitment === "forecast" && resolved.creditCardId && scheduledDate > today) throw new Error("Confirme a cobrança a partir da data prevista.");
         const financialChange = transaction.commitment !== changed.commitment || transaction.amount !== changed.amount || transaction.scheduledDate !== changed.scheduledDate || transaction.status !== changed.status || transaction.invoiceId !== changed.invoiceId

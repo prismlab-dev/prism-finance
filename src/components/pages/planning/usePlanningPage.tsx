@@ -16,6 +16,7 @@ import {
     useFinanceTransactions,
     useFinanceWallets,
     useFinanceWishItems,
+    useFinanceGoalBalances,
 } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { useModal } from "../../../context/ModalContext";
@@ -25,7 +26,8 @@ import { PlanningInvoiceMonthModal } from "../../modal/PlanningInvoiceMonthModal
 import { PlanningSimulationModal, type PlanningSimulationModalDraft } from "../../modal/PlanningSimulationModal";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "../budgets/budgetRuleOptions";
 import { DEFAULT_TIMELINE_MONTHS, type BudgetProjectionItem, type InheritedExpenseItem, type MonthProjection, type PlanningPanel, type SimulatedExpenseItem, type SimulatedIncomeItem } from "./planningTimelineTypes";
-import { buildTimelineProjection, getCurrentMonthKey, isPlannableGoal, mergePlanningUpdate, parseCurrencyInput, resolvePlanningMonthKey } from "./planningTimelineUtils";
+import { buildBudgetSpendingByMonth } from "../budgets/budgetUtils";
+import { buildTimelineProjection, getCurrentMonthKey, mergePlanningUpdate, parseCurrencyInput, remainingBudgetAmount, resolvePlanningMonthKey } from "./planningTimelineUtils";
 import {
     getAllCreditCardIds,
     getAllWalletIds,
@@ -48,7 +50,7 @@ function toBudgetMonthKey(monthKey: string, budgetId: string): string {
 }
 
 function isPlanningPanel(value: string | null): value is PlanningPanel {
-    return value === "income" || value === "inherited_expenses" || value === "movements" || value === "projections";
+    return value === "income" || value === "inherited_expenses" || value === "projections";
 }
 
 // State and actions of the planning page, shared by the desktop and mobile layouts.
@@ -57,12 +59,14 @@ export function usePlanningPage() {
     const creditCards = useFinanceCreditCards();
     const ledgerEntries = useFinanceLedgerEntries();
     const wishItems = useFinanceWishItems();
+    const goalBalanceById = useFinanceGoalBalances();
+    const goalBalances = useMemo(() => new Map([...goalBalanceById].map(([id, balance]) => [id, balance.balance])), [goalBalanceById]);
     const planning = useFinancePlanning();
     const categories = useFinanceCategories();
     const groups = useFinanceTransactionGroups();
     const tags = useFinanceTags();
     const beneficiaries = useFinanceBeneficiaries();
-    const { updatePlanningState, addWishItem } = useFinanceActions();
+    const { updatePlanningState } = useFinanceActions();
     const { openModal } = useModal();
     const { goToPage } = usePage();
     const [searchParams] = useSearchParams();
@@ -74,7 +78,6 @@ export function usePlanningPage() {
     const [selectedMonthKey, setSelectedMonthKey] = useState(() => resolvedRequestedMonthKey ?? currentMonthKey);
     const [selectedPanel, setSelectedPanel] = useState<PlanningPanel>(() => (isPlanningPanel(requestedPanel) ? requestedPanel : "income"));
 
-    const activeWishItems = useMemo(() => wishItems.filter(isPlannableGoal).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)), [wishItems]);
     const walletIds = useMemo(() => getAllWalletIds(wallets), [wallets]);
     const creditCardIds = useMemo(() => getAllCreditCardIds(creditCards), [creditCards]);
     const timelineSelectedWalletIds = useMemo(() => resolveSelectedIds(walletIds, planning.timelineSelectedWalletIds ?? []), [planning.timelineSelectedWalletIds, walletIds]);
@@ -117,14 +120,17 @@ export function usePlanningPage() {
     }, [requestedPanel, resolvedRequestedMonthKey]);
 
     const simulatedBudgetMonths = useMemo(() => new Set(planning.simulatedBudgetMonths ?? []), [planning.simulatedBudgetMonths]);
-    // O teto inteiro do orçamento entra como despesa simulada do mês.
+    // O teto do orçamento entra como despesa simulada do mês, menos as despesas dele já ativas no mês.
     const budgetItems = useMemo((): BudgetProjectionItem[] => {
         const { labelOf } = createBudgetRuleResolver(buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }));
         return (planning.budgets ?? [])
             .map((budget) => ({ budgetId: budget.id, label: getBudgetDisplayName(budget, labelOf), amount: budget.amount }))
             .sort((a, b) => a.label.localeCompare(b.label));
     }, [beneficiaries, categories, creditCards, groups, planning.budgets, tags, wallets]);
-    const selectedMonthBudgetItems = budgetItems;
+    const budgetSpendingByMonth = useMemo(
+        () => buildBudgetSpendingByMonth({ budgets: planning.budgets ?? [], categories, groups, transactions: scopedTransactions, creditCardInvoices: scopedCreditCardInvoices }),
+        [categories, groups, planning.budgets, scopedCreditCardInvoices, scopedTransactions],
+    );
     const activeBudgetItemsByMonth = useMemo(
         () =>
             new Map(
@@ -145,17 +151,29 @@ export function usePlanningPage() {
                 transactions: scopedTransactions,
                 ledgerEntries: scopedLedgerEntries,
                 wishItems,
+                goalBalances,
                 planning,
                 monthsToShow: timelineMonthCount,
                 pastMonthsToShow: TIMELINE_PAST_MONTHS,
                 pinnedMonthKey: selectedMonthKey,
                 budgetItemsByMonth: activeBudgetItemsByMonth,
+                budgetSpendingByMonth,
             }),
-        [activeBudgetItemsByMonth, planning, scopedCreditCardInvoices, scopedCreditCards, scopedLedgerEntries, scopedTransactions, scopedWallets, selectedMonthKey, timelineMonthCount, wishItems],
+        [activeBudgetItemsByMonth, budgetSpendingByMonth, planning, scopedCreditCardInvoices, scopedCreditCards, scopedLedgerEntries, scopedTransactions, scopedWallets, selectedMonthKey, timelineMonthCount, wishItems, goalBalances],
     );
 
     const currentMonth = projection.months.find((month) => month.isCurrentMonth) ?? projection.months[0] ?? null;
     const selectedMonth = projection.months.find((month) => month.monthKey === selectedMonthKey) ?? currentMonth;
+    const selectedMonthBudgetItems = useMemo(
+        () =>
+            selectedMonth
+                ? budgetItems.map((item) => ({
+                      ...item,
+                      amount: remainingBudgetAmount(item.amount, budgetSpendingByMonth.get(selectedMonth.monthKey)?.get(item.budgetId) ?? [], selectedMonth.inheritedItems),
+                  }))
+                : budgetItems,
+        [budgetItems, budgetSpendingByMonth, selectedMonth],
+    );
 
     const commitExpenseDraft = async (monthKey: string, draft: Pick<PlanningSimulationModalDraft, "description" | "amountInput" | "installmentCount">) => {
         const amount = parseCurrencyInput(draft.amountInput);
@@ -331,15 +349,12 @@ export function usePlanningPage() {
         );
     };
 
-    /** Liga/desliga a meta no mês selecionado: define ou limpa o mês alvo. */
-    const handleToggleWishlistSelection = (wishItemId: string) => {
-        const wishItem = wishItems.find((item) => item.id === wishItemId);
-        if (!selectedMonth || !wishItem) {
-            return;
-        }
-
-        const targetMonth = wishItem.targetMonth === selectedMonth.monthKey ? null : selectedMonth.monthKey;
-        void addWishItem({ ...wishItem, targetMonth });
+    /** Liga/desliga uma linha de meta nas projeções (inverte o padrão dela). */
+    const handleToggleGoalProjection = (itemId: string) => {
+        const toggledIds = new Set(planning.toggledGoalProjectionIds ?? []);
+        if (toggledIds.has(itemId)) toggledIds.delete(itemId);
+        else toggledIds.add(itemId);
+        void updatePlanningState(mergePlanningUpdate(planning, { toggledGoalProjectionIds: Array.from(toggledIds) }));
     };
 
     const commitEditedIncome = async (income: SimulatedIncomeItem, draft: PlanningSimulationModalDraft) => {
@@ -588,7 +603,6 @@ export function usePlanningPage() {
         selectedPanel,
         handleSelectPanel,
         currentMonth,
-        activeWishItems,
         openSimulationModal,
         handleDeleteExpense,
         handleDeleteIncome,
@@ -603,7 +617,7 @@ export function usePlanningPage() {
         handleToggleIncome,
         handleToggleSimulatedIncome,
         handleToggleInheritedExpense,
-        handleToggleWishlistSelection,
+        handleToggleGoalProjection,
         selectedMonthBudgetItems,
         handleToggleBudgetSimulation,
     };

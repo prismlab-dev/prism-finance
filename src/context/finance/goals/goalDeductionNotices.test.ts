@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { GoalBalance, WishItem } from "../domainTypes";
-import { diffGoalDeductions, eligibleGoalsForWallets, headerBalanceExcludingGoals } from "./goalDeductionNotices";
+import { diffGoalDeductions, headerBalanceExcludingGoals } from "./goalDeductionNotices";
 
-function balance(goalId: string, autoDeducted: number, value = 1000): GoalBalance {
-    return { goalId, taggedNet: value, autoDeducted, balance: Math.max(0, value - autoDeducted) };
+function balance(goalId: string, autoDeducted: number, value = 1000, walletId = "w1"): GoalBalance {
+    const held = Math.max(0, value - autoDeducted);
+    return { goalId, taggedNet: value, autoDeducted, balance: held, wallets: [{ walletId, reserved: value, deducted: autoDeducted, balance: held }] };
 }
 
 function goal(id: string, overrides: Partial<WishItem> = {}): WishItem {
-    return { id, status: "active", walletId: "w1", countsInHeader: null, ...overrides } as WishItem;
+    return { id, status: "active", countsInHeader: null, ...overrides } as WishItem;
 }
 
 describe("diffGoalDeductions", () => {
@@ -33,14 +34,11 @@ describe("headerBalanceExcludingGoals", () => {
     it("free_only: exclui metas que seguem o padrão e as marcadas como fora", () => {
         expect(headerBalanceExcludingGoals(1000, goals, balances, "free_only")).toBe(600);
     });
-});
-
-describe("eligibleGoalsForWallets", () => {
-    it("só metas ativas da carteira de origem ou destino", () => {
-        const goals = [goal("a"), goal("b", { walletId: "w2" }), goal("c", { status: "completed" }), goal("d", { walletId: null })];
-        expect(eligibleGoalsForWallets(goals, ["w1", null]).map((item) => item.id)).toEqual(["a"]);
-        expect(eligibleGoalsForWallets(goals, ["w1", "w2"]).map((item) => item.id)).toEqual(["a", "b"]);
-        expect(eligibleGoalsForWallets(goals, [null])).toEqual([]);
-        expect(eligibleGoalsForWallets(goals, ["w1"], "c").map((item) => item.id)).toEqual(["a", "c"]);
+    it("só desconta o que está em carteiras que entram no saldo principal", () => {
+        const split: GoalBalance = { goalId: "a", taggedNet: 300, autoDeducted: 0, balance: 300, wallets: [
+            { walletId: "w1", reserved: 100, deducted: 0, balance: 100 },
+            { walletId: "fora", reserved: 200, deducted: 0, balance: 200 },
+        ] };
+        expect(headerBalanceExcludingGoals(1000, [goal("a")], new Map([["a", split]]), "free_only", (walletId) => walletId !== "fora")).toBe(900);
     });
 });

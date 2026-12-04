@@ -86,9 +86,8 @@ export function useTransactionActions({ user, state, persistFinanceFields, persi
             const before = buildSnapshot();
             const goal = before.wishItems.find((item) => item.id === goalId);
             if (!goal || goal.status === "completed") return;
-            const balance = before.goalBalances.find((item) => item.goalId === goalId)?.balance ?? 0;
             const completed = buildGoalCompletion({
-                snapshot: before, goal, balance, paidAmount, payment, date: date ?? getTodayDate(), now: new Date().toISOString(),
+                snapshot: before, goal, paidAmount, payment, date: date ?? getTodayDate(), now: new Date().toISOString(),
                 userId: user?.uid, displayName: user ? buildUserProfileData(user).displayName : DEFAULT_BENEFICIARY_NAME,
             });
             assertInvoiceMutation(before, completed);

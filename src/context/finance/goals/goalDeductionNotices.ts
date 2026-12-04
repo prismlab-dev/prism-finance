@@ -21,19 +21,13 @@ export function headerBalanceExcludingGoals(
     goals: WishItem[],
     balances: Map<string, GoalBalance>,
     mode: GoalSettings["headerBalanceMode"],
+    countsWallet: (walletId: string) => boolean = () => true,
 ): number {
     return goals.reduce((total, goal) => {
-        if (goal.status !== "active") return total;
-        const counts = goal.countsInHeader ?? mode === "total";
-        return counts ? total : total - (balances.get(goal.id)?.balance ?? 0);
+        if (goal.status !== "active" || (goal.countsInHeader ?? mode === "total")) return total;
+        // Só o que está em carteiras que entram no saldo principal sai dele.
+        const held = (balances.get(goal.id)?.wallets ?? []).reduce((sum, item) => sum + (countsWallet(item.walletId) ? item.balance : 0), 0);
+        return total - held;
     }, balance);
 }
 
-/**
- * Metas que podem marcar uma transação: ativas (ou a já marcada, `keepGoalId`) e na carteira
- * de origem ou destino — o banco rejeita as demais.
- */
-export function eligibleGoalsForWallets(goals: WishItem[], walletIds: (string | null | undefined)[], keepGoalId?: string | null): WishItem[] {
-    const wallets = new Set(walletIds.filter((id): id is string => Boolean(id)));
-    return goals.filter((goal) => (goal.status === "active" || goal.id === keepGoalId) && goal.walletId !== null && wallets.has(goal.walletId));
-}

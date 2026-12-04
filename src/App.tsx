@@ -65,6 +65,8 @@ const pageRoutes = (
         <Route path="/orcamentos/:budgetId" element={<BudgetsPage />} />
         <Route path="/metas" element={<GoalsPage />} />
         <Route path="/goals" element={<GoalsPage />} />
+        <Route path="/metas/:goalId" element={<GoalsPage />} />
+        <Route path="/goals/:goalId" element={<GoalsPage />} />
         <Route path="/wishlist" element={<Navigate to="/metas" replace />} />
         <Route path="/lista-de-desejos" element={<Navigate to="/metas" replace />} />
         <Route path="/registry" element={<RegistryPage />} />

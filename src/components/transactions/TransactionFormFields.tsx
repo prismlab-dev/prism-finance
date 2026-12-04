@@ -12,7 +12,6 @@ import { MultiSelectCombobox } from "./MultiSelectCombobox";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "./SingleSelectCombobox";
 import { TransactionDetailsField } from "./TransactionDetailsField";
 import { TransactionFieldIcon } from "./TransactionFieldIcon";
-import { TransactionGoalField } from "./TransactionGoalField";
 import { BeneficiaryOptionContent, CategoryOptionContent, StatusField, TagOptionContent, WalletOptionContent } from "./TransactionFormParts";
 import { TransactionModeField } from "./TransactionModeField";
 import type { TransactionFormTab } from "./TransactionFormTabs";
@@ -115,7 +114,6 @@ export function TransactionFormFields({ activeTab, form, transaction, details, i
                 {form.isInvoicePaymentEdit ? <ReadOnlyField label="Carteira">{transaction?.isNonCashSettlement ? <span>Sem carteira</span> : walletOptions.find((option) => option.id === form.walletId) ? <WalletOptionContent option={walletOptions.find((option) => option.id === form.walletId)!} /> : <span>Carteira removida</span>}</ReadOnlyField> : <SingleSelectCombobox hideLabel label="Carteira" value={form.walletId} placeholder="Selecione uma carteira" emptyMessage="Nenhuma carteira encontrada." options={walletOptions} onChange={form.setWalletId} renderOptionContent={(option) => <WalletOptionContent option={option} />} disabled={disabled} />}
                 <SingleSelectCombobox hideLabel label="Beneficiário" value={form.beneficiaryId} placeholder="Selecione um beneficiário" emptyMessage="Nenhum beneficiário encontrado." options={beneficiaryOptions} onChange={form.setBeneficiaryId} renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />} disabled={disabled} />
             </div>
-            {form.isInvoicePaymentEdit ? null : <TransactionGoalField walletIds={[form.walletId]} value={form.goalId} onChange={form.setGoalId} savedGoalId={transaction?.goalId} disabled={disabled} />}
             {form.isInvoicePaymentEdit ? <ReadOnlyField label="Categoria" showFallbackIcon>{transaction ? <CategoryPathLabel category={transaction.category} /> : "Sem categoria"}</ReadOnlyField> : <SingleSelectCombobox hideLabel label="Categoria" value={selectedCategoryOptionId} placeholder="Selecione uma categoria" emptyMessage="Nenhuma categoria disponível." options={categoryOptions} onChange={handleCategorySelect} renderOptionContent={(option) => <CategoryOptionContent option={option} />} disabled={disabled} />}
             {form.isInvoicePaymentEdit ? (
                 <IconTextField ariaLabel="Descrição" placeholder="Descrição da transação" value={form.description} onChange={form.setDescription} disabled={disabled} maxLength={160} />

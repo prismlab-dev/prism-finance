@@ -1,69 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { createFinanceSnapshot, normalizeWallet } from "../financeCore";
+import { createFinanceSnapshot } from "../financeCore";
 import { fixtureCard, fixtureWallet } from "../financeTestFixtures";
 import type { WishItem } from "../domainTypes";
 import { buildGoalCompletion, goalIdOfTransaction } from "./goalCompletion";
 
-const goalWallet = normalizeWallet({ id: "wallet-goal", name: "Reserva", initialBalance: 0, createdAt: "2026-01-01T12:00:00Z" });
 const goal: WishItem = {
     id: "goal-1", userId: null, value: 600, categoryId: "", priority: 2, description: "Bicicleta", link: null, imageUrl: null,
-    isActive: true, createdAt: "2026-01-01T12:00:00Z", targetMonth: null, walletId: goalWallet.id, status: "active",
+    isActive: true, createdAt: "2026-01-01T12:00:00Z", targetMonth: null, startMonth: null, status: "active",
     completedAt: null, paidAmount: null, completionTransactionId: null, countsInHeader: null,
+    movements: [{ id: "m1", walletId: fixtureWallet.id, amount: 600, date: "2026-01-02", note: null }],
 };
-const snapshot = createFinanceSnapshot([fixtureWallet, goalWallet], [fixtureCard], [], null, [], [], [], [], [], [], [goal], []);
+const snapshot = createFinanceSnapshot([fixtureWallet], [fixtureCard], [], null, [], [], [], [], [], [], [goal], []);
 const base = { snapshot, date: "2026-11-26", now: "2026-11-26T12:00:00Z" };
 
 function created(result: ReturnType<typeof buildGoalCompletion>) {
     return result.transactions.map((transaction) => {
         const group = result.transactionGroups.find((item) => item.id === transaction.groupId);
-        return { type: group?.type, amount: transaction.amount, goalId: transaction.goalId ?? null, source: group?.sourceWalletId,
-            destination: group?.destinationWalletId ?? null, card: group?.creditCardId ?? null, id: transaction.id };
+        return { type: group?.type, amount: transaction.amount, goalId: transaction.goalId ?? null, source: group?.sourceWalletId, card: group?.creditCardId ?? null, id: transaction.id };
     });
 }
 
 describe("buildGoalCompletion", () => {
-    it("pago 500 pela carteira da meta → só despesa de 500 com goalId", () => {
-        const result = buildGoalCompletion({ ...base, goal, balance: 600, paidAmount: 500, payment: { kind: "wallet", walletId: goalWallet.id } });
+    it("pago pela carteira → só a despesa, sem marcar a meta nem transferir", () => {
+        const result = buildGoalCompletion({ ...base, goal, paidAmount: 700, payment: { kind: "wallet", walletId: fixtureWallet.id } });
         const rows = created(result);
-        expect(rows).toMatchObject([{ type: "expense", amount: 500, goalId: "goal-1", source: goalWallet.id }]);
+        expect(rows).toMatchObject([{ type: "expense", amount: 700, goalId: null, source: fixtureWallet.id }]);
         const completed = result.wishItems.find((item) => item.id === "goal-1");
-        expect(completed).toMatchObject({ status: "completed", paidAmount: 500, completedAt: base.now, completionTransactionId: rows[0].id });
+        expect(completed).toMatchObject({ status: "completed", paidAmount: 700, completedAt: base.now, completionTransactionId: rows[0].id });
+        // Os movimentos ficam como histórico; o banco libera as reservas de metas concluídas.
+        expect(completed?.movements).toEqual(goal.movements);
     });
 
-    it("pago 700 via carteira X → transferência 600 com goalId + despesa 700 em X sem goalId", () => {
-        const result = buildGoalCompletion({ ...base, goal, balance: 600, paidAmount: 700, payment: { kind: "wallet", walletId: fixtureWallet.id } });
+    it("pago no cartão → só o gasto no cartão", () => {
+        const result = buildGoalCompletion({ ...base, goal, paidAmount: 600, payment: { kind: "creditCard", creditCardId: fixtureCard.id } });
         const rows = created(result);
-        expect(rows).toHaveLength(2);
-        const transfer = rows.find((row) => row.type === "transfer");
-        const expense = rows.find((row) => row.type === "expense");
-        expect(transfer).toMatchObject({ amount: 600, goalId: "goal-1", source: goalWallet.id, destination: fixtureWallet.id });
-        expect(expense).toMatchObject({ amount: 700, goalId: null, source: fixtureWallet.id });
-        expect(result.wishItems.find((item) => item.id === "goal-1")?.completionTransactionId).toBe(expense?.id);
+        expect(rows).toMatchObject([{ type: "expense", amount: 600, goalId: null, card: fixtureCard.id }]);
+        expect(result.transactions[0].invoiceId).toBeTruthy();
     });
 
-    it("cartão pago 600 / guardado 600 → gasto no cartão + transferência 600 para refundWalletId", () => {
-        const result = buildGoalCompletion({ ...base, goal, balance: 600, paidAmount: 600,
-            payment: { kind: "creditCard", creditCardId: fixtureCard.id, refundWalletId: fixtureWallet.id } });
-        const rows = created(result);
-        expect(rows.find((row) => row.type === "expense")).toMatchObject({ amount: 600, goalId: null, card: fixtureCard.id });
-        expect(result.transactions.find((transaction) => transaction.id === rows.find((row) => row.type === "expense")?.id)?.invoiceId).toBeTruthy();
-        expect(rows.find((row) => row.type === "transfer")).toMatchObject({ amount: 600, goalId: "goal-1", source: goalWallet.id, destination: fixtureWallet.id });
-    });
-
-    it("pago 400 / guardado 600 via outra carteira → transferência 400", () => {
-        const result = buildGoalCompletion({ ...base, goal, balance: 600, paidAmount: 400, payment: { kind: "wallet", walletId: fixtureWallet.id } });
-        expect(created(result).find((row) => row.type === "transfer")).toMatchObject({ amount: 400, goalId: "goal-1" });
-    });
-
-    it("cartão com devolução para a própria carteira da meta → sem transferência", () => {
-        const result = buildGoalCompletion({ ...base, goal, balance: 600, paidAmount: 600,
-            payment: { kind: "creditCard", creditCardId: fixtureCard.id, refundWalletId: goalWallet.id } });
-        expect(created(result)).toMatchObject([{ type: "expense", amount: 600, goalId: null, card: fixtureCard.id }]);
-    });
-
-    it("meta sem carteira → sem transferência", () => {
-        const result = buildGoalCompletion({ ...base, goal: { ...goal, walletId: null }, balance: 0, paidAmount: 300, payment: { kind: "wallet", walletId: fixtureWallet.id } });
-        expect(created(result)).toMatchObject([{ type: "expense", amount: 300, goalId: null }]);
+    it("rejeita valor pago zerado", () => {
+        expect(() => buildGoalCompletion({ ...base, goal, paidAmount: 0, payment: { kind: "wallet", walletId: fixtureWallet.id } })).toThrow("Informe o valor pago.");
     });
 });
 

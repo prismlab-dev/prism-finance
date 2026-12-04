@@ -85,9 +85,7 @@ export function useHeaderAmounts(): HeaderAmounts {
     }, [transactions, walletInclusionById]);
 
     const balance = useMemo(() => {
-        // Só metas em carteiras que entram no saldo principal podem ser descontadas dele.
-        const goalsInTotals = goals.filter((goal) => goal.walletId !== null && (walletInclusionById.get(goal.walletId) ?? true));
-        return Number(headerBalanceExcludingGoals(summary.balance, goalsInTotals, goalBalances, headerBalanceMode).toFixed(2));
+        return Number(headerBalanceExcludingGoals(summary.balance, goals, goalBalances, headerBalanceMode, (walletId) => walletInclusionById.get(walletId) ?? true).toFixed(2));
     }, [goalBalances, goals, headerBalanceMode, summary.balance, walletInclusionById]);
 
     return useMemo(

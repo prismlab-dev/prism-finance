@@ -22,6 +22,7 @@ import { BudgetCard } from "./budgets/BudgetCard";
 import { BudgetDetailView } from "./budgets/BudgetDetailView";
 import { BudgetsEmptyState } from "./budgets/BudgetsEmptyState";
 import { BudgetsOverviewPanel } from "./budgets/BudgetsOverviewPanel";
+import { BudgetsTotalsCard } from "./budgets/BudgetsTotalsCard";
 import { BudgetsToolbar } from "./budgets/BudgetsToolbar";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "./budgets/budgetRuleOptions";
 import type { BudgetRuleSet } from "./budgets/budgetRules";
@@ -48,8 +49,9 @@ export function BudgetsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const monthKey = readBudgetMonthParam(searchParams.get(BUDGET_MONTH_PARAM)) ?? getCurrentMonthKey();
     const setMonthKey = (nextMonthKey: string) => setSearchParams({ [BUDGET_MONTH_PARAM]: nextMonthKey }, { replace: true });
-    const transactions = useFinanceTransactions(monthPeriod(monthKey, BUDGET_HISTORY_MONTHS - 1));
-    const creditCardInvoices = useFinanceCreditCardInvoices();
+    const budgetPeriod = monthPeriod(monthKey, BUDGET_HISTORY_MONTHS - 1);
+    const transactions = useFinanceTransactions(budgetPeriod);
+    const creditCardInvoices = useFinanceCreditCardInvoices(budgetPeriod);
     const budgets = planning.budgets;
     const today = getLocalTodayDate();
 
@@ -148,7 +150,7 @@ export function BudgetsPage() {
                 <BudgetsEmptyState onCreate={() => openBudgetForm()} />
             ) : (
                 <div className="flex flex-col-reverse gap-4 lg:flex-row lg:items-start">
-                    <section className="grid min-w-0 flex-1 content-start gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                    <section className="grid min-w-0 flex-1 content-start gap-4 sm:grid-cols-2">
                         {overview.progresses.map((progress, index) => {
                             const { iconName, color } = visualOf(progress.budget.include[0]);
 
@@ -165,7 +167,10 @@ export function BudgetsPage() {
                             );
                         })}
                     </section>
-                    <BudgetsOverviewPanel overview={overview} nameOf={(id) => budgetNameById.get(id) ?? "Orçamento"} colorOf={(progress) => visualOf(progress.budget.include[0]).color} onOpen={openBudget} />
+                    <div className="flex w-full flex-col gap-4 lg:sticky lg:top-4 lg:w-80 lg:shrink-0">
+                        <BudgetsOverviewPanel overview={overview} />
+                        <BudgetsTotalsCard overview={overview} />
+                    </div>
                 </div>
             )}
         </div>

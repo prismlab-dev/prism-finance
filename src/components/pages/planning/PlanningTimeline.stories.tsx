@@ -94,10 +94,10 @@ export const Detalhes: Story = {
     render: () => (
         <Harness>{(page) => (
             <div className="h-[640px] w-[420px]">
-                <PlanningDetailsAside selectedMonth={page.selectedMonth} fallbackMonth={page.currentMonth} selectedPanel={page.selectedPanel as PlanningPanel} activeWishItems={page.activeWishItems}
+                <PlanningDetailsAside selectedMonth={page.selectedMonth} fallbackMonth={page.currentMonth} selectedPanel={page.selectedPanel as PlanningPanel}
                     wishlistSelectionByWishItemId={page.wishlistSelectionByWishItemId} onAddIncome={fn()} onDeleteExpense={fn()} onDeleteIncome={fn()} onEditExpense={fn()} onEditIncome={fn()}
                     onEditWishlistItem={fn()} onOpenTransaction={fn()} onOpenInvoice={fn()} onMoveInvoice={fn()} onRestoreInvoiceMonth={fn()} onToggleExpense={fn()} onToggleIncome={fn()}
-                    onToggleSimulatedIncome={fn()} onToggleInheritedExpense={fn()} onToggleWishlistSelection={fn()} />
+                    onToggleSimulatedIncome={fn()} onToggleInheritedExpense={fn()} onToggleGoalProjection={fn()} />
             </div>
         )}</Harness>
     ),

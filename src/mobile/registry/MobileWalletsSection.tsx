@@ -9,6 +9,7 @@ import { useModal } from "../../context/ModalContext";
 import { MobileActionSheet } from "../MobileActionSheet";
 import { MobileAssetList, MobileAssetTotal } from "./MobileAssetList";
 import { MobileListToolbar } from "../MobileListToolbar";
+import { HIDDEN_AMOUNT, useHiddenAmounts } from "../useHiddenAmounts";
 
 export function MobileWalletsSection() {
     const wallets = useFinanceWallets();
@@ -19,6 +20,7 @@ export function MobileWalletsSection() {
     const { openModal } = useModal();
     const handleAction = useRegistryAssetActionHandler("wallet");
     const [showArchived, setShowArchived] = useState(false);
+    const hidden = useHiddenAmounts();
     const [selectedId, setSelectedId] = useState<string | null>(null);
 
     const visible = useMemo(
@@ -53,7 +55,7 @@ export function MobileWalletsSection() {
                 items={visible.map((wallet) => ({
                     asset: wallet,
                     isFavorite: wallet.id === favoriteWalletId,
-                    subtitle: `${wallet.isActive ? "Saldo inicial" : "Arquivada, saldo inicial"} ${formatRegistryCurrency(wallet.initialBalance)}`,
+                    subtitle: `${wallet.isActive ? "Saldo inicial" : "Arquivada, saldo inicial"} ${hidden ? HIDDEN_AMOUNT : formatRegistryCurrency(wallet.initialBalance)}`,
                     value: wallet.balance,
                 }))}
             />

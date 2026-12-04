@@ -55,7 +55,6 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
     const [destinationWalletId, setDestinationWalletId] = useState<string | null>(transaction?.destinationWalletId ?? prefill?.initialDestinationWalletId ?? null);
     const [date, setDate] = useState(() => transaction?.date ?? resolveInitialDate(prefill?.initialDate));
     const [description, setDescription] = useState(transaction?.description ?? prefill?.initialDescription ?? "");
-    const [goalId, setGoalId] = useState(transaction?.goalId ?? "");
     const [selectedTagIds, setSelectedTagIds] = useState<string[]>(transaction?.tagIds ?? prefill?.initialTagIds ?? []);
     const [draftTransactionId] = useState(() => createId("tx"));
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -73,7 +72,6 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
         setDestinationWalletId(transaction.destinationWalletId ?? null);
         setDate(transaction.date);
         setDescription(transaction.description ?? "");
-        setGoalId(transaction.goalId ?? "");
         setSelectedTagIds(transaction.tagIds ?? []);
         setErrorMessage(null);
     }, [transaction]);
@@ -146,7 +144,6 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             creditCardId: null,
             categoryId: null,
             beneficiaryId: null,
-            goalId: goalId || null,
             tagIds: selectedTagIds,
             description: trimmedDescription || "Transferencia",
             status,
@@ -180,7 +177,6 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
         destinationWalletId,
         date,
         description,
-        goalId,
         selectedTagIds,
         errorMessage,
         sourceWallets,
@@ -192,7 +188,6 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
         setDate,
         setDateOffset,
         setDescription,
-        setGoalId,
         setSelectedTagIds,
         submit,
     };

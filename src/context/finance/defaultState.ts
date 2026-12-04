@@ -43,6 +43,7 @@ export const DEFAULT_PLANNING_STATE: PlanningState = {
     disabledIncomeIds: [],
     disabledSimulatedExpenseIds: [],
     disabledSimulatedIncomeIds: [],
+    toggledGoalProjectionIds: [],
     simulatedBudgetMonths: [],
     invoiceMonthOverrides: {},
     timelineSelectedWalletIds: [],

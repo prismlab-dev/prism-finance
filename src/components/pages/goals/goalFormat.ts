@@ -7,6 +7,15 @@ export function formatGoalMonth(monthKey: string): string {
     return `${monthLabel.charAt(0).toUpperCase()}${monthLabel.slice(1)}/${year}`;
 }
 
+const LONG_MONTH_FORMATTER = new Intl.DateTimeFormat("pt-BR", { month: "long" });
+
+/** "2027-03" → "Março de 2027". */
+export function formatGoalMonthLong(monthKey: string): string {
+    const [year, month] = monthKey.split("-").map(Number);
+    const monthLabel = LONG_MONTH_FORMATTER.format(new Date(year, month - 1, 1));
+    return `${monthLabel.charAt(0).toUpperCase()}${monthLabel.slice(1)} de ${year}`;
+}
+
 export function shiftGoalMonth(monthKey: string, offset: number): string {
     const [year, month] = monthKey.split("-").map(Number);
     const index = year * 12 + month - 1 + offset;

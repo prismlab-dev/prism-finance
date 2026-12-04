@@ -1,5 +1,6 @@
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, CreditCard } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, CreditCard, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
+import { IconButton } from "../components/ui/IconButton";
 import { HeaderProfileMenu } from "../components/home/header/HeaderProfileMenu";
 import { useHeaderAmounts } from "../components/home/header/useHeaderAmounts";
 import { formatCurrencyBRL } from "../components/transactions/transactionView";
@@ -7,6 +8,7 @@ import { useFinanceSession } from "../context/FinanceContext";
 import { usePage } from "../context/PageContext";
 import { resolveUserDisplayName } from "../lib/userProfile";
 import { signOutSupabase } from "../supabase/auth/authService";
+import { HIDDEN_AMOUNT, toggleHiddenAmounts, useHiddenAmounts } from "./useHiddenAmounts";
 
 // Same label treatment as the desktop HeaderMetricsRow.
 export const LABEL_CLASS = "whitespace-nowrap text-[12px] font-light uppercase tracking-[0.09em] text-white/40";
@@ -34,6 +36,14 @@ function useCollapsedOnScroll() {
 }
 
 export function Money({ value, className = "" }: { value: number; className?: string }) {
+    const hidden = useHiddenAmounts();
+    if (hidden) {
+        return (
+            <span className={`whitespace-nowrap ${className}`} style={AMOUNT_FONT} aria-label="Valor oculto">
+                {HIDDEN_AMOUNT}
+            </span>
+        );
+    }
     return (
         <span className={`whitespace-nowrap tabular-nums ${className}`} style={AMOUNT_FONT}>
             {value < 0 && "−"}R$ {formatCurrencyBRL(Math.abs(value))}
@@ -46,6 +56,7 @@ export function MobileHeader() {
     const { goToPage } = usePage();
     const { balance, receitas, despesas, pendingInvoices } = useHeaderAmounts();
     const collapsed = useCollapsedOnScroll();
+    const hidden = useHiddenAmounts();
 
     const userName = profile?.displayName ?? resolveUserDisplayName(user);
     const userPhotoUrl = profile ? profile.photoURL : user?.photoURL?.trim() ? user.photoURL : null;
@@ -80,7 +91,12 @@ export function MobileHeader() {
                         </p>
                     )}
                 </div>
-                <HeaderProfileMenu onOpenSettings={() => goToPage("settings")} onSignOut={signOut} userName={userName} userPhotoUrl={userPhotoUrl} />
+                <div className="flex shrink-0 items-center gap-2">
+                    <IconButton variant="bare" size="lg" aria-label={hidden ? "Mostrar valores" : "Ocultar valores"} aria-pressed={hidden} onClick={toggleHiddenAmounts}>
+                        {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </IconButton>
+                    <HeaderProfileMenu onOpenSettings={() => goToPage("settings")} onSignOut={signOut} userName={userName} userPhotoUrl={userPhotoUrl} />
+                </div>
             </div>
 
             {/* 1fr → 0fr collapses the details smoothly without measuring heights. */}
@@ -94,7 +110,7 @@ export function MobileHeader() {
                     <p className={`mt-4 ${LABEL_CLASS}`}>Saldo atual</p>
                     <Money value={balance} className={`mt-1 block text-[1.875rem] leading-none tracking-[-0.04em] ${balance < 0 ? "text-rose-300" : "text-white"}`} />
 
-                    <div className="mt-5 flex h-1.5 gap-[3px]" role="img" aria-label={`Receitas desse mês R$ ${formatCurrencyBRL(receitas)}, despesas desse mês R$ ${formatCurrencyBRL(despesas)}`}>
+                    <div className="mt-5 flex h-1.5 gap-[3px]" role="img" aria-label={hidden ? "Receitas e despesas desse mês (valores ocultos)" : `Receitas desse mês R$ ${formatCurrencyBRL(receitas)}, despesas desse mês R$ ${formatCurrencyBRL(despesas)}`}>
                         {flow > 0 ? (
                             <>
                                 {receitas > 0 && <span className="rounded-full bg-emerald-300" style={{ flexGrow: receitas }} />}

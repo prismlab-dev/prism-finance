@@ -8,6 +8,8 @@ export type {
     CreditCardInvoice,
     FinanceSnapshot,
     GoalBalance,
+    GoalMovement,
+    GoalWalletBalance,
     GoalSettings,
     InvoiceStatus,
     LedgerEntry,

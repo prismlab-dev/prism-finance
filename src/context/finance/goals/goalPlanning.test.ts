@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Category, PlanningBudget, Transaction, WishItem } from "../domainTypes";
-import { assessGoalFeasibility, averageMonthlySurplus, monthlyNeeded } from "./goalPlanning";
+import { assessGoalFeasibility, averageMonthlySurplus, expectedProgress, monthlyNeeded } from "./goalPlanning";
 
 const NOW = "2026-11";
 
 function goal(overrides: Partial<WishItem> = {}): WishItem {
-    return { id: "g", value: 600, targetMonth: "2027-02", status: "active", ...overrides } as WishItem;
+    return { id: "g", value: 600, targetMonth: "2027-02", startMonth: null, createdAt: "2026-01-01T12:00:00Z", status: "active", ...overrides } as WishItem;
 }
 
 function tx(id: string, type: Transaction["type"], value: number, date: string, overrides: Partial<Transaction> = {}): Transaction {
@@ -13,12 +13,24 @@ function tx(id: string, type: Transaction["type"], value: number, date: string, 
 }
 
 describe("monthlyNeeded", () => {
-    it("divide o restante pelos meses", () => expect(monthlyNeeded(goal(), 0, NOW)).toBe(200));
+    it("divide o restante pelos meses, contando o mês final", () => expect(monthlyNeeded(goal(), 0, NOW)).toBe(150));
     it("mês atual ou passado vale 1 mês", () => {
         expect(monthlyNeeded(goal({ targetMonth: NOW }), 100, NOW)).toBe(500);
         expect(monthlyNeeded(goal({ targetMonth: "2026-01" }), 100, NOW)).toBe(500);
     });
     it("sem data retorna null", () => expect(monthlyNeeded(goal({ targetMonth: null }), 0, NOW)).toBeNull());
+});
+
+describe("expectedProgress", () => {
+    it("linear do início ao alvo, contando o mês atual e o final", () => {
+        // Nov/2026 a Fev/2027 = 4 meses; ao fim de Dez/2026, 2 de 4.
+        expect(expectedProgress(goal({ startMonth: "2026-11", targetMonth: "2027-02" }), "2026-12")).toBe(0.5);
+    });
+    it("antes do início é 0, depois do alvo é 1, sem data é null", () => {
+        expect(expectedProgress(goal({ startMonth: "2027-01" }), NOW)).toBe(0);
+        expect(expectedProgress(goal({ startMonth: "2026-01", targetMonth: "2026-05" }), NOW)).toBe(1);
+        expect(expectedProgress(goal({ targetMonth: null }), NOW)).toBeNull();
+    });
 });
 
 describe("averageMonthlySurplus", () => {
@@ -43,7 +55,7 @@ describe("assessGoalFeasibility", () => {
         const r = assessGoalFeasibility(base);
         expect(r).toMatchObject({ monthly: 1700, fits: false, shortfall: 1200 });
         expect(r.suggestions[0]).toEqual({ kind: "budget", budgetId: "b1", name: "Mercado", excess: 100 });
-        expect(r.suggestions[r.suggestions.length - 1]).toEqual({ kind: "date", monthKey: "2027-03" });
+        expect(r.suggestions[r.suggestions.length - 1]).toEqual({ kind: "date", monthKey: "2027-02" });
         expect(r.suggestions.length).toBeLessThanOrEqual(3);
     });
     it("sobra <= 0 não sugere data", () => {

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLedgerEntriesForPaidTransaction, normalizeCreditCardInvoice, normalizePlanningState, toTransactionList } from "../../../context/finance/financeCore";
 import { fixtureCard, fixtureGroup, fixtureSnapshot, fixtureTransaction, fixtureWallet } from "../../../context/finance/financeTestFixtures";
-import { buildTimelineProjection, resolvePlanningMonthKey } from "./planningTimelineUtils";
+import type { Transaction } from "../../../context/FinanceContext";
+import type { InheritedExpenseItem } from "./planningTimelineTypes";
+import { buildTimelineProjection, remainingBudgetAmount, resolvePlanningMonthKey } from "./planningTimelineUtils";
 
 afterEach(() => vi.useRealTimers());
 
@@ -137,5 +139,24 @@ describe("horizonte de links do Planejamento", () => {
             wishItems: [], planning: fixtureSnapshot().planning, monthsToShow: 3, pinnedMonthKey: "9999-12",
         });
         expect(projection.months).toHaveLength(120);
+    });
+});
+
+describe("remainingBudgetAmount", () => {
+    const spending = (id: string, value: number, invoiceId: string | null = null) => ({ id, value, invoiceId }) as Transaction;
+    const item = (overrides: Partial<InheritedExpenseItem>): InheritedExpenseItem => ({ id: "x", source: "transaction", label: "", amount: 0, iconName: null, isDisabled: false, ...overrides });
+
+    it("abate do teto só as despesas do orçamento ativas no mês, inclusive as que caem numa fatura ativa", () => {
+        const inherited = [
+            item({ transactionId: "mercado-1" }),
+            item({ transactionId: "mercado-2", isDisabled: true }),
+            item({ source: "invoice", invoiceId: "fatura-mar" }),
+        ];
+        const result = remainingBudgetAmount(600, [spending("mercado-1", 150), spending("mercado-2", 80), spending("cartao", 120.5, "fatura-mar"), spending("fora", 999)], inherited);
+        expect(result).toBe(329.5);
+    });
+
+    it("não fica negativo quando as despesas passam do teto", () => {
+        expect(remainingBudgetAmount(100, [spending("a", 150)], [item({ transactionId: "a" })])).toBe(0);
     });
 });

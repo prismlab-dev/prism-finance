@@ -1,9 +1,9 @@
 import { DEFAULT_BENEFICIARY_NAME } from "../domainConstants";
-import type { Beneficiary, Category, Tag, WishItem } from "../domainTypes";
+import type { Beneficiary, Category, GoalMovement, Tag, WishItem } from "../domainTypes";
 import { asBeneficiaryType, asCategoryType } from "../enumNormalization";
-import { asBoolean, asDateTimeString, asNullableString, asNumber, asSortOrder, asString, getNowIso } from "../valueNormalization";
+import { asArray, asBoolean, asDateTimeString, asNullableString, asNumber, asSortOrder, asString, getNowIso } from "../valueNormalization";
 import { normalizeCategoryIconName } from "../../../lib/categoryIcons";
-import { roundToCents } from "../../../lib/primitives";
+import { isRecord, roundToCents } from "../../../lib/primitives";
 import { normalizeWishItemPriority } from "../../../lib/wishlistPriority";
 
 export interface BeneficiaryInput extends Partial<Beneficiary> {
@@ -81,11 +81,16 @@ export function normalizeWishItem(wishItem: WishItemInput): WishItem {
         isActive: asBoolean(wishItem.isActive, true),
         createdAt: asDateTimeString(wishItem.createdAt, getNowIso()),
         targetMonth: wishItem.targetMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(wishItem.targetMonth) ? wishItem.targetMonth : null,
-        walletId: asNullableString(wishItem.walletId, null),
+        startMonth: wishItem.startMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(wishItem.startMonth) ? wishItem.startMonth : null,
         status: wishItem.status === "completed" ? "completed" : "active",
         completedAt: asNullableString(wishItem.completedAt, null),
         paidAmount: typeof wishItem.paidAmount === "number" && Number.isFinite(wishItem.paidAmount) ? roundToCents(wishItem.paidAmount) : null,
         completionTransactionId: asNullableString(wishItem.completionTransactionId, null),
         countsInHeader: typeof wishItem.countsInHeader === "boolean" ? wishItem.countsInHeader : null,
+        movements: asArray(wishItem.movements).flatMap((movement): GoalMovement[] =>
+            isRecord(movement) && typeof movement.id === "string" && typeof movement.walletId === "string" && typeof movement.date === "string"
+                ? [{ id: movement.id, walletId: movement.walletId, amount: roundToCents(asNumber(movement.amount, 0)), date: movement.date, note: asNullableString(movement.note, null) }]
+                : [],
+        ),
     };
 }

@@ -1,6 +1,5 @@
-import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, CalendarClock, CreditCard as CreditCardIcon, Gift, Gauge, Search, Users } from "lucide-react";
+import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, CalendarClock, CreditCard as CreditCardIcon, Gift, Gauge, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import type { WishItem } from "../../../context/FinanceContext";
 import type { BudgetProjectionItem, IncomeItem, InheritedExpenseItem, MonthProjection, PlanningPanel, SimulatedExpenseItem, SimulatedIncomeItem } from "./planningTimelineTypes";
 import { IconTextField } from "../../transactions/IconTextField";
 import { PlanningDetailsHeader } from "./PlanningDetailsHeader";
@@ -15,7 +14,6 @@ interface PlanningDetailsAsideProps {
     selectedMonth: MonthProjection | null;
     fallbackMonth: MonthProjection | null;
     selectedPanel: PlanningPanel;
-    activeWishItems: WishItem[];
     onAddIncome: (month: MonthProjection) => void;
     onDeleteExpense: (expenseId: string) => void;
     onDeleteIncome: (income: SimulatedIncomeItem) => void;
@@ -30,7 +28,7 @@ interface PlanningDetailsAsideProps {
     onToggleIncome: (incomeId: string) => void;
     onToggleSimulatedIncome: (income: SimulatedIncomeItem) => void;
     onToggleInheritedExpense: (expenseId: string) => void;
-    onToggleWishlistSelection: (wishItemId: string) => void;
+    onToggleGoalProjection: (itemId: string) => void;
     budgetItems: BudgetProjectionItem[];
     onToggleBudget: (budgetId: string) => void;
 }
@@ -58,6 +56,7 @@ type PlanningProjectionContextTarget =
       }
     | {
           itemType: "wishlist";
+          itemId: string;
           wishItemId: string;
           isActive: boolean;
       };
@@ -80,10 +79,6 @@ function getPanelTitle(panel: PlanningPanel): string {
         return "Despesas";
     }
 
-    if (panel === "movements") {
-        return "Movimentações";
-    }
-
     return "Projeções";
 }
 
@@ -91,7 +86,6 @@ export function PlanningDetailsAside({
     selectedMonth,
     fallbackMonth,
     selectedPanel,
-    activeWishItems,
     onAddIncome,
     onDeleteExpense,
     onDeleteIncome,
@@ -106,7 +100,7 @@ export function PlanningDetailsAside({
     onToggleIncome,
     onToggleSimulatedIncome,
     onToggleInheritedExpense,
-    onToggleWishlistSelection,
+    onToggleGoalProjection,
     budgetItems,
     onToggleBudget,
 }: PlanningDetailsAsideProps) {
@@ -124,6 +118,7 @@ export function PlanningDetailsAside({
         const isActive = target.itemType === "wishlist" ? target.isActive : !target.item.isDisabled;
         const isNormalItem = target.itemType !== "wishlist" && target.variant === "normal";
         const isNormalExpenseInvoice = isNormalItem && target.itemType === "expense" && target.item.source === "invoice";
+        const isNormalTransfer = isNormalItem && target.item.source === "transfer";
         const invoiceItem = target.itemType === "expense" && target.variant === "normal" && target.item.source === "invoice" ? target.item : null;
         const isGhostInvoice = Boolean(invoiceItem?.movedToMonthKey);
         const isMovedInvoice = isGhostInvoice || (invoiceItem?.dueMonthKey !== undefined && invoiceItem.dueMonthKey !== selectedMonth?.monthKey);
@@ -138,9 +133,11 @@ export function PlanningDetailsAside({
             editLabel: isNormalItem
                 ? isNormalExpenseInvoice
                     ? "Abrir fatura"
-                    : target.itemType === "income"
-                      ? "Abrir receita"
-                      : "Abrir despesa"
+                    : isNormalTransfer
+                      ? "Abrir transferência"
+                      : target.itemType === "income"
+                        ? "Abrir receita"
+                        : "Abrir despesa"
                 : undefined,
         });
     }, [contextMenuState, selectedMonth?.monthKey]);
@@ -156,7 +153,7 @@ export function PlanningDetailsAside({
     const handleProjectionContextMenu = (event: MouseEvent, target: PlanningProjectionContextTarget) => {
         event.preventDefault();
         setContextMenuState({
-            itemId: target.itemType === "wishlist" ? target.wishItemId : target.item.id,
+            itemId: target.itemType === "wishlist" ? target.itemId : target.item.id,
             target,
             x: event.clientX,
             y: event.clientY,
@@ -234,7 +231,7 @@ export function PlanningDetailsAside({
         }
 
         if (action.id === "toggle") {
-            onToggleWishlistSelection(target.wishItemId);
+            onToggleGoalProjection(target.itemId);
             return;
         }
 
@@ -253,7 +250,7 @@ export function PlanningDetailsAside({
         const movedInvoiceItems = selectedMonth.movedInvoiceItems.filter((item) => matchesSearch(item.label));
         const simulatedIncomeItems = selectedMonth.simulatedIncomeItems.filter((item) => matchesSearch(item.label));
         const simulatedExpenseItems = selectedMonth.simulatedExpenseItems.filter((item) => matchesSearch(item.description));
-        const wishItems = activeWishItems.filter((item) => matchesSearch(item.description.trim() || "Meta"));
+        const goalItems = selectedMonth.goalItems.filter((item) => matchesSearch(item.label));
         const visibleBudgetItems = budgetItems.filter((item) => matchesSearch(item.label));
         const activeBudgetIds = new Set(selectedMonth.budgetExpenseItems.map((item) => item.budgetId));
         const noResults = normalizedQuery ? <EmptyState variant="dashed">Nada encontrado para “{searchQuery.trim()}”.</EmptyState> : null;
@@ -271,6 +268,7 @@ export function PlanningDetailsAside({
                             amount={item.amount}
                             iconName={item.iconName}
                             iconTone="income"
+                            customIcon={item.source === "transfer" ? ArrowRightLeft : undefined}
                             active={!item.isDisabled}
                             onToggle={onToggleIncome}
                             onContextMenu={(event) =>
@@ -301,7 +299,7 @@ export function PlanningDetailsAside({
                             iconTone="expense"
                             active={!item.isDisabled}
                             onToggle={onToggleInheritedExpense}
-                            customIcon={item.source === "invoice" ? CreditCardIcon : undefined}
+                            customIcon={item.source === "invoice" ? CreditCardIcon : item.source === "transfer" ? ArrowRightLeft : undefined}
                             onContextMenu={(event) =>
                                 handleProjectionContextMenu(event, {
                                     itemType: "expense",
@@ -333,43 +331,10 @@ export function PlanningDetailsAside({
             );
         }
 
-        if (selectedPanel === "movements") {
-            const sections = [
-                { kind: "transfer", title: "Transferências" },
-                { kind: "team_settlement", title: "Acertos de equipe" },
-            ] as const;
-            const movementItems = selectedMonth.movementItems.filter((item) => matchesSearch(item.label));
-            return (
-                <>
-                    {selectedMonth.movementItems.length > 0 && movementItems.length === 0 ? noResults : null}
-                    {selectedMonth.movementItems.length === 0 ? <EmptyState variant="dashed">Nenhuma transferência ou acerto neste mês.</EmptyState> : null}
-                    {sections.map(({ kind, title }) => {
-                        const items = movementItems.filter((item) => item.kind === kind);
-                        return items.length > 0 ? (
-                            <PlanningDetailsSection key={kind} title={title} tone="neutral">
-                                {items.map((item) => (
-                                    <PlanningListRow
-                                        key={item.id}
-                                        label={item.label}
-                                        amount={item.amount}
-                                        iconName={null}
-                                        iconTone="neutral"
-                                        customIcon={kind === "transfer" ? ArrowRightLeft : Users}
-                                        valueClassName={item.amount < 0 ? "text-red-200" : "text-emerald-200"}
-                                        onClick={() => onOpenTransaction(item.transactionId)}
-                                    />
-                                ))}
-                            </PlanningDetailsSection>
-                        ) : null;
-                    })}
-                </>
-            );
-        }
-
-        const hasProjectionItems = selectedMonth.simulatedIncomeItems.length + selectedMonth.simulatedExpenseItems.length + activeWishItems.length + budgetItems.length > 0;
+        const hasProjectionItems = selectedMonth.simulatedIncomeItems.length + selectedMonth.simulatedExpenseItems.length + selectedMonth.goalItems.length + budgetItems.length > 0;
         const hasSimulatedIncomes = simulatedIncomeItems.length > 0;
         const hasSimulatedExpenses = simulatedExpenseItems.length > 0;
-        const hasWishlistItems = wishItems.length > 0;
+        const hasWishlistItems = goalItems.length > 0;
         const hasBudgetItems = visibleBudgetItems.length > 0;
 
         return (
@@ -432,28 +397,20 @@ export function PlanningDetailsAside({
 
                 {hasWishlistItems ? (
                     <PlanningDetailsSection title="Metas" tone="wishlist">
-                        {wishItems.map((item) => {
-                            return (
-                                <PlanningToggleRow
-                                    key={item.id}
-                                    toggleId={item.id}
-                                    label={item.description.trim() || "Meta"}
-                                    amount={item.value}
-                                    iconName={null}
-                                    iconTone="wishlist"
-                                    customIcon={Gift}
-                                    active={item.targetMonth === selectedMonth.monthKey}
-                                    onToggle={onToggleWishlistSelection}
-                                    onContextMenu={(event) =>
-                                        handleProjectionContextMenu(event, {
-                                            itemType: "wishlist",
-                                            wishItemId: item.id,
-                                            isActive: item.targetMonth === selectedMonth.monthKey,
-                                        })
-                                    }
-                                />
-                            );
-                        })}
+                        {goalItems.map((item) => (
+                            <PlanningToggleRow
+                                key={item.id}
+                                toggleId={item.id}
+                                label={`${item.label} · ${item.kind === "expected" ? "previsto" : item.amount < 0 ? "retirado" : "guardado"}`}
+                                amount={item.amount}
+                                iconName={null}
+                                iconTone="wishlist"
+                                customIcon={Gift}
+                                active={!item.isDisabled}
+                                onToggle={onToggleGoalProjection}
+                                onContextMenu={(event) => handleProjectionContextMenu(event, { itemType: "wishlist", itemId: item.id, wishItemId: item.wishItemId, isActive: !item.isDisabled })}
+                            />
+                        ))}
                     </PlanningDetailsSection>
                 ) : null}
 

@@ -9,7 +9,6 @@ import { MultiSelectCombobox } from "./MultiSelectCombobox";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "./SingleSelectCombobox";
 import { TransactionDetailsField } from "./TransactionDetailsField";
 import { TransactionFieldIcon } from "./TransactionFieldIcon";
-import { TransactionGoalField } from "./TransactionGoalField";
 import { StatusField, TagOptionContent, WalletOptionContent } from "./TransactionFormParts";
 import type { TransactionFormTab } from "./TransactionFormTabs";
 import { FIELD_ICON_TRIGGER_CLASS } from "./transactionForm.constants";
@@ -94,7 +93,6 @@ export function TransferForm({ prefill, transaction, activeTab = "simple" }: Tra
                                 <div className="hidden h-[50px] items-center justify-center text-white/45 md:flex"><ArrowRight size={18} /></div>
                                 <SingleSelectCombobox hideLabel label="Entra em" value={form.destinationWalletId ?? ""} placeholder="Selecione o destino" emptyMessage="Nenhuma carteira encontrada." options={destinationWalletOptions} onChange={form.setDestinationWalletId} renderOptionContent={(option) => <WalletOptionContent option={option} />} disabled={submitting} />
                             </div>
-                            <TransactionGoalField walletIds={[form.sourceWalletId, form.destinationWalletId]} value={form.goalId} onChange={form.setGoalId} savedGoalId={transaction?.goalId} disabled={submitting} />
                             <IconTextField ariaLabel="Descrição" placeholder="Descrição da transferência" value={form.description} onChange={form.setDescription} disabled={submitting} maxLength={160} />
                         </section>
                     ) : (

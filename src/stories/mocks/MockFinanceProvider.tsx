@@ -9,6 +9,8 @@ import {
     FinanceFamilyContext,
     FinanceFavoriteCreditCardContext,
     FinanceFavoriteWalletContext,
+    FinanceGoalBalancesContext,
+    FinanceGoalSettingsContext,
     FinanceLedgerEntriesContext,
     FinancePlanningContext,
     FinanceSessionContext,
@@ -58,7 +60,9 @@ const SYNC: FinanceSyncValue = {
     retryLoad: () => undefined,
 };
 
-/** Alimenta os 21 contextos financeiros com dados fictícios (sem Supabase). */
+const SAMPLE_GOAL_BALANCES = new Map(SAMPLE_SNAPSHOT.goalBalances.map((item) => [item.goalId, item]));
+
+/** Alimenta os contextos financeiros com dados fictícios (sem Supabase). */
 export function MockFinanceProvider({ children, sync = SYNC }: { children: ReactNode; sync?: FinanceSyncValue }) {
     const session = useMemo<FinanceSessionValue>(
         () => ({ user: SAMPLE_USER, profile: SAMPLE_PROFILE, loading: false, family: SAMPLE_FAMILY, profileVersion: 1 }),
@@ -91,7 +95,11 @@ export function MockFinanceProvider({ children, sync = SYNC }: { children: React
                                                                             <FinancePlanningContext.Provider value={s.planning}>
                                                                                 <FinanceSummaryContext.Provider value={summary}>
                                                                                     <FinanceActionsContext.Provider value={actionsProxy}>
-                                                                                        <FinanceSyncContext.Provider value={sync}>{children}</FinanceSyncContext.Provider>
+                                                                                        <FinanceGoalBalancesContext.Provider value={SAMPLE_GOAL_BALANCES}>
+                                                                                            <FinanceGoalSettingsContext.Provider value={s.goalSettings}>
+                                                                                                <FinanceSyncContext.Provider value={sync}>{children}</FinanceSyncContext.Provider>
+                                                                                            </FinanceGoalSettingsContext.Provider>
+                                                                                        </FinanceGoalBalancesContext.Provider>
                                                                                     </FinanceActionsContext.Provider>
                                                                                 </FinanceSummaryContext.Provider>
                                                                             </FinancePlanningContext.Provider>

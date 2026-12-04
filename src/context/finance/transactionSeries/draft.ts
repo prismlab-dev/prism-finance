@@ -85,13 +85,6 @@ export function resolveDraft(snapshot: FinanceSnapshot, selected: StoredTransact
     return { amount, scheduledDate, status, title, notes, categoryId, beneficiaryId, sourceWalletId, destinationWalletId, creditCardId, invoiceId, commitment, tagIds, goalId };
 }
 
-/** Uma meta só vale em linhas que tocam a carteira dela; o banco rejeitaria (GOAL_WALLET_MISMATCH). */
-export function goalIdForWallets(snapshot: FinanceSnapshot, goalId: string | null, sourceWalletId: string | null, destinationWalletId: string | null): string | null {
-    if (!goalId) return null;
-    const walletId = snapshot.wishItems.find((goal) => goal.id === goalId)?.walletId;
-    return walletId && (walletId === sourceWalletId || walletId === destinationWalletId) ? goalId : null;
-}
-
 /** Com `changes`, só os campos alterados chegam ao grupo; o resto pode ser sobrescrita da parcela aberta. */
 export function buildPatchedMetadataGroup(snapshot: FinanceSnapshot, group: TransactionGroup, resolved: ResolvedDraft, changes?: TransactionDraft): TransactionGroup {
     const category = !changes || changes.categoryId !== undefined ? snapshot.categories.find((item) => item.id === resolved.categoryId) ?? null : null;

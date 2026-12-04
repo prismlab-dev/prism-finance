@@ -222,13 +222,34 @@ export interface WishItem {
     createdAt: string;
     /** Mês alvo (yyyy-MM); null = sem mês planejado. */
     targetMonth: string | null;
-    walletId: string | null;
+    /** Mês em que começa a guardar (yyyy-MM); null = mês em que a meta foi criada. */
+    startMonth: string | null;
     status: "active" | "completed";
     completedAt: string | null;
     paidAmount: number | null;
     completionTransactionId: string | null;
     /** null = segue a regra global de `GoalSettings.headerBalanceMode`. */
     countsInHeader: boolean | null;
+    /** Reservas (+) e devoluções (−) de saldo de carteiras para a meta, sem transação. */
+    movements: GoalMovement[];
+}
+
+/** Um movimento de dinheiro da meta numa carteira: reserva (+) ou devolução (−). */
+export interface GoalMovement {
+    id: string;
+    walletId: string;
+    amount: number;
+    /** yyyy-MM-dd */
+    date: string;
+    note: string | null;
+}
+
+/** Quanto da meta está em uma carteira, já com o desconto automático. */
+export interface GoalWalletBalance {
+    walletId: string;
+    reserved: number;
+    deducted: number;
+    balance: number;
 }
 
 /** Projeção somente leitura calculada no Postgres; o cliente nunca a envia. */
@@ -237,6 +258,7 @@ export interface GoalBalance {
     taggedNet: number;
     autoDeducted: number;
     balance: number;
+    wallets: GoalWalletBalance[];
 }
 
 export interface GoalSettings {
@@ -317,6 +339,8 @@ export interface PlanningState {
     disabledIncomeIds: string[];
     disabledSimulatedExpenseIds: string[];
     disabledSimulatedIncomeIds: string[];
+    /** Linhas de meta nas projeções com o padrão invertido: "previsto" vem desligado, "guardado" vem ligado. */
+    toggledGoalProjectionIds: string[];
     /** Orçamentos cujo teto entra na projeção, como `${monthKey}:${budgetId}`. */
     simulatedBudgetMonths: string[];
     /** Mês (yyyy-MM) em que o planejamento cobra a fatura, por id da fatura; ausente = mês do vencimento. */

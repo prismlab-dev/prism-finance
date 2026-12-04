@@ -1,6 +1,4 @@
 import type { FinanceSnapshot, StoredTransaction } from "../domainTypes";
-import { resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId } from "../financeCore";
-import { goalIdForWallets } from "../transactionSeries/draft";
 import { isOccurrenceInRule, occurrenceDate, projectOccurrences } from "./projectOccurrences";
 
 /** Resolve against the current rule so a stale tab cannot resurrect an ended occurrence. */
@@ -33,10 +31,7 @@ export function materializeOccurrence(snapshot: FinanceSnapshot, transactionId: 
     };
 }
 
-/** The rule's goal may have moved wallets since the series was edited; the database would reject the tag. */
-export function withValidGoal(snapshot: FinanceSnapshot, transaction: StoredTransaction): StoredTransaction {
-    const group = snapshot.transactionGroups.find((item) => item.id === transaction.groupId);
-    if (!transaction.goalId || !group) return transaction;
-    const goalId = goalIdForWallets(snapshot, transaction.goalId, resolveTransactionSourceWalletId(transaction, group), resolveTransactionDestinationWalletId(transaction, group));
-    return goalId === transaction.goalId ? transaction : { ...transaction, goalId };
+/** Goals no longer tag transactions (054); a rule saved with one drops it. */
+export function withValidGoal(_snapshot: FinanceSnapshot, transaction: StoredTransaction): StoredTransaction {
+    return transaction.goalId ? { ...transaction, goalId: null } : transaction;
 }

@@ -24,11 +24,10 @@ export function GoalsSettingsTab() {
     const goals = useFinanceWishItems();
     const { updateGoalSettings } = useFinanceActions();
 
-    // A dedução só alcança metas com carteira.
     const goalOptions = useMemo(
         () =>
             goals
-                .filter((goal) => goal.status === "active" && goal.walletId !== null)
+                .filter((goal) => goal.status === "active")
                 .map((goal) => ({ id: goal.id, label: goal.description || "Sem nome", searchText: goal.description })),
         [goals],
     );

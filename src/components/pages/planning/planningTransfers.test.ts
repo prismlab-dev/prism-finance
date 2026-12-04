@@ -69,6 +69,7 @@ function makePlanningState(): PlanningState {
         disabledIncomeIds: [],
         disabledSimulatedExpenseIds: [],
         disabledSimulatedIncomeIds: [],
+        toggledGoalProjectionIds: [],
         simulatedBudgetMonths: [],
         invoiceMonthOverrides: {},
         timelineSelectedWalletIds: [],
@@ -106,52 +107,43 @@ describe("transferências no planejamento mensal", () => {
     const sourceWallet = makeWallet(SOURCE_WALLET_ID, "Origem");
     const destinationWallet = makeWallet(DESTINATION_WALLET_ID, "Destino");
 
-    it("mostra a saída da carteira de origem em movimentações, fora das despesas", () => {
+    it("mostra uma despesa na carteira de origem", () => {
         const month = projectTransfer([sourceWallet], [SOURCE_WALLET_ID]);
 
         expect(month.originalIncome).toBe(0);
-        expect(month.inheritedExpenses).toBe(0);
-        expect(month.movementNet).toBe(-250);
+        expect(month.inheritedExpenses).toBe(250);
         expect(month.originalMonthBalance).toBe(-250);
-        expect(month.currentMonthBalance).toBe(-250);
-        expect(month.movementItems).toMatchObject([{ id: "transfer-out:transfer-1", kind: "transfer", amount: -250 }]);
+        expect(month.inheritedItems).toMatchObject([
+            {
+                id: "transfer:transfer-1",
+                source: "transfer",
+                iconName: "arrow-right-left",
+            },
+        ]);
     });
 
-    it("mostra a entrada na carteira de destino em movimentações, fora das receitas", () => {
+    it("mostra uma receita na carteira de destino", () => {
         const month = projectTransfer([destinationWallet], [DESTINATION_WALLET_ID]);
 
-        expect(month.originalIncome).toBe(0);
+        expect(month.originalIncome).toBe(250);
         expect(month.inheritedExpenses).toBe(0);
         expect(month.originalMonthBalance).toBe(250);
-        expect(month.movementItems).toMatchObject([{ id: "transfer-in:transfer-1", kind: "transfer", amount: 250 }]);
+        expect(month.incomeItems).toMatchObject([
+            {
+                id: "income-transfer:transfer-1",
+                source: "transfer",
+                iconName: "arrow-right-left",
+            },
+        ]);
     });
 
     it("exibe os dois lados sem alterar o saldo quando ambas as carteiras estão selecionadas", () => {
         const month = projectTransfer([sourceWallet, destinationWallet], [SOURCE_WALLET_ID, DESTINATION_WALLET_ID]);
 
-        expect(month.originalIncome).toBe(0);
-        expect(month.inheritedExpenses).toBe(0);
-        expect(month.movementNet).toBe(0);
+        expect(month.originalIncome).toBe(250);
+        expect(month.inheritedExpenses).toBe(250);
         expect(month.originalMonthBalance).toBe(0);
-        expect(month.movementItems).toHaveLength(2);
-    });
-
-    it("separa acertos de equipe das receitas, mantendo o efeito no saldo", () => {
-        const monthKey = getCurrentMonthKey();
-        const settlement: Transaction = { ...makeTransfer(monthKey), id: "settlement", type: "income", destinationWalletId: null, systemKind: "team_settlement", value: 40 };
-        const month = buildTimelineProjection({
-            wallets: [sourceWallet],
-            creditCards: [],
-            creditCardInvoices: [],
-            transactions: [settlement],
-            ledgerEntries: [],
-            wishItems: [],
-            planning: makePlanningState(),
-            monthsToShow: 3,
-        }).months[0];
-
-        expect(month.originalIncome).toBe(0);
-        expect(month.movementItems).toMatchObject([{ id: "team-settlement:settlement", kind: "team_settlement", amount: 40 }]);
-        expect(month.originalMonthBalance).toBe(40);
+        expect(month.incomeItems).toHaveLength(1);
+        expect(month.inheritedItems).toHaveLength(1);
     });
 });

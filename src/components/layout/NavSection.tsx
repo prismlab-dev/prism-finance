@@ -4,13 +4,14 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { getPathForPage, usePage } from "../../context/PageContext";
 import { BudgetNavSubitems } from "./BudgetNavSubitems";
+import { GoalNavSubitems } from "./GoalNavSubitems";
 import { APP_NAVIGATION_ITEMS, REGISTRY_NAVIGATION_SUBITEMS, TRANSACTION_NAVIGATION_SUBITEMS, normalizeNavigationPage } from "./appNavigation";
 import { NavSubitems } from "./NavSubitems";
 import { StatementNavSubitems } from "./StatementNavSubitems";
 import { TeamNavItem } from "./TeamNavItem";
 
 const COLLAPSED_STORAGE_KEY = "prism:nav-collapsed";
-const PAGES_WITH_SUBITEMS = new Set(["transactions", "statement", "budgets", "registry"]);
+const PAGES_WITH_SUBITEMS = new Set(["transactions", "statement", "budgets", "goals", "registry"]);
 
 function readCollapsedPages(): string[] {
     try {
@@ -136,6 +137,12 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                     {page === "budgets" ? (
                                         <BudgetNavSubitems
                                             indicatorLayoutId={`${indicatorLayoutId}-budgets`}
+                                            compactAtLaptop={compactAtLaptop}
+                                            onNavigate={onNavigate}
+                                        />
+                                    ) : page === "goals" ? (
+                                        <GoalNavSubitems
+                                            indicatorLayoutId={`${indicatorLayoutId}-goals`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
                                         />

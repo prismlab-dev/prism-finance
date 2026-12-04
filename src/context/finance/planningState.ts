@@ -157,6 +157,7 @@ export function normalizePlanningState(rawPlanning: unknown): PlanningState {
         disabledIncomeIds: normalizeIdList(rawPlanning.disabledIncomeIds),
         disabledSimulatedExpenseIds: normalizeIdList(rawPlanning.disabledSimulatedExpenseIds, (id) => expensesById.has(id)),
         disabledSimulatedIncomeIds: normalizeIdList(rawPlanning.disabledSimulatedIncomeIds, (id) => incomesById.has(id)),
+        toggledGoalProjectionIds: normalizeIdList(rawPlanning.toggledGoalProjectionIds),
         simulatedBudgetMonths: normalizeIdList(rawPlanning.simulatedBudgetMonths),
         invoiceMonthOverrides: normalizeInvoiceMonthOverrides(rawPlanning.invoiceMonthOverrides),
         timelineSelectedWalletIds: normalizeIdList(rawPlanning.timelineSelectedWalletIds),
@@ -184,7 +185,19 @@ export function normalizeGoalSettings(raw: unknown): GoalSettings {
 export function normalizeGoalBalances(raw: unknown): GoalBalance[] {
     return asArray(raw).flatMap((item) =>
         isRecord(item) && typeof item.goalId === "string"
-            ? [{ goalId: item.goalId, taggedNet: asNumber(item.taggedNet, 0), autoDeducted: asNumber(item.autoDeducted, 0), balance: asNumber(item.balance, 0) }]
+            ? [
+                  {
+                      goalId: item.goalId,
+                      taggedNet: asNumber(item.taggedNet, 0),
+                      autoDeducted: asNumber(item.autoDeducted, 0),
+                      balance: asNumber(item.balance, 0),
+                      wallets: asArray(item.wallets).flatMap((entry) =>
+                          isRecord(entry) && typeof entry.walletId === "string"
+                              ? [{ walletId: entry.walletId, reserved: asNumber(entry.reserved, 0), deducted: asNumber(entry.deducted, 0), balance: asNumber(entry.balance, 0) }]
+                              : [],
+                      ),
+                  },
+              ]
             : [],
     );
 }

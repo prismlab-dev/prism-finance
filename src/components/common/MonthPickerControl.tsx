@@ -75,7 +75,7 @@ export function MonthPickerControl({ selectedMonth, onMonthChange, formatMonthLa
                 isOpen={isOpen}
                 overlayWidth={240}
                 align="center"
-                surface="glass" className="p-2.5"
+                surface="solid" className="p-2"
             >
                 <MonthGridPanel
                     selectedMonth={selectedMonth}

@@ -35,9 +35,29 @@ function isRealized(transaction: Transaction): boolean {
     return Boolean(transaction.creditCardId) && transaction.commitment !== "forecast" && transaction.status !== "cancelled" && transaction.status !== "skipped";
 }
 
+/** Mês em que a meta começa a guardar: o escolhido ou o mês em que foi criada. */
+export function goalStartMonth(goal: Pick<WishItem, "startMonth" | "createdAt">): string {
+    return goal.startMonth ?? goal.createdAt.slice(0, 7);
+}
+
+/** Primeiro mês com parcela: o início da meta, ou o mês atual se ela já começou. */
+export function firstSavingMonth(goal: Pick<WishItem, "startMonth" | "createdAt">, currentMonthKey: string): string {
+    const start = goalStartMonth(goal);
+    return start > currentMonthKey ? start : currentMonthKey;
+}
+
+/** Fração do alvo que deveria estar guardada ao fim do mês atual, num ritmo linear do início ao mês alvo (inclusive). */
+export function expectedProgress(goal: Pick<WishItem, "startMonth" | "createdAt" | "targetMonth">, currentMonthKey: string): number | null {
+    if (!goal.targetMonth) return null;
+    const start = monthIndex(goalStartMonth(goal));
+    const total = Math.max(1, monthIndex(goal.targetMonth) - start + 1);
+    return Math.min(1, Math.max(0, (monthIndex(currentMonthKey) - start + 1) / total));
+}
+
 export function monthlyNeeded(goal: WishItem, balance: number, currentMonthKey: string): number | null {
     if (!goal.targetMonth) return null;
-    const months = Math.max(1, monthIndex(goal.targetMonth) - monthIndex(currentMonthKey));
+    // Conta o mês final: de Mar a Mai são 3 parcelas (Mar, Abr, Mai).
+    const months = Math.max(1, monthIndex(goal.targetMonth) - monthIndex(firstSavingMonth(goal, currentMonthKey)) + 1);
     return cents(Math.max(0, goal.value - balance) / months);
 }
 
@@ -100,14 +120,15 @@ export function assessGoalFeasibility(input: {
     const monthly = monthlyNeeded(goal, balance, currentMonthKey);
     if (monthly === null) return { monthly, fits: true, shortfall: 0, suggestions: [] };
 
-    const shortfall = cents(Math.max(0, monthly + otherGoalsMonthly - surplus));
+    // Parte desta meta no que não cabe na sobra: nunca mais que a parcela dela (as outras metas ficam de fora).
+    const shortfall = cents(Math.min(monthly, Math.max(0, monthly + otherGoalsMonthly - surplus)));
     if (shortfall === 0) return { monthly, fits: true, shortfall, suggestions: [] };
 
     const suggestions: FeasibilitySuggestion[] = [...budgetSuggestions(budgets, transactions, categories, groups, currentMonthKey), ...categorySuggestions(transactions, currentMonthKey)].slice(0, MAX_SUGGESTIONS - 1);
     const available = surplus - otherGoalsMonthly;
     if (available > 0) {
         const months = Math.min(MAX_DATE_MONTHS, Math.max(1, Math.ceil(Math.max(0, goal.value - balance) / available - 1e-9)));
-        suggestions.push({ kind: "date", monthKey: shiftMonth(currentMonthKey, months) });
+        suggestions.push({ kind: "date", monthKey: shiftMonth(currentMonthKey, months - 1) });
     }
     return { monthly, fits: false, shortfall, suggestions };
 }

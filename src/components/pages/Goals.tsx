@@ -1,13 +1,20 @@
-import { Goal, Plus, UserRound } from "lucide-react";
+import { Goal, TriangleAlert, UserRound } from "lucide-react";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useModal } from "../../context/ModalContext";
+import { useFinanceCategories } from "../../context/finance/hooks";
 import { AddWishItem } from "../modal/AddWishItem";
+import { Button } from "../ui/Button";
 import { GoalCard } from "./goals/GoalCard";
 import { GoalCompleteModal } from "./goals/GoalCompleteModal";
+import { GoalDetailView } from "./goals/GoalDetailView";
 import { goalColor } from "./goals/goalFormat";
 import { GoalHistoryList } from "./goals/GoalHistoryList";
-import { GoalWalletSection } from "./goals/GoalWalletSection";
+import { GoalMoneyModal } from "./goals/GoalMoneyModal";
+import { GoalWalletsPanel } from "./goals/GoalWalletsPanel";
+import { GoalsOverviewPanel } from "./goals/GoalsOverviewPanel";
 import { GoalsToolbar } from "./goals/GoalsToolbar";
+import { formatCurrency, getCurrentMonthKey } from "./planning/planningTimelineUtils";
 import { useGoalsPage, type GoalSort, type GoalView } from "./goals/useGoalsPage";
 import { WishlistContextMenu, type WishlistContextMenuState } from "./wishlist/WishlistContextMenu";
 import { buildWishlistContextActions, type WishlistContextAction } from "./wishlist/wishlistContextActions";
@@ -15,10 +22,15 @@ import { useWishlistContextActionHandler } from "./wishlist/useWishlistContextAc
 import { WishlistItemCard } from "./wishlist/WishlistItemCard";
 import { useWishlistTabs } from "./wishlist/useWishlistTabs";
 
-const GRID_CLASS = "grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
+const GRID_CLASS = "grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
 
-function SectionTitle({ children }: { children: ReactNode }) {
-    return <h2 className="text-sm font-medium text-white/60">{children}</h2>;
+function SectionTitle({ children, count }: { children: ReactNode; count: number }) {
+    return (
+        <h2 className="flex items-center gap-2 text-sm font-medium text-white">
+            {children}
+            <span className="rounded-full border border-white/[0.08] bg-white/[0.06] px-2 py-px text-[11px] font-medium tabular-nums text-white/55">{count}</span>
+        </h2>
+    );
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
@@ -38,14 +50,35 @@ export function GoalsPage() {
     const [sort, setSort] = useState<GoalSort>("price");
     const [menu, setMenu] = useState<WishlistContextMenuState | null>(null);
     const handleContextAction = useWishlistContextActionHandler();
-    const { walletSections, wishes, completed } = useGoalsPage(searchTerm, sort);
+    const { walletSections, saving, wishes, completed, surplus, totalMonthly } = useGoalsPage(searchTerm, sort);
     const { openModal } = useModal();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { goalId } = useParams<{ goalId?: string }>();
+    const listPath = location.pathname.startsWith("/goals") ? "/goals" : "/metas";
+    const categories = useFinanceCategories();
+    // Cor da meta = cor da categoria (ou da categoria pai); a paleta só cobre categoria sem cor.
+    const coloredGoals = useMemo(() => {
+        const byId = new Map(categories.map((category) => [category.id, category]));
+        return [...saving, ...wishes].map((view, index) => {
+            const category = byId.get(view.goal.categoryId);
+            const parent = category?.parentId ? byId.get(category.parentId) : undefined;
+            return { view, color: category?.color ?? parent?.color ?? goalColor(index) };
+        });
+    }, [categories, saving, wishes]);
+    const colorById = useMemo(() => new Map(coloredGoals.map(({ view, color }) => [view.goal.id, color])), [coloredGoals]);
+    // Em andamento = tem prazo e ele ainda não passou; sem prazo ou vencida vai para a Lista de Desejos.
+    const currentMonthKey = getCurrentMonthKey();
+    const savingGoals = coloredGoals.filter(({ view }) => view.goal.targetMonth != null && view.goal.targetMonth >= currentMonthKey);
+    const visibleIds = new Set([...walletSections.flatMap((section) => section.visibleGoals), ...wishes].map((view) => view.goal.id));
+    const overdrawn = walletSections.filter((section) => section.free < 0);
     const isOwn = activeWishlist.owner.isCurrentUser;
     const isEmpty = walletSections.length === 0 && wishes.length === 0 && completed.length === 0;
     const menuGoal = menu ? wishItemById.get(menu.wishItemId) : undefined;
-    const ownItemById = useMemo(() => new Map((wishlistTabs.find((tab) => tab.owner.isCurrentUser)?.items ?? []).map((item) => [item.id, item])), [wishlistTabs]);
 
     const openEdit = (view: GoalView) => openModal(<AddWishItem mode="edit" wishItemId={view.goal.id} />);
+    const openGoal = (id: string) => navigate(`${listPath}/${id}`);
+    const openMoney = (view: GoalView, direction: "save" | "withdraw") => openModal(<GoalMoneyModal view={view} direction={direction} />);
     const openComplete = (view: GoalView) => openModal(<GoalCompleteModal view={view} />);
     const openMenu = (event: MouseEvent, view: GoalView) => {
         event.preventDefault();
@@ -55,6 +88,31 @@ export function GoalsPage() {
         setMenu(null);
         if (menuGoal) handleContextAction(menuGoal, action);
     };
+
+    if (goalId) {
+        const entry = coloredGoals.find(({ view }) => view.goal.id === goalId);
+        if (!entry) {
+            return (
+                <div className="flex min-h-full flex-col items-center justify-center gap-3 text-center">
+                    <p className="text-sm text-white/55">Esta meta não existe mais ou já foi concluída.</p>
+                    <Button variant="secondary" onClick={() => navigate(listPath)}>
+                        Voltar para metas
+                    </Button>
+                </div>
+            );
+        }
+        return (
+            <GoalDetailView
+                view={entry.view}
+                color={entry.color}
+                onBack={() => navigate(listPath)}
+                onEdit={() => openEdit(entry.view)}
+                onComplete={() => openComplete(entry.view)}
+                onSave={() => openMoney(entry.view, "save")}
+                onWithdraw={() => openMoney(entry.view, "withdraw")}
+            />
+        );
+    }
 
     return (
         <>
@@ -90,7 +148,7 @@ export function GoalsPage() {
                     </header>
                 ) : null}
 
-                <section className="flex flex-col gap-6">
+                <section className="flex flex-col">
                     {isOwn ? (
                         <GoalsToolbar
                             searchTerm={searchTerm}
@@ -98,14 +156,10 @@ export function GoalsPage() {
                             sort={sort}
                             onSortChange={setSort}
                             action={
-                                <button
-                                    type="button"
-                                    onClick={() => openModal(<AddWishItem />)}
-                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300/25 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-100 transition-colors hover:bg-emerald-500/16"
-                                >
-                                    <Plus size={14} />
-                                    Adicionar
-                                </button>
+                                <Button variant="solid" onClick={() => openModal(<AddWishItem />)} className="px-5">
+                                    <Goal size={14} strokeWidth={2.25} />
+                                    Nova meta
+                                </Button>
                             }
                         />
                     ) : null}
@@ -126,32 +180,43 @@ export function GoalsPage() {
                     ) : isEmpty ? (
                         <EmptyState>{searchTerm.trim() ? "Nenhuma meta encontrada para essa busca." : "Nenhuma meta salva ainda"}</EmptyState>
                     ) : (
-                        <>
-                            {walletSections.map((section) => (
-                                <GoalWalletSection key={section.wallet.id} section={section} itemById={ownItemById} onEdit={openEdit} onComplete={openComplete} onContextMenu={openMenu} />
-                            ))}
+                        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                            <div className="flex w-full flex-col gap-3 lg:sticky lg:top-4 lg:w-[24%] lg:min-w-72 lg:shrink-0">
+                                <GoalsOverviewPanel goals={savingGoals} surplus={surplus} totalMonthly={totalMonthly} free={walletSections.reduce((sum, section) => sum + Math.max(0, section.free), 0)} onOpen={openGoal} />
+                                <GoalWalletsPanel sections={walletSections} colorById={colorById} />
+                                {overdrawn.map((section) => (
+                                    <p key={section.wallet.id} role="alert" className="flex items-start gap-2 rounded-xl border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs text-red-100">
+                                        <TriangleAlert size={14} className="mt-px shrink-0" />
+                                        As metas de {section.wallet.name} somam {formatCurrency(-section.free)} a mais do que o saldo dela. Retire de uma meta ou guarde mais nela.
+                                    </p>
+                                ))}
+                            </div>
+                            <div className="flex min-w-0 flex-1 flex-col gap-6">
+                                {[
+                                    { key: "saving", title: "Em andamento", items: savingGoals, compact: false },
+                                    { key: "wishes", title: "Lista de Desejos", items: coloredGoals.filter(({ view }) => !savingGoals.some((item) => item.view === view)), compact: true },
+                                ].map((group) => {
+                                    const items = group.items.filter(({ view }) => visibleIds.has(view.goal.id));
+                                    return items.length > 0 ? (
+                                        <section key={group.key} className="flex flex-col gap-3">
+                                            <SectionTitle count={items.length}>{group.title}</SectionTitle>
+                                            <div className={GRID_CLASS}>
+                                                {items.map(({ view, color }, index) => (
+                                                    <GoalCard key={view.goal.id} view={view} color={color} index={index} compact={group.compact && view.reserved <= 0} onOpen={() => openGoal(view.goal.id)} onContextMenu={(event) => openMenu(event, view)} />
+                                                ))}
+                                            </div>
+                                        </section>
+                                    ) : null;
+                                })}
 
-                            {wishes.length > 0 ? (
-                                <section className="flex flex-col gap-3">
-                                    {walletSections.length > 0 ? <SectionTitle>Sem carteira</SectionTitle> : null}
-                                    <div className={GRID_CLASS}>
-                                        {wishes.map((view, index) => {
-                                            const item = ownItemById.get(view.goal.id);
-                                            return item ? (
-                                                <GoalCard key={view.goal.id} view={view} item={item} color={goalColor(index)} compact onEdit={() => openEdit(view)} onComplete={() => openComplete(view)} onContextMenu={(event) => openMenu(event, view)} />
-                                            ) : null;
-                                        })}
-                                    </div>
-                                </section>
-                            ) : null}
-
-                            {completed.length > 0 ? (
-                                <section className="flex flex-col gap-3">
-                                    <SectionTitle>Concluídas</SectionTitle>
-                                    <GoalHistoryList goals={completed} />
-                                </section>
-                            ) : null}
-                        </>
+                                {completed.length > 0 ? (
+                                    <section className="flex flex-col gap-3">
+                                        <SectionTitle count={completed.length}>Concluídas</SectionTitle>
+                                        <GoalHistoryList goals={completed} />
+                                    </section>
+                                ) : null}
+                            </div>
+                        </div>
                     )}
                 </section>
             </div>

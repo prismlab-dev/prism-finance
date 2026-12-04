@@ -1,10 +1,11 @@
 import { ArrowLeft, Layers, Pencil, Trash2 } from "lucide-react";
 import { useMemo } from "react";
-import { type Transaction, useFinanceCreditCardInvoices, useFinanceCreditCards, useFinanceWallets } from "../../../context/FinanceContext";
+import { type CreditCard, type Transaction, useFinanceCreditCardInvoices, useFinanceCreditCards, useFinanceWallets } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue, parseCreditCardInvoiceId, resolveCreditCardInvoiceCycle } from "../../../context/financeTypes";
 import { usePage } from "../../../context/PageContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { PlanningReportsPanel } from "../planning/PlanningReportsPanel";
+import { formatMonthLabel } from "../planning/planningReportsUtils";
 import { BudgetDetailHero } from "./BudgetDetailHero";
 import { BudgetEntriesTimeline } from "./BudgetEntriesTimeline";
 import { BudgetHistoryChart } from "./BudgetHistoryChart";
@@ -50,15 +51,27 @@ export function BudgetDetailView({ progress, name, iconName, color, monthKey, on
     const resolveSourceLabel = (transaction: Transaction) =>
         sourceNameById.get(transaction.paymentMethod === "credit_card" ? (transaction.creditCardId ?? "") : transaction.inWallet) ?? null;
 
+    const cardOf = (transaction: Transaction) => (transaction.paymentMethod === "credit_card" ? creditCards.find((item) => item.id === transaction.creditCardId) : undefined);
+    /** Mês de vencimento da fatura em que a compra no cartão caiu. */
+    const invoiceMonthOf = (transaction: Transaction, card: CreditCard) => {
+        const dueDate = creditCardInvoices.find((invoice) => invoice.id === transaction.invoiceId)?.dueDate;
+        return dueDate
+            ? getMonthKeyFromDateValue(dueDate)
+            : (parseCreditCardInvoiceId(transaction.invoiceId ?? "")?.cycleKey ?? resolveCreditCardInvoiceCycle(transaction.date, card.closingDay, card.dueDay).cycleKey);
+    };
+    const resolveInvoiceLabel = (transaction: Transaction) => {
+        const card = cardOf(transaction);
+        if (!card) return null;
+        const invoiceMonth = invoiceMonthOf(transaction, card);
+        // O ano só aparece quando a fatura não é do ano do mês aberto.
+        return `Fatura de ${formatMonthLabel(invoiceMonth, invoiceMonth.slice(0, 4) === monthKey.slice(0, 4) ? "MMMM" : "MMMM 'de' yyyy")}`;
+    };
+
     const openTransaction = (transaction: Transaction) => {
         // Gasto no cartão não aparece em Transações: ele vive na fatura.
-        const card = transaction.paymentMethod === "credit_card" ? creditCards.find((item) => item.id === transaction.creditCardId) : undefined;
+        const card = cardOf(transaction);
         if (card) {
-            const dueDate = creditCardInvoices.find((invoice) => invoice.id === transaction.invoiceId)?.dueDate;
-            const selectedMonth = dueDate
-                ? getMonthKeyFromDateValue(dueDate)
-                : (parseCreditCardInvoiceId(transaction.invoiceId ?? "")?.cycleKey ?? resolveCreditCardInvoiceCycle(transaction.date, card.closingDay, card.dueDay).cycleKey);
-            goToPage("statement", { page: "statement", selectedCardId: card.id, selectedMonth, highlightTransactionId: transaction.id });
+            goToPage("statement", { page: "statement", selectedCardId: card.id, selectedMonth: invoiceMonthOf(transaction, card), highlightTransactionId: transaction.id });
             return;
         }
         goToPage("transactions", {
@@ -111,7 +124,8 @@ export function BudgetDetailView({ progress, name, iconName, color, monthKey, on
                     {entries.length === 0 ? (
                         <EmptyState variant="soft" size="lg">Nenhuma despesa entrou neste orçamento no mês.</EmptyState>
                     ) : (
-                        <BudgetEntriesTimeline entries={entries} cap={budget.amount} color={color} resolveSourceLabel={resolveSourceLabel} budgetNameById={budgetNameById} onOpenTransaction={openTransaction} />
+                        <BudgetEntriesTimeline entries={entries} cap={budget.amount} color={color} resolveSourceLabel={resolveSourceLabel}
+                        resolveInvoiceLabel={resolveInvoiceLabel} budgetNameById={budgetNameById} onOpenTransaction={openTransaction} />
                     )}
                 </PlanningReportsPanel>
 

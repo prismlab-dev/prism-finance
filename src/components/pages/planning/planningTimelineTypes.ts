@@ -3,12 +3,12 @@ import type { PlanningSimulatedExpense } from "../../../context/FinanceContext";
 export type BalanceTone = "positive" | "tight" | "negative";
 export type ItemIconTone = "expense" | "income" | "wishlist" | "neutral";
 export type SimulatedIncomeSource = "simulated_income" | "legacy_override";
-export type PlanningPanel = "income" | "inherited_expenses" | "movements" | "projections";
+export type PlanningPanel = "income" | "inherited_expenses" | "projections";
 export type PlanningTab = "timeline" | "reports" | "budgets";
 
 export interface IncomeItem {
     id: string;
-    source: "transaction";
+    source: "transaction" | "transfer";
     transactionId: string;
     label: string;
     amount: number;
@@ -28,7 +28,7 @@ export interface SimulatedIncomeItem {
 
 export interface InheritedExpenseItem {
     id: string;
-    source: "transaction" | "invoice";
+    source: "transaction" | "transfer" | "invoice";
     transactionId?: string;
     invoiceId?: string;
     /** Mês de vencimento real da fatura (só para `source === "invoice"`). */
@@ -39,15 +39,6 @@ export interface InheritedExpenseItem {
     amount: number;
     iconName: string | null;
     isDisabled: boolean;
-}
-
-/** Transferência ou acerto de equipe: mexe no saldo, mas não é receita nem despesa. `amount` tem sinal. */
-export interface MovementItem {
-    id: string;
-    kind: "transfer" | "team_settlement";
-    transactionId: string;
-    label: string;
-    amount: number;
 }
 
 export interface MonthReality {
@@ -64,18 +55,17 @@ export interface MonthReality {
     inheritedItems: InheritedExpenseItem[];
     /** Faturas que vencem neste mês mas foram movidas para outro; só exibição, fora dos totais. */
     movedInvoiceItems: InheritedExpenseItem[];
-    movementItems: MovementItem[];
-    /** Soma de `movementItems`; entra no balanço do mês. */
-    movementNet: number;
 }
 
-export interface WishlistProjectionItem {
+/** Linha de meta nas projeções. `amount` positivo sai do saldo livre quando ativa. */
+export interface GoalProjectionItem {
     id: string;
     wishItemId: string;
-    monthKey: string;
+    /** previsto (quanto a meta pede no mês) ou guardado (o que de fato foi para ela). */
+    kind: "expected" | "saved";
     label: string;
     amount: number;
-    createdAt: string;
+    isDisabled: boolean;
 }
 
 export interface BudgetProjectionItem {
@@ -103,7 +93,7 @@ export interface MonthProjection extends MonthReality {
     currentIncome: number;
     simulatedExpenses: number;
     simulatedExpenseItems: SimulatedExpenseItem[];
-    wishlistExpenseItems: WishlistProjectionItem[];
+    goalItems: GoalProjectionItem[];
     budgetExpenseItems: BudgetProjectionItem[];
     originalMonthBalance: number;
     currentMonthBalance: number;

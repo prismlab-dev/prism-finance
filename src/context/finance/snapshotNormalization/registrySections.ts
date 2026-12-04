@@ -112,12 +112,13 @@ export function normalizeRawWishItems(raw: unknown, { userId, now }: RegistryCon
             isActive: asBoolean(rawWishItem.isActive, true),
             createdAt: asDateTimeString(rawWishItem.createdAt, now),
             targetMonth: asNullableString(rawWishItem.targetMonth, null),
-            walletId: asNullableString(rawWishItem.walletId, null),
+            startMonth: asNullableString(rawWishItem.startMonth, null),
             status: rawWishItem.status === "completed" ? "completed" : "active",
             completedAt: asNullableString(rawWishItem.completedAt, null),
             paidAmount: typeof rawWishItem.paidAmount === "number" ? rawWishItem.paidAmount : null,
             completionTransactionId: asNullableString(rawWishItem.completionTransactionId, null),
             countsInHeader: typeof rawWishItem.countsInHeader === "boolean" ? rawWishItem.countsInHeader : null,
+            movements: rawWishItem.movements as WishItem["movements"] | undefined,
         });
 
         const isValid = Boolean(wishItem.categoryId) && wishItem.value > 0 && Boolean(wishItem.description);

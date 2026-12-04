@@ -44,12 +44,12 @@ export function BudgetNavSubitems(props: BudgetNavSubitemsProps) {
 const RING_RADIUS = 5;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-function BudgetUsageRing({ percent }: { percent: number }) {
+export function BudgetUsageRing({ percent, title = "usado este mês" }: { percent: number; title?: string }) {
     const filled = Math.min(Math.max(percent, 0), 100) / 100;
 
     return (
         <svg viewBox="0 0 14 14" className="size-4 -rotate-90">
-            <title>{`${Math.round(percent)}% usado este mês`}</title>
+            <title>{`${Math.round(percent)}% ${title}`}</title>
             <circle cx="7" cy="7" r={RING_RADIUS} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth="2" />
             <circle cx="7" cy="7" r={RING_RADIUS} fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray={`${filled * RING_LENGTH} ${RING_LENGTH}`} />
             {percent > 100 ? <circle cx="7" cy="7" r="2" fill="currentColor" /> : null}

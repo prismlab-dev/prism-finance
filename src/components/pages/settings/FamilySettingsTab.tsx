@@ -1,8 +1,10 @@
 import { Copy, Info, Link2, ShieldUser, UserPlus, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useFinanceActions, useFinanceFamily, useFinanceSession } from "../../../context/FinanceContext";
+import { useModal } from "../../../context/ModalContext";
 import { resolveUserDisplayName } from "../../../lib/userProfile";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
+import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
 import { IconTextField } from "../../transactions/IconTextField";
 import { SettingsFeedback, SettingsSection } from "./SettingsSection";
 import { Button } from "../../ui/Button";
@@ -21,6 +23,7 @@ function resolveFamilyErrorMessage(error: unknown): string {
 export function FamilySettingsTab() {
     const { user } = useFinanceSession();
     const family = useFinanceFamily();
+    const { openModal } = useModal();
     const { createFamily, generateFamilyInvite, joinFamilyByCode, removeFamilyMember } = useFinanceActions();
     const [familyName, setFamilyName] = useState("");
     const [inviteCodeInput, setInviteCodeInput] = useState("");
@@ -133,11 +136,6 @@ export function FamilySettingsTab() {
 
     const handleRemoveMember = async (memberUid: string, memberName: string) => {
         if (!family?.id || removingMemberUid) {
-            return;
-        }
-
-        const shouldRemove = window.confirm(`Remover ${memberName} da familia?`);
-        if (!shouldRemove) {
             return;
         }
 
@@ -254,7 +252,14 @@ export function FamilySettingsTab() {
                                                 <p className="truncate text-sm text-white/45">{member.email ?? "E-mail indisponível"}</p>
                                             </div>
                                             {canRemove ? (
-                                                <Button variant="danger" size="lg" type="button" onClick={() => void handleRemoveMember(member.uid, member.displayName)} disabled={removingMemberUid === member.uid} aria-label={`Remover ${member.displayName}`}>
+                                                <Button variant="danger" size="lg" type="button" onClick={() => openModal(
+                                                    <ConfirmActionModal
+                                                        title={`Remover ${member.displayName.split(" ")[0]}?`}
+                                                        description={`${member.displayName} perde o acesso às finanças da família.`}
+                                                        confirmLabel="Remover da família"
+                                                        onConfirm={() => void handleRemoveMember(member.uid, member.displayName)}
+                                                    />,
+                                                )} disabled={removingMemberUid === member.uid} aria-label={`Remover ${member.displayName}`}>
                                                     <X size={15} aria-hidden />
                                                     <span className="hidden sm:inline">Remover</span>
                                                 </Button>

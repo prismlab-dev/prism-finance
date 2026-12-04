@@ -57,7 +57,8 @@ export const OrcamentoDetalhe: Story = {
     render: () => <AppShell><Routes><Route path="/budgets/:budgetId?" element={<BudgetsPage />} /></Routes></AppShell>,
 };
 export const Cadastros: Story = { name: "Cadastros", parameters: { route: "/registry" }, render: () => <AppShell><RegistryPage /></AppShell> };
-export const Metas: Story = { name: "Metas", parameters: { route: "/metas" }, render: () => <AppShell><GoalsPage /></AppShell> };
+export const Metas: Story = { name: "Metas", parameters: { route: "/metas" }, render: () => <AppShell><Routes><Route path="/metas/:goalId?" element={<GoalsPage />} /></Routes></AppShell> };
+export const MetaDetalhe: Story = { name: "Metas — detalhe", parameters: { route: "/metas/wish-1" }, render: () => <AppShell><Routes><Route path="/metas/:goalId?" element={<GoalsPage />} /></Routes></AppShell> };
 export const Configuracoes: Story = { name: "Configurações", parameters: { route: "/settings" }, render: () => <AppShell><SettingsPage /></AppShell> };
 
 export const Login: Story = { name: "Login", render: () => <LoginPage /> };

@@ -233,12 +233,13 @@ export function toWishItemRow(userId: string, wishItem: WishItem): WishItemRow {
         is_active: wishItem.isActive,
         created_at: wishItem.createdAt,
         target_month: wishItem.targetMonth ? `${wishItem.targetMonth}-01` : null,
-        wallet_id: wishItem.walletId,
+        start_month: wishItem.startMonth ? `${wishItem.startMonth}-01` : null,
         status: wishItem.status,
         completed_at: wishItem.completedAt,
         paid_amount: wishItem.paidAmount,
         completion_transaction_id: wishItem.completionTransactionId,
         counts_in_header: wishItem.countsInHeader,
+        movements: wishItem.movements.map((movement) => ({ id: movement.id, wallet_id: movement.walletId, amount: movement.amount, date: movement.date, note: movement.note })),
     };
 }
 
@@ -255,12 +256,13 @@ export function fromWishItemRow(row: WishItemRow): WishItem {
         isActive: row.is_active,
         createdAt: row.created_at,
         targetMonth: row.target_month ? row.target_month.slice(0, 7) : null,
-        walletId: row.wallet_id ?? null,
+        startMonth: row.start_month ? row.start_month.slice(0, 7) : null,
         status: row.status === "completed" ? "completed" : "active",
         completedAt: row.completed_at ?? null,
         paidAmount: row.paid_amount == null ? null : toNumber(row.paid_amount),
         completionTransactionId: row.completion_transaction_id ?? null,
         countsInHeader: row.counts_in_header ?? null,
+        movements: (row.movements ?? []).map((movement) => ({ id: movement.id, walletId: movement.wallet_id, amount: toNumber(movement.amount), date: movement.date, note: movement.note ?? null })),
     };
 }
 
@@ -286,6 +288,7 @@ export function fromGoalBalanceRow(row: GoalBalanceRow): GoalBalance {
         taggedNet: toNumber(row.tagged_net),
         autoDeducted: toNumber(row.auto_deducted),
         balance: toNumber(row.balance),
+        wallets: (row.wallets ?? []).map((item) => ({ walletId: item.wallet_id, reserved: toNumber(item.reserved), deducted: toNumber(item.deducted), balance: toNumber(item.balance) })),
     };
 }
 

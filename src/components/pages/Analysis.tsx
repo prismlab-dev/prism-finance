@@ -23,7 +23,6 @@ export function PlanningPage() {
         selectedPanel,
         handleSelectPanel,
         currentMonth,
-        activeWishItems,
         openSimulationModal,
         handleDeleteExpense,
         handleDeleteIncome,
@@ -38,7 +37,7 @@ export function PlanningPage() {
         handleToggleIncome,
         handleToggleSimulatedIncome,
         handleToggleInheritedExpense,
-        handleToggleWishlistSelection,
+        handleToggleGoalProjection,
         selectedMonthBudgetItems,
         handleToggleBudgetSimulation,
     } = usePlanningPage();
@@ -78,7 +77,6 @@ export function PlanningPage() {
                     selectedMonth={selectedMonth}
                     fallbackMonth={currentMonth}
                     selectedPanel={selectedPanel}
-                    activeWishItems={activeWishItems}
                     onAddIncome={(month) => openSimulationModal(month, "income")}
                     onDeleteExpense={handleDeleteExpense}
                     onDeleteIncome={handleDeleteIncome}
@@ -93,7 +91,7 @@ export function PlanningPage() {
                     onToggleIncome={handleToggleIncome}
                     onToggleSimulatedIncome={handleToggleSimulatedIncome}
                     onToggleInheritedExpense={handleToggleInheritedExpense}
-                    onToggleWishlistSelection={handleToggleWishlistSelection}
+                    onToggleGoalProjection={handleToggleGoalProjection}
                     budgetItems={selectedMonthBudgetItems}
                     onToggleBudget={handleToggleBudgetSimulation}
                 />

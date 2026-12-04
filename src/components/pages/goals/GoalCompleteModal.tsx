@@ -16,9 +16,6 @@ import { formatCurrency } from "../planning/planningTimelineUtils";
 import type { GoalView } from "./useGoalsPage";
 
 type PaymentOption = ComboboxOptionBase & ({ wallet: Wallet; card?: undefined } | { card: CreditCard; wallet?: undefined });
-interface WalletOption extends ComboboxOptionBase {
-    wallet: Wallet;
-}
 
 export function GoalCompleteModal({ view }: { view: GoalView }) {
     const { goal, balance } = view;
@@ -29,10 +26,10 @@ export function GoalCompleteModal({ view }: { view: GoalView }) {
     const { closeModal } = useModal();
     const activeWallets = useMemo(() => wallets.filter((wallet) => wallet.isActive), [wallets]);
     const [amountDigits, setAmountDigits] = useState(String(Math.round(goal.value * 100)));
-    const [paymentId, setPaymentId] = useState(goal.walletId ? `wallet:${goal.walletId}` : activeWallets[0] ? `wallet:${activeWallets[0].id}` : "");
-    // A devolução sai da carteira da meta, então ela não pode ser o destino.
-    const refundWallets = useMemo(() => activeWallets.filter((wallet) => wallet.id !== goal.walletId), [activeWallets, goal.walletId]);
-    const [refundWalletId, setRefundWalletId] = useState(refundWallets.find((wallet) => wallet.id === favoriteWalletId)?.id ?? refundWallets[0]?.id ?? "");
+    // Começa pela carteira que mais guarda a meta; sem nada guardado, a favorita.
+    const holder = [...view.wallets].sort((a, b) => b.balance - a.balance)[0]?.walletId;
+    const initialWallet = activeWallets.find((wallet) => wallet.id === holder) ?? activeWallets.find((wallet) => wallet.id === favoriteWalletId) ?? activeWallets[0];
+    const [paymentId, setPaymentId] = useState(initialWallet ? `wallet:${initialWallet.id}` : "");
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -43,13 +40,12 @@ export function GoalCompleteModal({ view }: { view: GoalView }) {
         ],
         [activeWallets, cards],
     );
-    const walletOptions = useMemo<WalletOption[]>(() => refundWallets.map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name, wallet })), [refundWallets]);
     const selectedPayment = paymentOptions.find((option) => option.id === paymentId);
     const paidAmount = parseCurrencyDigitsToNumber(amountDigits);
     const payment: GoalPayment | null = selectedPayment?.wallet
         ? { kind: "wallet", walletId: selectedPayment.wallet.id }
-        : selectedPayment?.card && (refundWalletId || goal.walletId)
-          ? { kind: "creditCard", creditCardId: selectedPayment.card.id, refundWalletId: refundWalletId || goal.walletId || "" }
+        : selectedPayment?.card
+          ? { kind: "creditCard", creditCardId: selectedPayment.card.id }
           : null;
 
     const handleSubmit = async () => {
@@ -71,7 +67,7 @@ export function GoalCompleteModal({ view }: { view: GoalView }) {
                 <ModalHeader title={`Concluir "${goal.description}"`} disabled={submitting} />
                 <ModalBody className="flex flex-col gap-2">
                     <p className="text-sm text-white/55">
-                        Registra a compra e move a meta para o histórico. {goal.walletId ? `Guardado: ${formatCurrency(balance)}.` : null}
+                        Registra a compra e move a meta para o histórico. {balance > 0 ? `Os ${formatCurrency(balance)} guardados voltam a ficar livres nas carteiras.` : null}
                     </p>
                     <label className={`${FIELD_ICON_CONTROL_CLASS} flex min-h-[50px] items-center gap-2`}>
                         <TransactionFieldIcon icon={CircleDollarSign} />
@@ -94,17 +90,6 @@ export function GoalCompleteModal({ view }: { view: GoalView }) {
                         onChange={setPaymentId}
                         renderOptionContent={(option) => (option.wallet ? <WalletOptionContent option={{ label: option.label, wallet: option.wallet }} /> : <span className="truncate">{option.label}</span>)}
                     />
-                    {selectedPayment?.card ? (
-                        <SingleSelectCombobox
-                            label="Devolver o guardado para"
-                            value={refundWalletId}
-                            placeholder="Selecione a carteira"
-                            emptyMessage="Nenhuma carteira encontrada."
-                            options={walletOptions}
-                            onChange={setRefundWalletId}
-                            renderOptionContent={(option) => <WalletOptionContent option={option} />}
-                        />
-                    ) : null}
                     {error ? <ModalError>{error}</ModalError> : null}
                 </ModalBody>
                 <ModalFooter>

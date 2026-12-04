@@ -3,7 +3,7 @@ import type { Category, PlanningBudget, Transaction } from "../../../context/Fin
 import { normalizePlanningBudgets } from "../../../context/finance/planningBudgets";
 import { normalizeCreditCardInvoice, type CreditCardInvoice } from "../../../context/financeTypes";
 import { buildBudgetRuleContext, matchesBudgetRules } from "./budgetRules";
-import { buildBudgetsOverview, getBudgetHistoryPointStatus, readBudgetMonthParam, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
+import { buildBudgetSpendingByMonth, buildBudgetsOverview, getBudgetHistoryPointStatus, readBudgetMonthParam, previewBudgetRules, removeBudgetById, suggestBudgetAmount, upsertBudgetById } from "./budgetUtils";
 
 function category(id: string, parentId: string | null = null): Category {
     return {
@@ -135,7 +135,7 @@ describe("buildBudgetsOverview", () => {
         expect(bills.dailyAllowance).toBeCloseTo(7.89, 2);
         expect(bills.history[bills.history.length - 2]).toEqual({ monthKey: "2026-09", amount: 90, spent: 90 });
         expect(subs).toMatchObject({ spent: 50, status: "warning" });
-        expect(overview).toMatchObject({ budgeted: 560, spent: 170, projected: 400, unbudgetedSpent: 40, exceededCount: 0, attentionCount: 1 });
+        expect(overview).toMatchObject({ budgeted: 560, spent: 170, projected: 400, unbudgetedSpent: 40, unbudgetedProjected: 40, remainingInCaps: 160, exceededCount: 0, attentionCount: 1 });
     });
 
     it("aponta despesas que caem em dois orçamentos sem duplicar o total", () => {
@@ -294,6 +294,65 @@ describe("parcelas no cartão", () => {
     it("usam o vencimento da fatura vinculada mesmo quando o id não traz o ciclo", () => {
         const invoice = normalizeCreditCardInvoice({ id: "legacy-b", creditCardId: "card", cycleKey: "2026-12", dueDate: "2026-12-17", totalAmount: 100 }, new Set(["card"]));
         expect(amounts([installment(3, "legacy-b")], [invoice])).toEqual([0, 100, 0]);
+    });
+});
+
+describe("caixa do mês", () => {
+    it("cartão entra pela fatura que vence no mês: o pago é feito, o resto (lançado + previsto) é previsto", () => {
+        const cards = new Set(["card"]);
+        const dueNow = { ...normalizeCreditCardInvoice({ id: "due-oct", creditCardId: "card", cycleKey: "2026-10", dueDate: "2026-10-10", totalAmount: 500, paidAmount: 200 }, cards), forecastAmount: 50 };
+        const dueNext = normalizeCreditCardInvoice({ id: "due-nov", creditCardId: "card", cycleKey: "2026-11", dueDate: "2026-11-10", totalAmount: 900 }, cards);
+        const overview = buildBudgetsOverview({
+            budgets: [],
+            categories,
+            groups: [],
+            transactions: [
+                spending("rent", 1000, "2026-10-05"),
+                spending("power", 200, "2026-10-20", { status: "pending" }),
+                spending("card-purchase", 300, "2026-10-12", { creditCardId: "card", commitment: "posted" }),
+            ],
+            creditCardInvoices: [dueNow, dueNext],
+            monthKey: "2026-10",
+            today: "2026-10-13",
+        });
+        expect(overview).toMatchObject({ cashSpent: 1200, cashForecast: 550 });
+    });
+});
+
+describe("orçamento conta a despesa quando ela é paga", () => {
+    it("delivery no cartão em dezembro entra no orçamento de janeiro: previsto com a fatura aberta, gasto depois de paga", () => {
+        const cap = budget("snacks", { include: [{ kind: "category", categoryId: "market" }], exclude: [] }, 300);
+        const cards = new Set(["card"]);
+        const delivery = spending("delivery", 50, "2026-12-10", { categoryId: "market", creditCardId: "card", invoiceId: "inv-jan", commitment: "posted" });
+        const run = (monthKey: string, status: "open" | "paid") =>
+            buildBudgetsOverview({
+                budgets: [cap],
+                categories,
+                groups: [],
+                transactions: [delivery],
+                creditCardInvoices: [{ ...normalizeCreditCardInvoice({ id: "inv-jan", creditCardId: "card", cycleKey: "2027-01", dueDate: "2027-01-10", totalAmount: 50 }, cards), status }],
+                monthKey,
+                today: "2026-12-12",
+            }).progresses[0];
+        expect(run("2026-12", "open")).toMatchObject({ spent: 0, forecast: 0, remaining: 300 });
+        expect(run("2027-01", "open")).toMatchObject({ spent: 0, forecast: 50, remaining: 250 });
+        expect(run("2027-01", "paid")).toMatchObject({ spent: 50, forecast: 0, remaining: 250 });
+    });
+});
+
+describe("despesas do orçamento no Planejamento", () => {
+    it("compra à vista no cartão conta no mês em que a fatura vence, não no da compra", () => {
+        const cap = budget("market", { include: [{ kind: "category", categoryId: "market" }], exclude: [] }, 500);
+        const invoice = normalizeCreditCardInvoice({ id: "inv-nov", creditCardId: "card", cycleKey: "2026-11", dueDate: "2026-11-10", totalAmount: 80 }, new Set(["card"]));
+        const byMonth = buildBudgetSpendingByMonth({
+            budgets: [cap],
+            categories,
+            groups: [],
+            transactions: [spending("card", 80, "2026-10-25", { categoryId: "market", creditCardId: "card", invoiceId: "inv-nov" }), spending("pix", 30, "2026-10-26", { categoryId: "market" })],
+            creditCardInvoices: [invoice],
+        });
+        expect(byMonth.get("2026-10")?.get("market")?.map((transaction) => transaction.id)).toEqual(["pix"]);
+        expect(byMonth.get("2026-11")?.get("market")?.map((transaction) => transaction.id)).toEqual(["card"]);
     });
 });
 

@@ -1,5 +1,5 @@
 import { validateRecurrenceRuntime } from "./recurrence-runtime.mjs";
-import { seedGoalsLegacy, validateGoalsRuntime } from "./goals-runtime.mjs";
+import { seedGoalMovementsLegacy, seedGoalsLegacy, validateGoalsRuntime } from "./goals-runtime.mjs";
 import { validateRecurrenceSyncRuntime } from "./recurrence-sync-runtime.mjs";
 import { validatePermanentDeletionRuntime } from "./permanent-deletion-runtime.mjs";
 import { validateFinanceSyncPagination } from "./finance-sync-pagination-runtime.mjs";
@@ -106,12 +106,16 @@ const migrationNames = [
     "049_team_expense_fixes.sql",
     "050_revoke_helper_function_grants.sql",
     "052_family_shared_goal_status.sql",
+    "053_goal_reserved_amount.sql",
+    "054_goal_movements.sql",
+    "055_goal_start_month.sql",
 ];
 
 let legacyRecurrences;
 for (const migrationName of migrationNames) {
     if (migrationName === "018_recurrence_occurrences.sql") legacyRecurrences = await seedLegacyRecurrences(database);
     if (migrationName === "045_goals.sql") await seedGoalsLegacy(database);
+    if (migrationName === "054_goal_movements.sql") await seedGoalMovementsLegacy(database);
     if (migrationName === "006_finance_integrity_and_versions.sql") {
         await database.exec(`
             insert into auth.users(id, email, created_at, updated_at)

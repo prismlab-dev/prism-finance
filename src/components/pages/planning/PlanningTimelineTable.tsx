@@ -35,7 +35,7 @@ export function PlanningTimelineTable({ months, selectedMonthKey, selectedPanel,
     return (
         <article className="relative isolate overflow-hidden">
             <div className="elegant-scrollbar relative z-10 overflow-x-auto pb-1">
-                <table className="finance-table w-full min-w-[800px] table-fixed border-separate border-spacing-0 text-left tabular-nums">
+                <table className="finance-table w-full min-w-[680px] table-fixed border-separate border-spacing-0 text-left tabular-nums">
                     <thead>
                         <tr className="text-white/50">
                             <th scope="col" className="w-28 px-3 text-left desktop:w-30">
@@ -46,9 +46,6 @@ export function PlanningTimelineTable({ months, selectedMonthKey, selectedPanel,
                             </th>
                             <th scope="col" className="w-25 px-2 text-left desktop:w-26">
                                 Despesas
-                            </th>
-                            <th scope="col" className="w-26 px-2 text-left desktop:w-28">
-                                Movimentações
                             </th>
                             <th scope="col" className="w-26 px-2 text-left desktop:w-26">
                                 Projeções

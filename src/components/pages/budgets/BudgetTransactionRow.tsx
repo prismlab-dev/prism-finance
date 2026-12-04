@@ -8,6 +8,8 @@ interface BudgetTransactionRowProps {
     entry: BudgetTransactionEntry;
     /** Nome da carteira ou do cartão usado. */
     sourceLabel: string | null;
+    /** Fatura em que a compra no cartão caiu ("Fatura de janeiro"); null fora do cartão. */
+    invoiceLabel?: string | null;
     /** Nomes dos outros orçamentos em que a despesa também entra. */
     alsoInLabels?: string[];
     /** Ausente para ocorrências projetadas, que ainda não existem como transação. */
@@ -16,11 +18,15 @@ interface BudgetTransactionRowProps {
 
 const FALLBACK_COLOR = "#737373";
 
+const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-
+/** "25 nov" */
+function formatDayMonth(date: string): string {
+    return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1] ?? ""}`;
+}
 
 /** Linha de despesa: ícone e nome da categoria, carteira, valor. Pendentes ficam vazadas. */
-export function BudgetTransactionRow({ entry, sourceLabel, alsoInLabels = [], onOpen }: BudgetTransactionRowProps) {
+export function BudgetTransactionRow({ entry, sourceLabel, invoiceLabel = null, alsoInLabels = [], onOpen }: BudgetTransactionRowProps) {
     const { transaction, isForecast } = entry;
     const category = getTransactionCategoryDisplay(transaction.category);
     const color = category.color ?? FALLBACK_COLOR;
@@ -45,19 +51,25 @@ export function BudgetTransactionRow({ entry, sourceLabel, alsoInLabels = [], on
                         </span>
                     ) : null}
                 </span>
-                <span className="mt-1 flex min-w-0 items-center gap-3 text-xs text-white/45">
+                <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/45">
                     <span className="min-w-0 truncate">{category.displayLabel}</span>
                     {sourceLabel ? (
-                        <span className="hidden min-w-0 items-center gap-1 text-white/35 sm:flex">
-                            <SourceIcon size={11} className="shrink-0" />
-                            <span className="truncate">{sourceLabel}</span>
+                        <span className="inline-flex min-w-0 items-center overflow-hidden rounded-md border border-white/[0.07] bg-white/[0.04] text-[11px] leading-none text-white/60">
+                            <span className="inline-flex min-w-0 items-center gap-1 px-1.5 py-1">
+                                <SourceIcon size={11} className="shrink-0 text-white/40" />
+                                <span className="truncate">{sourceLabel}</span>
+                            </span>
+                            {invoiceLabel ? <span className="shrink-0 border-l border-white/[0.07] px-1.5 py-1 text-white/45">{invoiceLabel}</span> : null}
                         </span>
                     ) : null}
                 </span>
             </span>
 
-            <span className="flex w-24 shrink-0 flex-col items-end gap-1.5">
+            <span className="flex w-28 shrink-0 flex-col items-end gap-1">
                 <span className={`text-sm tabular-nums ${isForecast ? "text-white/55" : "font-semibold text-white"}`}>{formatReportCurrency(transaction.value)}</span>
+                <span className="whitespace-nowrap text-[11px] tabular-nums text-white/35">
+                    {transaction.paymentMethod === "credit_card" ? "Comprado em" : isForecast ? "Vence em" : "Pago em"} {formatDayMonth(transaction.date)}
+                </span>
             </span>
         </>
     );

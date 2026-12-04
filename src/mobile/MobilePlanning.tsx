@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, Pencil } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Pencil } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PlanningDetailsAside } from "../components/pages/planning/PlanningDetailsAside";
@@ -9,18 +9,20 @@ import { usePlanningPage } from "../components/pages/planning/usePlanningPage";
 import { MobileAccountCombobox } from "./MobileAccountCombobox";
 import { LABEL_CLASS } from "./MobileHeader";
 import { MobileDrawer } from "./MobileDrawer";
+import { HIDDEN_AMOUNT, useHiddenAmounts } from "./useHiddenAmounts";
 
 const COLUMNS = [
     { panel: "income" as const, icon: ArrowUpRight, className: "text-emerald-300" },
     { panel: "inherited_expenses" as const, icon: ArrowDownRight, className: "text-red-300" },
-    { panel: "movements" as const, icon: ArrowRightLeft, className: "text-sky-300" },
     { panel: "projections" as const, icon: Pencil, className: "text-neutral-400" },
 ];
 
-const PANEL_TITLE: Record<PlanningPanel, string> = { income: "Receitas", inherited_expenses: "Despesas", movements: "Movim.", projections: "Projeções" };
+const PANEL_TITLE: Record<PlanningPanel, string> = { income: "Receitas", inherited_expenses: "Despesas", projections: "Projeções" };
 
 // Same treatment as the desktop sheet: smaller, faded "R$", number in front.
 function MoneyText({ label }: { label: string }) {
+    const hidden = useHiddenAmounts();
+    if (hidden) return <span aria-label="Valor oculto">{HIDDEN_AMOUNT}</span>;
     const match = /^(-?)\s*R\$\s*(.+)$/.exec(label);
     if (!match) return <>{label}</>;
     return (
@@ -67,7 +69,7 @@ function MonthRow({ month, compareMode, isPast, activePanel, onOpen }: MonthRowP
                 </div>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
                 {actionItems.map((item) => {
                     const active = activePanel === item.panel;
                     return (
@@ -130,7 +132,7 @@ export function MobilePlanning() {
                         <span className={LABEL_CLASS}>Mês</span>
                         <span className={LABEL_CLASS}>Saldo final</span>
                     </div>
-                    <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    <div className="mt-2 grid grid-cols-3 gap-1.5">
                         {COLUMNS.map(({ panel, icon: Icon, className }) => (
                             <span key={panel} className={`flex items-center justify-center gap-1.5 ${LABEL_CLASS}`}>
                                 <Icon size={13} className={`shrink-0 ${className}`} />
@@ -166,7 +168,6 @@ export function MobilePlanning() {
                     selectedMonth={selectedMonth}
                     fallbackMonth={planning.currentMonth}
                     selectedPanel={selectedPanel}
-                    activeWishItems={planning.activeWishItems}
                     onAddIncome={(month) => planning.openSimulationModal(month, "income")}
                     onDeleteExpense={planning.handleDeleteExpense}
                     onDeleteIncome={planning.handleDeleteIncome}
@@ -181,7 +182,7 @@ export function MobilePlanning() {
                     onToggleIncome={planning.handleToggleIncome}
                     onToggleSimulatedIncome={planning.handleToggleSimulatedIncome}
                     onToggleInheritedExpense={planning.handleToggleInheritedExpense}
-                    onToggleWishlistSelection={planning.handleToggleWishlistSelection}
+                    onToggleGoalProjection={planning.handleToggleGoalProjection}
                     budgetItems={planning.selectedMonthBudgetItems}
                     onToggleBudget={planning.handleToggleBudgetSimulation}
                 />

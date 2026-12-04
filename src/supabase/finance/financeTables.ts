@@ -110,12 +110,13 @@ export interface WishItemRow {
     created_at: string;
     /** Primeiro dia do mês alvo (yyyy-MM-01). */
     target_month?: string | null;
-    wallet_id?: string | null;
+    start_month?: string | null;
     status?: string;
     completed_at?: string | null;
     paid_amount?: number | string | null;
     completion_transaction_id?: string | null;
     counts_in_header?: boolean | null;
+    movements?: { id: string; wallet_id: string; amount: number | string; date: string; note?: string | null }[] | null;
 }
 
 export interface GoalSettingsRow {
@@ -130,6 +131,7 @@ export interface GoalBalanceRow {
     tagged_net: number | string;
     auto_deducted: number | string;
     balance: number | string;
+    wallets?: { wallet_id: string; reserved: number | string; deducted: number | string; balance: number | string }[] | null;
 }
 
 export interface TransactionGroupRow {

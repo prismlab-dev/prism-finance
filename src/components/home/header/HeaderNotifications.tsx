@@ -19,6 +19,7 @@ export function HeaderNotifications() {
     const goalNotices = useGoalDeductionNotices();
     const goals = useFinanceWishItems();
     const wallets = useFinanceWallets();
+    const goalBalances = useFinanceGoalBalances();
     const navigate = useNavigate();
     const { team } = useTeam();
     const { received: claimNotices, owed: owedNotices } = useTeamClaimNotices(team);
@@ -122,7 +123,8 @@ export function HeaderNotifications() {
                             ))}
                             {goalNotices.notices.map((notice) => {
                                 const goal = goals.find((item) => item.id === notice.goalId);
-                                const walletName = wallets.find((wallet) => wallet.id === goal?.walletId)?.name ?? "carteira";
+                                const deductedIn = goalBalances.get(notice.goalId)?.wallets.find((item) => item.deducted > 0)?.walletId;
+                                const walletName = wallets.find((wallet) => wallet.id === deductedIn)?.name ?? "carteira";
                                 return (
                                     <NotificationItem
                                         key={`goal-${notice.goalId}`}

@@ -105,7 +105,15 @@ function formatAmountInputFromNumber(amount: number): string {
     return formatCurrencyFromDigits(String(cents));
 }
 
-export function PlanningMonthField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+interface PlanningMonthFieldProps {
+    value: string;
+    onChange: (value: string) => void;
+    /** Com ele, o campo aceita ficar vazio: mostra o texto e ganha um botão para limpar. */
+    emptyLabel?: string;
+    label?: string;
+}
+
+export function PlanningMonthField({ value, onChange, emptyLabel, label = "Mês" }: PlanningMonthFieldProps) {
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -149,11 +157,11 @@ export function PlanningMonthField({ value, onChange }: { value: string; onChang
                 className="flex h-[50px] w-full items-center justify-between rounded-xl border border-white/[0.1] bg-black/35 px-3 text-left text-sm text-white transition-colors hover:border-white/[0.2] focus-visible:border-white/[0.26] focus-visible:outline-none"
                 aria-haspopup="dialog"
                 aria-expanded={isOpen}
-                aria-label="Mês"
+                aria-label={label}
             >
                 <span className="flex min-w-0 items-center gap-2">
                     <TransactionFieldIcon icon={CalendarDays} className="text-emerald-200/85" />
-                    <span className="truncate">{formatMonthDisplay(value)}</span>
+                    <span className={`truncate ${!value && emptyLabel ? "text-white/45" : ""}`}>{!value && emptyLabel ? emptyLabel : formatMonthDisplay(value)}</span>
                 </span>
                 <ChevronDown size={15} className={`shrink-0 text-white/65 transition-transform ${isOpen ? "rotate-180" : ""}`} />
             </button>
@@ -172,6 +180,18 @@ export function PlanningMonthField({ value, onChange }: { value: string; onChang
                         setIsOpen(false);
                     }}
                 />
+                {emptyLabel && value ? (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onChange("");
+                            setIsOpen(false);
+                        }}
+                        className="mt-1.5 w-full rounded-lg px-2 py-1.5 text-xs text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white"
+                    >
+                        {emptyLabel}
+                    </button>
+                ) : null}
             </AnchoredOverlay>
         </div>
     );

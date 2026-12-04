@@ -15,6 +15,7 @@ import { BudgetRulesPreviewPanel } from "./BudgetRulesPreviewPanel";
 import { BudgetTransactionRow } from "./BudgetTransactionRow";
 import { BudgetsEmptyState } from "./BudgetsEmptyState";
 import { BudgetsOverviewPanel } from "./BudgetsOverviewPanel";
+import { BudgetsTotalsCard } from "./BudgetsTotalsCard";
 import { BudgetsToolbar } from "./BudgetsToolbar";
 import type { BudgetRuleTone } from "./BudgetRuleField";
 
@@ -60,14 +61,22 @@ export const LinhaDeTransacao: Story = {
     name: "BudgetTransactionRow",
     render: () => (
         <div className="w-[520px] space-y-2">
-            <BudgetTransactionRow entry={entry} sourceLabel="Cartão Roxo" alsoInLabels={["Lazer e restaurantes"]} onOpen={fn()} />
+            <BudgetTransactionRow entry={entry} sourceLabel="Cartão Roxo" invoiceLabel="Fatura de janeiro de 2027" alsoInLabels={["Lazer e restaurantes"]} onOpen={fn()} />
             <BudgetTransactionRow entry={{ ...entry, isForecast: true }} sourceLabel={null} />
         </div>
     ),
 };
 export const PainelDeVisaoGeral: Story = {
     name: "BudgetsOverviewPanel",
-    render: () => <BudgetsOverviewPanel overview={SAMPLE_BUDGETS_OVERVIEW} nameOf={(id) => SAMPLE_BUDGET_NAME_BY_ID.get(id) ?? "Orçamento"} colorOf={() => "#F97316"} onOpen={fn()} />,
+    render: () => <BudgetsOverviewPanel overview={SAMPLE_BUDGETS_OVERVIEW} />,
+};
+export const TotaisDosOrcamentos: Story = {
+    name: "BudgetsTotalsCard",
+    render: () => (
+        <div className="w-80">
+            <BudgetsTotalsCard overview={SAMPLE_BUDGETS_OVERVIEW} />
+        </div>
+    ),
 };
 export const BarraDeFerramentas: Story = {
     name: "BudgetsToolbar",

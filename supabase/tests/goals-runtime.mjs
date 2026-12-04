@@ -20,6 +20,27 @@ export async function seedGoalsLegacy(database) {
     `);
 }
 
+// Runs right before 054: a goal funded the legacy way (tagged transfer + reservation).
+export async function seedGoalMovementsLegacy(database) {
+    await database.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${userId}',false);`);
+    const createdAt = "2026-01-01T12:00:00Z";
+    const wallet = (id, initial) => ({ id, name: id, icon: "wallet", type: "checking", initial_balance: initial, balance: initial, currency: "BRL", color: "#000", is_active: true, include_in_main_totals: true, created_at: createdAt });
+    const legacyGoal = { id: "legacy-goal", value: 2000, category_id: "goal-cat", priority: "2", description: "Legacy goal", link: null, image_url: null, is_active: true, created_at: createdAt, wallet_id: "legacy-box" };
+    const apply = async (upserts) => {
+        const revision = Number((await database.query("select revision from public.finance_sync_state where user_id=auth.uid()")).rows[0].revision);
+        const planning = (await database.query("select planning from public.finance_preferences where user_id=auth.uid()")).rows[0].planning;
+        await database.query("select public.apply_finance_changes($1,$2::jsonb,'seed')", [revision, JSON.stringify({ protocol_version: 2, preferences: { planning }, upserts, deletes: [] })]);
+    };
+    await apply({ wallets: [wallet("legacy-main", 1000), wallet("legacy-box", 0)], wish_items: [legacyGoal] });
+    await apply({
+        transaction_groups: [{ id: "legacy-in-g", beneficiary_name: "Eu", category_name: "Metas", title: "Guardar", type: "transfer", transaction_mode: "single", total_amount: 700,
+            source_wallet_id: "legacy-main", destination_wallet_id: "legacy-box", created_at: createdAt }],
+        transactions: [{ id: "legacy-in", group_id: "legacy-in-g", amount: 700, scheduled_date: "2026-01-05", status: "paid", paid_at: "2026-01-05T12:00:00Z", created_at: createdAt, goal_id: "legacy-goal" }],
+    });
+    await apply({ wish_items: [{ ...legacyGoal, reserved_amount: 150 }] });
+    await database.exec("reset role");
+}
+
 export async function validateGoalsRuntime(database, expectDatabaseError) {
     await database.exec("reset role");
     for (const fn of ["apply_finance_changes_rowwise(bigint,jsonb,text)", "refresh_goal_balances(uuid,text[])", "apply_goal_changes(jsonb)"]) {
@@ -40,12 +61,12 @@ export async function validateGoalsRuntime(database, expectDatabaseError) {
     const planning = (await database.query("select planning from public.finance_preferences where user_id=auth.uid()")).rows[0].planning;
     assert.deepEqual(planning, { other: 1 }, "wishlistSelections must be removed, other planning keys kept");
     const cachedPage = (await database.query("select public.load_finance_changes($1, 50) as c", [cachedRevision])).rows[0].c;
-    assert.equal(Number(cachedPage.current_revision), cachedRevision + 1, "backfill must publish a new revision");
+    assert.ok(Number(cachedPage.current_revision) > cachedRevision, "backfill must publish a new revision");
     assert.equal(cachedPage.requires_full_reload, true, "a cached client must reload after the backfill");
     const reloaded = (await database.query("select public.load_finance_snapshot() as s")).rows[0].s;
     assert.ok(reloaded.data.goal_balances.some((row) => row.goal_id === "w1"), "the reload carries the initial projection");
 
-    let revision = cachedRevision + 1;
+    let revision = Number(cachedPage.current_revision);
     const apply = async (upserts, deletes = []) => {
         const result = await database.query("select public.apply_finance_changes($1,$2::jsonb,'goals-test') as result",
             [revision, JSON.stringify({ protocol_version: 2, preferences: { planning: {} }, upserts, deletes })]);
@@ -54,48 +75,56 @@ export async function validateGoalsRuntime(database, expectDatabaseError) {
     };
     const balances = async () => Object.fromEntries((await database.query("select goal_id, tagged_net, auto_deducted, balance from public.goal_balances")).rows
         .map((row) => [row.goal_id, { tagged: Number(row.tagged_net), deducted: Number(row.auto_deducted), balance: Number(row.balance) }]));
-    const goalOf = async (id) => (await database.query("select goal_id from public.transactions where id=$1", [id])).rows[0].goal_id;
     const createdAt = "2026-01-01T12:00:00Z";
     const wallet = (id, initial) => ({ id, name: id, icon: "wallet", type: "checking", initial_balance: initial, balance: initial, currency: "BRL", color: "#000", is_active: true, include_in_main_totals: true, created_at: createdAt });
-    const goal = (id, priority, walletId, value) => ({ id, value, category_id: "goal-cat", priority, description: id, link: null, image_url: null, is_active: true, created_at: createdAt, wallet_id: walletId });
-    const movement = (id, type, amount, source, destination, goalId = null) => ({
-        group: { id: `${id}-g`, beneficiary_name: "Eu", category_name: "Metas", title: id, type, transaction_mode: "single", total_amount: amount,
-            source_wallet_id: source, destination_wallet_id: destination, created_at: createdAt },
-        tx: { id, group_id: `${id}-g`, amount, scheduled_date: "2026-01-05", status: "paid", paid_at: "2026-01-05T12:00:00Z", created_at: createdAt, goal_id: goalId },
+    const goal = (id, priority, value, movements) => ({ id, value, category_id: "goal-cat", priority, description: id, link: null, image_url: null, is_active: true, created_at: createdAt, ...(movements ? { movements } : {}) });
+    const add = (id, walletId, amount) => ({ id, wallet_id: walletId, amount, date: "2026-01-05", note: null });
+    const expense = (id, amount, source) => ({
+        transaction_groups: [{ id: `${id}-g`, beneficiary_name: "Eu", category_name: "Metas", title: id, type: "expense", transaction_mode: "single", total_amount: amount,
+            source_wallet_id: source, destination_wallet_id: null, created_at: createdAt }],
+        transactions: [{ id, group_id: `${id}-g`, amount, scheduled_date: "2026-01-05", status: "paid", paid_at: "2026-01-05T12:00:00Z", created_at: createdAt }],
     });
-    const applyMovements = (items) => apply({ transaction_groups: items.map((item) => item.group), transactions: items.map((item) => item.tx) });
+    const walletsOf = async (id) => (await database.query("select wallets from public.goal_balances where goal_id=$1", [id])).rows[0].wallets
+        .map((row) => [row.wallet_id, Number(row.balance)]);
 
-    // Untagged withdrawal overdraws free: lowest priority first.
-    await apply({ wallets: [wallet("conta", 100000), wallet("caixinha", 0)], wish_items: [goal("goal-a", "1", "caixinha", 6000), goal("goal-b", "3", "caixinha", 4000)] });
-    const inA = movement("in-a", "transfer", 6000, "conta", "caixinha", "goal-a");
-    const inB = movement("in-b", "transfer", 4000, "conta", "caixinha", "goal-b");
-    const withdrawal = movement("saque", "expense", 300, "caixinha", null);
-    const commit = await applyMovements([inA, inB, withdrawal]);
-    let current = await balances();
-    assert.deepEqual(current["goal-a"], { tagged: 6000, deducted: 300, balance: 5700 });
-    assert.deepEqual(current["goal-b"], { tagged: 4000, deducted: 0, balance: 4000 });
+    // A goal reserves money in several wallets; an outflow beyond free deducts lowest priority first.
+    await apply({ wallets: [wallet("conta", 10000), wallet("caixinha", 10000)] });
+    const commit = await apply({ wish_items: [goal("goal-a", "1", 6000, [add("a1", "caixinha", 6000), add("a2", "conta", 500)]), goal("goal-b", "3", 4000, [add("b1", "caixinha", 4000)])] });
     assert.ok(commit.changes.changes.goal_balances.some((row) => row.goal_id === "goal-a"), "incremental page must publish goal_balances");
-    assert.equal((await database.query("select goal_id from public.effective_transactions where id='in-a'")).rows[0].goal_id, "goal-a");
+    assert.deepEqual(await walletsOf("goal-a"), [["caixinha", 6000], ["conta", 500]]);
+    await apply(expense("saque", 300, "caixinha"));
+    let current = await balances();
+    assert.deepEqual(current["goal-a"], { tagged: 6500, deducted: 300, balance: 6200 });
+    assert.deepEqual(current["goal-b"], { tagged: 4000, deducted: 0, balance: 4000 });
 
-    // Retagging the withdrawal removes the deduction.
-    await applyMovements([{ ...withdrawal, tx: { ...withdrawal.tx, goal_id: "goal-a" } }]);
-    current = await balances();
-    assert.deepEqual(current["goal-a"], { tagged: 5700, deducted: 0, balance: 5700 });
+    // Giving money back releases it in that wallet only.
+    await apply({ wish_items: [goal("goal-a", "1", 6000, [add("a1", "caixinha", 6000), add("a2", "conta", 500), add("a3", "conta", -500)])] });
+    assert.deepEqual(await walletsOf("goal-a"), [["caixinha", 5700], ["conta", 0]]);
 
-    // Tagged withdrawal from an unfunded goal comes out of free.
-    await apply({ wallets: [wallet("signed", 0)], wish_items: [goal("goal-s1", "1", "signed", 100), goal("goal-s2", "2", "signed", 100)] });
-    await applyMovements([movement("in-s1", "transfer", 100, "conta", "signed", "goal-s1"), movement("out-s2", "expense", 30, "signed", null, "goal-s2")]);
-    current = await balances();
-    assert.deepEqual(current["goal-s1"], { tagged: 100, deducted: 30, balance: 70 });
-    assert.deepEqual(current["goal-s2"], { tagged: -30, deducted: 0, balance: 0 });
+    // Guards: no overdrawn wallet share, no reservation beyond free, valid movements only.
+    await expectDatabaseError(() => apply({ wish_items: [goal("goal-b", "3", 4000, [add("b1", "caixinha", 4000), add("b2", "caixinha", -4001)])] }), "GOAL_MOVEMENT_OVERDRAWN");
+    await expectDatabaseError(() => apply({ wish_items: [goal("goal-b", "3", 4000, [add("b1", "caixinha", 4000), add("b3", "conta", 10001)])] }), "GOAL_WALLET_INSUFFICIENT");
+    await expectDatabaseError(() => apply({ wish_items: [goal("goal-b", "3", 4000, [add("b1", "caixinha", 4000), add("b4", "nowhere", 1)])] }), "GOAL_MOVEMENT_INVALID");
+    await expectDatabaseError(() => apply({ wish_items: [goal("goal-b", "3", 4000, [{ id: "b5", wallet_id: "conta", amount: "1", date: "2026-01-05" }])] }), "GOAL_MOVEMENT_INVALID");
+    await expectDatabaseError(() => apply({ goal_balances: [{ goal_id: "goal-a", balance: 1 }] }), "GOAL_BALANCES_READ_ONLY");
+    await expectDatabaseError(() => apply({}, [{ entity_type: "goal_balance", entity_id: "goal-a" }]), "GOAL_BALANCES_READ_ONLY");
+    // A payload without movements keeps the stored ones.
+    await apply({ wish_items: [goal("goal-b", "3", 4500)] });
+    assert.equal((await balances())["goal-b"].tagged, 4000);
+
+    // 055: start_month is written only when present in the payload.
+    await apply({ wish_items: [{ ...goal("goal-b", "3", 4500), start_month: "2027-02-01" }] });
+    await apply({ wish_items: [goal("goal-b", "3", 4500)] });
+    assert.equal((await database.query("select start_month::text from public.wish_items where id='goal-b'")).rows[0].start_month, "2027-02-01");
 
     // Proportional: leftover cents go largest-first, never above a goal's money.
     await apply({ goal_settings: [{ deduction_rule: "proportional" }] });
     const proportionalCase = async (walletId, amounts, deficit) => {
         const ids = amounts.map((_, index) => `${walletId}-${index}`);
-        await apply({ wallets: [wallet(walletId, 0)], wish_items: ids.map((id, index) => goal(id, String(index + 1), walletId, amounts[index])) });
-        await applyMovements([...ids.map((id, index) => movement(`in-${id}`, "transfer", amounts[index], "conta", walletId, id)),
-            movement(`out-${walletId}`, "expense", deficit, walletId, null)]);
+        const total = amounts.reduce((sum, value) => sum + value, 0);
+        await apply({ wallets: [wallet(walletId, total)] });
+        await apply({ wish_items: ids.map((id, index) => goal(id, String(index + 1), amounts[index], [add(`in-${id}`, walletId, amounts[index])])) });
+        await apply(expense(`out-${walletId}`, deficit, walletId));
         const rows = await balances();
         const deducted = ids.map((id) => rows[id].deducted);
         assert.equal(Math.round(deducted.reduce((sum, value) => sum + value, 0) * 100), Math.round(deficit * 100), `${walletId} total`);
@@ -107,45 +136,40 @@ export async function validateGoalsRuntime(database, expectDatabaseError) {
     assert.deepEqual(await proportionalCase("prop-c", [0.01, 0.01, 0.01, 0.01, 0.01], 0.02), [0.01, 0.01, 0, 0, 0]);
 
     // Fixed goal takes the deficit first, the rest follows priority.
-    await apply({ wallets: [wallet("fixed", 0)], wish_items: [goal("goal-f1", "1", "fixed", 50), goal("goal-f2", "2", "fixed", 50)],
+    await apply({ wallets: [wallet("fixed", 100)] });
+    await apply({ wish_items: [goal("goal-f1", "1", 50, [add("f1", "fixed", 50)]), goal("goal-f2", "2", 50, [add("f2", "fixed", 50)])],
         goal_settings: [{ deduction_rule: "fixed_goal", deduction_goal_id: "goal-f2" }] });
-    await applyMovements([movement("in-f1", "transfer", 50, "conta", "fixed", "goal-f1"), movement("in-f2", "transfer", 50, "conta", "fixed", "goal-f2"), movement("out-fixed", "expense", 70, "fixed", null)]);
+    await apply(expense("out-fixed", 70, "fixed"));
     current = await balances();
     assert.equal(current["goal-f2"].deducted, 50);
     assert.equal(current["goal-f1"].deducted, 20);
     const snapshot = (await database.query("select public.load_finance_snapshot() as s")).rows[0].s;
     assert.equal(snapshot.data.goal_settings.deduction_rule, "fixed_goal");
 
-    // Guards.
-    await expectDatabaseError(() => apply({ goal_balances: [{ goal_id: "goal-a", balance: 1 }] }), "GOAL_BALANCES_READ_ONLY");
-    await expectDatabaseError(() => apply({}, [{ entity_type: "goal_balance", entity_id: "goal-a" }]), "GOAL_BALANCES_READ_ONLY");
-    await expectDatabaseError(() => applyMovements([movement("wrong-wallet", "expense", 10, "conta", null, "goal-a")]), "GOAL_WALLET_MISMATCH");
-    const planned = movement("planned-a", "transfer", 10, "conta", "caixinha", "goal-a");
-    await applyMovements([{ ...planned, tx: { ...planned.tx, status: "pending", paid_at: null } }]);
-    await expectDatabaseError(() => apply({ transaction_groups: [{ ...planned.group, destination_wallet_id: "fixed" }] }), "GOAL_WALLET_MISMATCH");
-    assert.equal(await goalOf("planned-a"), "goal-a", "a rejected group edit keeps the tag");
-    await expectDatabaseError(() => applyMovements([movement("foreign-goal", "expense", 10, "conta", null, "shared-wish")]), "transactions_goal_fk");
+    // A deleted wallet stops counting.
+    await apply({}, [{ entity_type: "wallet", entity_id: "prop-a" }]);
+    assert.equal((await balances())["prop-a-0"].balance, 0);
 
-    // Moving a goal to another wallet clears its tags.
-    await apply({ wish_items: [goal("goal-b", "3", "conta", 4000)] });
-    assert.equal(await goalOf("in-b"), null);
-    assert.equal((await balances())["goal-b"].tagged, 0);
-    // Deleting a goal's wallet clears its tags too.
-    await apply({}, [{ entity_type: "wallet", entity_id: "signed" }]);
-    assert.equal((await database.query("select wallet_id from public.wish_items where id='goal-s1'")).rows[0].wallet_id, null);
-    assert.equal((await database.query("select count(*)::int as n from public.transactions where goal_id='goal-s1'")).rows[0].n, 0);
-
-    // A completed goal cannot be completed again by another purchase (046).
-    const completion = (txId) => ({ ...goal("goal-a", "1", "caixinha", 6000), status: "completed", paid_amount: 10, completed_at: createdAt, completion_transaction_id: txId });
-    await apply({ wish_items: [completion("in-a")] });
-    await apply({ wish_items: [{ ...completion("in-a"), paid_amount: 12 }] });
-    await expectDatabaseError(() => apply({ wish_items: [completion("saque")] }), "GOAL_ALREADY_COMPLETED");
-    assert.equal((await database.query("select completion_transaction_id from public.wish_items where id='goal-a'")).rows[0].completion_transaction_id, "in-a");
+    // Completing releases every reservation; it cannot be completed again by another purchase (046).
+    const completion = (txId) => ({ ...goal("goal-a", "1", 6000), status: "completed", paid_amount: 10, completed_at: createdAt, completion_transaction_id: txId });
+    await apply({ wish_items: [completion("saque")] });
+    assert.deepEqual(await walletsOf("goal-a"), []);
+    assert.equal((await balances())["goal-a"].balance, 0);
+    await apply({ wish_items: [{ ...completion("saque"), paid_amount: 12 }] });
+    await expectDatabaseError(() => apply({ wish_items: [completion("out-fixed")] }), "GOAL_ALREADY_COMPLETED");
 
     // Deleting a goal publishes a goal_balance tombstone to cached clients.
     const beforeDelete = revision;
     await apply({}, [{ entity_type: "wish_item", entity_id: "goal-f1" }]);
     const page = (await database.query("select public.load_finance_changes($1, 50) as c", [beforeDelete])).rows[0].c;
     assert.ok(page.changes.tombstones.some((row) => row.entity_type === "goal_balance" && row.entity_id === "goal-f1"), "goal deletion must tombstone its balance");
-    console.log("GOALS OK grants, double completion guard, backfill revision + reload, deductions (priority, fixed, signed nets, proportional cents), retagging, read-only projection, wallet mismatch incl. group edits, tag clearing on goal/wallet change, goal_balance tombstones, effective_transactions.goal_id");
+
+    // 054 turned the legacy tagged transfer and reservation into movements.
+    await database.exec("reset role");
+    const legacyGoal = (await database.query("select movements from public.wish_items where id='legacy-goal'")).rows[0].movements;
+    assert.deepEqual(legacyGoal.map((m) => [m.wallet_id, Number(m.amount)]).sort((a, b) => a[1] - b[1]), [["legacy-box", 150], ["legacy-box", 700]]);
+    assert.equal((await database.query("select count(*)::int as n from public.transactions where goal_id is not null")).rows[0].n, 0);
+    const legacyBalance = (await database.query("select tagged_net, balance from public.goal_balances where goal_id='legacy-goal'")).rows[0];
+    assert.deepEqual([Number(legacyBalance.tagged_net), Number(legacyBalance.balance)], [850, 700], "the wallet only holds 700, so 150 is deducted");
+    console.log("GOALS OK grants, double completion guard, backfill revision + reload, multi-wallet movements, release, overdrawn/insufficient/invalid guards, deductions (priority, fixed, proportional cents), read-only projection, completion release, goal_balance tombstones, 054 backfill");
 }

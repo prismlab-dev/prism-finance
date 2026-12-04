@@ -19,12 +19,6 @@ function getSummary(panel: PlanningPanel, month: MonthProjection): { total: numb
         return { total: month.activeInheritedExpenses, ratio: month.inheritedExpenses > 0 ? month.activeInheritedExpenses / month.inheritedExpenses : 0, barClassName: "bg-orange-300/80" };
     }
 
-    if (panel === "movements") {
-        const incoming = month.movementItems.reduce((sum, item) => sum + Math.max(0, item.amount), 0);
-        const volume = month.movementItems.reduce((sum, item) => sum + Math.abs(item.amount), 0);
-        return { total: month.movementNet, ratio: volume > 0 ? incoming / volume : 0, barClassName: "bg-emerald-300/80", trackClassName: volume > 0 ? "bg-orange-300/60" : undefined };
-    }
-
     const volume = month.simulatedIncome + month.simulatedExpenses;
     // Barra dividida: verde = entradas simuladas, laranja (fundo) = saídas simuladas.
     return { total: month.simulatedIncome - month.simulatedExpenses, ratio: volume > 0 ? month.simulatedIncome / volume : 0, barClassName: "bg-emerald-300/80", trackClassName: volume > 0 ? "bg-orange-300/60" : undefined };
