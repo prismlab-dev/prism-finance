@@ -109,6 +109,7 @@ const migrationNames = [
     "053_goal_reserved_amount.sql",
     "054_goal_movements.sql",
     "055_goal_start_month.sql",
+    "056_keep_preferences_when_absent.sql",
 ];
 
 let legacyRecurrences;
@@ -590,6 +591,7 @@ await validateGoalsRuntime(database, expectDatabaseError);
 await validateRecurrenceSyncRuntime(database, projectRoot, expectDatabaseError);
 await validatePermanentDeletionRuntime(database, projectRoot);
 await validateTeams();
+await validatePreferencesKeptWhenAbsent();
 await validateHelperFunctionGrants();
 await validateDeleteOwnAccount();
 try {
@@ -767,6 +769,20 @@ async function validateDeleteOwnAccount() {
     await database.exec("set role anon;");
     await expectDatabaseError(() => database.query("select public.delete_own_account()"), "permission denied");
     console.log("RUNTIME OK delete_own_account cascades user data and is denied to anon");
+}
+
+async function validatePreferencesKeptWhenAbsent() {
+    await database.exec("reset role;");
+    await database.query("select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', false)");
+    const revisionOf = async () => Number((await database.query("select revision from public.finance_sync_state where user_id = auth.uid()")).rows[0].revision);
+    const budgets = [{ id: "budget-runtime", amount: 400 }];
+    await applyChanges(await revisionOf(), { preferences: { planning: { budgets } }, upserts: {}, deletes: [] }, "prefs-runtime");
+    await applyChanges(await revisionOf(), { upserts: {}, deletes: [] }, "prefs-absent-runtime");
+    const saved = (await database.query("select planning from public.finance_preferences where user_id = auth.uid()")).rows[0];
+    if (JSON.stringify(saved?.planning?.budgets) !== JSON.stringify(budgets)) {
+        throw new Error(`delta sem preferences apagou o planejamento: ${JSON.stringify(saved)}`);
+    }
+    console.log("RUNTIME OK delta without preferences keeps planning");
 }
 
 async function validateHelperFunctionGrants() {
