@@ -30,3 +30,8 @@ local.env.sh
 
 AGENTS.md
 FEATURES.md
+
+# Variáveis de ambiente e credenciais locais
+.env
+.env.*
+!.env.example
