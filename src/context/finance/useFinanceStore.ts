@@ -13,6 +13,7 @@ import { useFinanceLoading } from "./store/useFinanceLoading";
 import { useFinanceStoreState } from "./store/useFinanceStoreState";
 import { useFinanceSync } from "./store/useFinanceSync";
 import { usePlanningActions } from "./store/usePlanningActions";
+import { useStatementImportActions } from "./store/useStatementImportActions";
 import { useTagAndWishlistActions } from "./store/useTagAndWishlistActions";
 import { useTransactionActions } from "./store/useTransactionActions";
 import { useWalletActions } from "./store/useWalletActions";
@@ -42,6 +43,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const tagAndWishlistActions = useTagAndWishlistActions(kernel);
     const transactionActions = useTransactionActions(kernel);
     const planningActions = usePlanningActions(kernel);
+    const statementImportActions = useStatementImportActions(source, state, sync);
 
     const { snapshot, favoriteWalletId, profile } = state;
     const { wallets, transactionGroups, transactions: storedTransactions, categories, beneficiaries, tags, transactionTags } = snapshot;
@@ -91,6 +93,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             ...tagAndWishlistActions,
             ...transactionActions,
             ...planningActions,
+            ...statementImportActions,
             ...familyState.actions,
         }),
         [
@@ -116,6 +119,7 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
             snapshot.ledgerEntries,
             snapshot.planning,
             snapshot.wishItems,
+            statementImportActions,
             storedTransactions,
             summary.despesas,
             summary.receitas,

@@ -2,6 +2,7 @@ import { validateRecurrenceRuntime } from "./recurrence-runtime.mjs";
 import { seedGoalMovementsLegacy, seedGoalsLegacy, validateGoalsRuntime } from "./goals-runtime.mjs";
 import { validateRecurrenceSyncRuntime } from "./recurrence-sync-runtime.mjs";
 import { validatePermanentDeletionRuntime } from "./permanent-deletion-runtime.mjs";
+import { validateStatementImportRuntime } from "./statement-import-runtime.mjs";
 import { validateFinanceSyncPagination } from "./finance-sync-pagination-runtime.mjs";
 import { seedLegacyRecurrences, validateLegacyRecurrences } from "./recurrence-legacy.mjs";
 import { readFile } from "node:fs/promises";
@@ -110,6 +111,7 @@ const migrationNames = [
     "054_goal_movements.sql",
     "055_goal_start_month.sql",
     "056_keep_preferences_when_absent.sql",
+    "057_statement_import.sql",
 ];
 
 let legacyRecurrences;
@@ -592,6 +594,7 @@ await validateRecurrenceSyncRuntime(database, projectRoot, expectDatabaseError);
 await validatePermanentDeletionRuntime(database, projectRoot);
 await validateTeams();
 await validatePreferencesKeptWhenAbsent();
+await validateStatementImportRuntime(database, projectRoot, expectDatabaseError);
 await validateHelperFunctionGrants();
 await validateDeleteOwnAccount();
 try {
@@ -787,7 +790,7 @@ async function validatePreferencesKeptWhenAbsent() {
 
 async function validateHelperFunctionGrants() {
     await database.exec("reset role;");
-    // Mantém em sincronia com a lista de 050_revoke_helper_function_grants.sql.
+    // Mantém em sincronia com a lista de 050_revoke_helper_function_grants.sql, mais as RPCs públicas criadas depois dela.
     const publicFunctions = [
         "accept_family_invite", "accept_team_invite", "apply_finance_changes", "apply_team_finance_changes",
         "cancel_family_invite", "cancel_team_invite", "create_family", "create_family_invite", "create_team",
@@ -796,6 +799,7 @@ async function validateHelperFunctionGrants() {
         "is_team_manager", "load_finance_changes", "load_finance_snapshot", "load_team_finance_changes",
         "load_team_finance_snapshot", "remove_family_member", "remove_team_expense", "remove_team_member",
         "save_finance_snapshot", "update_team", "update_team_member_role",
+        "preview_statement_import", "import_statement", "undo_statement_import", "list_statement_imports",
     ];
     const exposed = await database.query(`
         select p.oid::regprocedure::text as signature

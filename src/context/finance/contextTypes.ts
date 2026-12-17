@@ -2,6 +2,7 @@ import type { AppUser } from "../../auth/appUser";
 import type { UserProfileData } from "../../lib/userProfile";
 import type { FamilyInvite, FamilySummary, SharedWishlistSnapshot } from "../familyTypes";
 import type { GoalPayment } from "./goals/goalCompletion";
+import type { ImportStatementDraft, StatementImportBatch, StatementImportPreview, StatementImportResult, StatementImportRow, StatementImportUndoResult } from "./statementImport/types";
 import type {
     Beneficiary,
     Category,
@@ -109,6 +110,12 @@ export interface FinanceActionsValue {
     updatePlanningState: (planning: PlanningState | ((current: PlanningState) => PlanningState)) => Promise<void>;
     updateGoalSettings: (settings: GoalSettings) => void;
     clearTransactions: () => Promise<void>;
+    /** Classifica as linhas no servidor, sem gravar nada. */
+    previewStatementImport: (walletId: string, rows: StatementImportRow[]) => Promise<StatementImportPreview>;
+    /** Grava todas as linhas escolhidas ou nenhuma. Exige conexão: não passa pela fila offline. */
+    importStatement: (draft: ImportStatementDraft) => Promise<StatementImportResult>;
+    listStatementImports: () => Promise<StatementImportBatch[]>;
+    undoStatementImport: (batchId: string) => Promise<StatementImportUndoResult>;
     addWallet: (newWallet: Wallet) => Promise<void>;
     addBeneficiary: (newBeneficiary: Beneficiary) => Promise<void>;
     addCategory: (newCategory: Category) => Promise<void>;

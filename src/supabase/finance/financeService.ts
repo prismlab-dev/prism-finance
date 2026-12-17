@@ -122,7 +122,7 @@ interface ApplyFinanceChangesResult {
     changes?: SupabaseFinanceChangesPage;
 }
 
-function parseRevisionConflict(error: Error): FinanceRevisionConflictError | null {
+export function parseRevisionConflict(error: Error): FinanceRevisionConflictError | null {
     const message = error.message ?? "";
     const match = /FINANCE_REVISION_CONFLICT:(\d+)/.exec(message);
     if (!match) {
