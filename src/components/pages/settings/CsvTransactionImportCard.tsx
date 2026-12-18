@@ -1,18 +1,15 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, FileUp, TextCursorInput } from "lucide-react";
+import { FileSpreadsheet, FileUp } from "lucide-react";
 import { SettingsFeedback, SettingsSection } from "./SettingsSection";
 import { StatementImportHistory } from "./statementImport/StatementImportHistory";
 import { StatementImportReview } from "./statementImport/StatementImportReview";
 import { useStatementImport } from "./statementImport/useStatementImport";
-import { IconTextField } from "../../transactions/IconTextField";
 import { SingleSelectCombobox } from "../../transactions/SingleSelectCombobox";
 import { useFinance } from "../../../context/FinanceContext";
 import type { StatementReview } from "../../../context/finance/statementImport/reviewStatementImport";
 import { parseBankStatementCsv, toStatementImportRows } from "../../../lib/bankStatementCsvImport";
 import { buildFinanceBackupFile, downloadFinanceBackupFile } from "../../../lib/financeBackup";
 import { Button } from "../../ui/Button";
-
-const CSV_IMPORT_CONFIRMATION_TEXT = "IMPORTAR CSV";
 
 function getDefaultWalletId(walletIds: Set<string>, favoriteWalletId: string): string {
     if (favoriteWalletId && walletIds.has(favoriteWalletId)) {
@@ -64,11 +61,9 @@ export function CsvTransactionImportCard() {
     const walletOptions = useMemo(() => availableWallets.map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name })), [availableWallets]);
     const availableWalletIds = useMemo(() => new Set(availableWallets.map((wallet) => wallet.id)), [availableWallets]);
     const [selectedWalletId, setSelectedWalletId] = useState(() => getDefaultWalletId(availableWalletIds, favoriteWalletId));
-    const [confirmation, setConfirmation] = useState("");
     const [importCount, setImportCount] = useState(0);
     const { file, review, chosenRows, isBusy, feedback, setFeedback, check, chooseRows, confirm, reset } = useStatementImport();
-    const isConfirmed = confirmation.trim().toUpperCase() === CSV_IMPORT_CONFIRMATION_TEXT;
-    const canImport = Boolean(user && finance && review && review.importCount > 0) && isConfirmed && !loading && !isBusy;
+    const canImport = Boolean(user && finance && review && review.importCount > 0) && !loading && !isBusy;
 
     useEffect(() => {
         if (selectedWalletId && availableWalletIds.has(selectedWalletId)) {
@@ -86,7 +81,6 @@ export function CsvTransactionImportCard() {
             return;
         }
 
-        setConfirmation("");
         try {
             const parsed = parseBankStatementCsv(await selectedFile.text());
             if (parsed.transactions.length < 1) {
@@ -126,7 +120,6 @@ export function CsvTransactionImportCard() {
         }
 
         const hasImported = await confirm();
-        setConfirmation("");
         if (hasImported) setImportCount((count) => count + 1);
     };
 
@@ -169,18 +162,7 @@ export function CsvTransactionImportCard() {
                             <Button type="button" onClick={() => void check(file, selectedWalletId)}>Conferir de novo</Button>
                         )}
 
-                        {review && review.importCount > 0 ? (
-                            <div className="max-w-sm">
-                                <IconTextField
-                                    ariaLabel={`Digite ${CSV_IMPORT_CONFIRMATION_TEXT} para confirmar`}
-                                    icon={TextCursorInput}
-                                    value={confirmation}
-                                    onChange={setConfirmation}
-                                    placeholder={`Digite ${CSV_IMPORT_CONFIRMATION_TEXT}`}
-                                    disabled={isBusy}
-                                />
-                            </div>
-                        ) : review ? (
+                        {review && review.importCount < 1 ? (
                             <p className="text-sm text-white/70">Nada novo para importar neste arquivo.</p>
                         ) : null}
 
