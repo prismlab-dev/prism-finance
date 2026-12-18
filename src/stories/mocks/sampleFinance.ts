@@ -18,6 +18,7 @@ import {
 import { syncCreditCardInvoices } from "../../context/finance/syncCreditCardInvoices";
 import type { AppUser } from "../../auth/appUser";
 import type { FamilySummary, SharedWishlistSnapshot } from "../../context/familyTypes";
+import type { StatementImportBatch } from "../../context/finance/statementImport/types";
 import type { UserProfileData } from "../../lib/userProfile";
 
 // Dados fictícios só para o Storybook. Datas relativas a hoje, para as telas sempre mostrarem "este mês".
@@ -71,6 +72,11 @@ export const SAMPLE_SHARED_WISHLISTS: SharedWishlistSnapshot[] = [
         ],
     },
 ] as unknown as SharedWishlistSnapshot[];
+
+export const SAMPLE_IMPORT_BATCHES: StatementImportBatch[] = [
+    { id: "import-2", walletId: "wallet-conta", fileName: "extrato-marco.csv", importedCount: 12, createdAt: `${monthDate(0, 2)}T13:30:00Z`, undone: null },
+    { id: "import-1", walletId: "wallet-poupanca", fileName: "extrato-fevereiro.csv", importedCount: 8, createdAt: `${monthDate(-1, 3)}T13:30:00Z`, undone: { removed: 7, kept: 1 } },
+];
 
 const base = normalizeFinanceSnapshot(null, SAMPLE_USER_ID, { defaultBeneficiaryName: "Marina" }).snapshot;
 

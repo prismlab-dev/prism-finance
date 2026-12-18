@@ -111,6 +111,33 @@ npm run build
 supabase test db
 ```
 
+## Importação de extrato (migration `057`)
+
+A importação não passa pela fila de sync: o app chama RPCs próprias, e o Postgres decide o que já entrou.
+
+- **Identidade.** `finance_import_rows` guarda a impressão digital da linha (carteira, data, valor com sinal, descrição sem acento, sem diferença de maiúsculas e com espaços simples) e a ocorrência dela dentro do arquivo. `(user_id, fingerprint, occurrence)` é a chave primária. Duas compras iguais no mesmo dia são as ocorrências 1 e 2, e um arquivo sobreposto volta a numerá-las igual.
+- **Regra única.** `classify_statement_rows` roda na prévia (`preview_statement_import`) e na gravação (`import_statement`). O frontend não repete a regra. Os testes dela estão em `src/supabase/finance/statementImportRules.test.ts`, e os de gravação em `supabase/tests/statement-import-runtime.mjs`.
+- **Atomicidade.** `import_statement` trava a revisão, classifica, grava pela `apply_finance_changes` e registra o lote na mesma transação. Revisão diferente da prévia devolve `FINANCE_REVISION_CONFLICT`, e o usuário confere de novo. Se nada é novo, não há lote nem revisão.
+
+| Situação da linha | O que acontece |
+| --- | --- |
+| `new` | Entra. |
+| `imported` | Nunca entra de novo, mesmo que a transação tenha sido editada. |
+| `possible_duplicate` | Há uma transação sem impressão digital na mesma carteira, com o mesmo valor e a até 3 dias. Fica de fora, a não ser que o usuário marque. Cada transação existente segura uma linha só. |
+| `deleted` | Foi importada e o usuário apagou. Fica de fora, a não ser que o usuário marque. |
+
+**Desfazer** (`undo_statement_import`) apaga o que o lote criou e continua intacto, com tombstones, e mantém o que foi editado. "Editado" compara o conteúdo (valor, data, status, título, notas, categoria, beneficiário, carteira, tags, anotação, anexos, meta, vínculo de equipe), não a `version`, que também sobe quando nada muda. As linhas mantidas seguem registradas e não duplicam ao reimportar; todas as outras são liberadas, inclusive as que o usuário já tinha apagado.
+
+**Sem conexão** a importação e o desfazer são bloqueados, e também enquanto houver escrita na fila. A fila guarda um snapshot de destino; enviar uma importação por ela tiraria do banco a decisão sobre o que já entrou. Se a resposta se perder depois do commit, conferir o mesmo arquivo mostra as linhas como já importadas.
+
+**Equipe:** as quatro RPCs aceitam `target_team_id` e passam por `run_as_team_finance_owner`. `viewer` só lista.
+
+**Faturas:** `source = 'credit_card_invoice'` e `credit_card_id` já existem no lote, e a impressão digital recebe o destino como texto (`credit_card:<id>`). A importação de faturas ainda não usa nada disso.
+
+Limites conhecidos: se o banco mudar a descrição de um lançamento entre dois extratos, a linha conta como nova; e um arquivo que traga só a segunda de duas compras idênticas do mesmo dia a numera como 1, que já existe.
+
+**Deploy:** aplique a `057` antes de publicar o frontend. O frontend anterior continua funcionando com ela.
+
 ## Finanças de equipe
 
 As finanças da equipe usam as mesmas tabelas das pessoais. A coluna `user_id` significa "dono do livro": um usuário ou uma equipe (`teams.id`). `finance_owners` substitui a FK para `auth.users` (migration `034`), então apagar a conta ou a equipe remove o livro em cascata, e FKs compostas, ledger, faturas e saldos continuam valendo sem regra duplicada.

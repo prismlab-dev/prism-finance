@@ -19,6 +19,9 @@ import { EmailSection } from "./account/EmailSection";
 import { PasswordSection } from "./account/PasswordSection";
 import { ProfileSection } from "./account/ProfileSection";
 import { SignInMethodsSection } from "./account/SignInMethodsSection";
+import { StatementImportHistory } from "./statementImport/StatementImportHistory";
+import { StatementImportReview } from "./statementImport/StatementImportReview";
+import { reviewStatementImport } from "../../../context/finance/statementImport/reviewStatementImport";
 
 const meta = { title: "Componentes/Configurações/Abas e seções", parameters: { layout: "padded", route: "/settings" } } satisfies Meta;
 
@@ -30,6 +33,39 @@ export const AbaAparencia: Story = { name: "AppearanceSettingsTab", render: () =
 export const AbaDados: Story = { name: "DataSettingsTab", render: () => <DataSettingsTab /> };
 export const AbaFamilia: Story = { name: "FamilySettingsTab", render: () => <FamilySettingsTab /> };
 export const ImportarCsv: Story = { name: "CsvTransactionImportCard", render: () => <CsvTransactionImportCard /> };
+export const ConferenciaDoExtrato: Story = {
+    name: "StatementImportReview",
+    render: () => (
+        <div className="max-w-2xl">
+            <StatementImportReview
+                review={reviewStatementImport(
+                    [
+                        { date: "2026-03-10", amount: -18.9, description: "Compra no débito - Padaria" },
+                        { date: "2026-03-10", amount: -18.9, description: "Compra no débito - Padaria" },
+                        { date: "2026-03-09", amount: -2100, description: "Pix enviado - Aluguel" },
+                        { date: "2026-03-05", amount: 7800, description: "Pix recebido - Salário" },
+                        { date: "2026-03-04", amount: -35, description: "Tarifa - Pacote de serviços" },
+                    ],
+                    {
+                        revision: 1,
+                        rows: [
+                            { status: "new", match: null },
+                            { status: "new", match: null },
+                            { status: "possible_duplicate", match: { title: "Aluguel", date: "2026-03-08", isPending: true } },
+                            { status: "imported", match: null },
+                            { status: "deleted", match: null },
+                        ],
+                    },
+                    new Set([4]),
+                )}
+                chosenRows={new Set([4])}
+                disabled={false}
+                onChoose={fn()}
+            />
+        </div>
+    ),
+};
+export const ImportacoesRecentes: Story = { name: "StatementImportHistory", render: () => <StatementImportHistory reloadKey={0} /> };
 export const ImportarFaturaCsv: Story = { name: "CreditCardInvoiceCsvImportCard", render: () => <CreditCardInvoiceCsvImportCard /> };
 export const EditorDoInicio: Story = { name: "HomeLayoutEditor", render: () => <HomeLayoutEditor /> };
 
