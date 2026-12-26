@@ -119,6 +119,7 @@ const migrationNames = [
     "060_team_repayment.sql",
     "062_restore_commitment_defaults.sql",
     "063_transfer_outside_wallet.sql",
+    "064_production_catch_up.sql",
 ];
 
 let legacyRecurrences;
