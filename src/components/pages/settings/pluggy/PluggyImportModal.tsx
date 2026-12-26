@@ -75,7 +75,13 @@ export function PluggyImportModal({ accounts, initialAccountId }: { accounts: Pl
                         </Button>
                     </div>
                 ) : "balance" in target ? (
-                    <WalletReview key={`${account.id}:${target.id}:${from}`} account={account} wallet={target} from={from} header={header} onImported={onImported} />
+                    <WalletReview
+                        key={`${account.id}:${target.id}:${from}`}
+                        account={account}
+                        wallet={target}
+                        others={accounts.filter((item) => item.type === "BANK" && item.id !== account.id).map((item) => ({ id: item.id, walletId: targetIdOf(item) }))}
+                        from={from}
+                        header={header} onImported={onImported} />
                 ) : (
                     <CardReview key={`${account.id}:${target.id}:${from}`} account={account} cardId={target.id} from={from} header={header} onImported={onImported} />
                 )}

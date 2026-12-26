@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { getLocalDateFromOffset } from "../../lib/localDate";
 import type { Tag } from "../../context/FinanceContext";
+import { BeneficiaryAvatar } from "../common/BeneficiaryAvatar";
 import { DateField } from "./DateField";
 import { MultiSelectCombobox } from "./MultiSelectCombobox";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "./SingleSelectCombobox";
@@ -10,6 +11,7 @@ import { SHEET_CHIP_CLASS, SHEET_TRIGGER_CLASS, SheetAmount, SheetGroup, SheetRo
 import { isTeamEndpoint, TEAM_ENDPOINT } from "./teamTransfer";
 import type { TransactionDetailsController } from "./useTransactionDetails";
 import { useTransferEndpoints, type EndpointOption } from "./useTransferEndpoints";
+import { WalletEndpointContent } from "./WalletEndpoint";
 import type { useTransferForm } from "./useTransferForm";
 
 const STATUS_OPTIONS: [SheetToggleOption<"paid" | "pending">, SheetToggleOption<"paid" | "pending">] = [
@@ -19,13 +21,21 @@ const STATUS_OPTIONS: [SheetToggleOption<"paid" | "pending">, SheetToggleOption<
 
 interface TagOption extends ComboboxOptionBase { tag: Tag }
 
+const selectedContent = (option: EndpointOption) =>
+    option.person ? (
+        <span className="flex min-w-0 items-center gap-2">
+            <BeneficiaryAvatar beneficiary={{ name: option.person.name, avatarImage: option.person.avatarImage, avatarColor: null }} className={`h-7 w-7 shrink-0 ${option.person.isTeam ? "rounded-md" : "rounded-full"}`} />
+            <span className="truncate">{option.label}</span>
+        </span>
+    ) : (
+        <WalletEndpointContent option={option} />
+    );
 const optionContent = (option: EndpointOption) => (
     <span className="flex min-w-0 items-center justify-between gap-3">
-        <span className="truncate">{option.label}</span>
+        {selectedContent(option)}
         <span className="shrink-0 font-mono text-xs text-white/40">{option.meta}</span>
     </span>
 );
-const selectedContent = (option: EndpointOption) => <span className="block truncate">{option.label}</span>;
 const CHEVRON = <span aria-hidden="true">›</span>;
 
 /** "Hoje, 26/12" ou "18/12/2026". */

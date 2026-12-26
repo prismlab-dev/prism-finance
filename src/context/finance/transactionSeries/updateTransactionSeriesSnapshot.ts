@@ -57,7 +57,7 @@ export function updateTransactionSeriesSnapshot(params: UpdateTransactionSeriesS
         return result;
     }
     const resolved = resolveDraft(snapshot, selected, group, draft);
-    if (group.type === "transfer" && (!resolved.destinationWalletId || resolved.destinationWalletId === resolved.sourceWalletId)) throw new Error(TRANSFER_WALLETS_ERROR);
+    if (group.type === "transfer" && ((draft.destinationWalletId !== undefined && !draft.destinationWalletId) || resolved.destinationWalletId === resolved.sourceWalletId)) throw new Error(TRANSFER_WALLETS_ERROR);
     const changes = seriesChanges(resolveDraft(snapshot, selected, group, {}), resolved);
     const scope = group.transactionMode === "single" ? "single" : params.scope;
     const affectedTransactionIds = new Set<string>();

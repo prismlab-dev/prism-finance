@@ -1,34 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { fixtureCard, fixtureSnapshot } from "../context/finance/financeTestFixtures";
-import { createTransactionSnapshot } from "../context/finance/transactionCreation/createTransactionSnapshot";
-import { buildPluggyDrafts, extractPluggyItemIds, pluggyBankName, suggestPluggyTarget, toPluggyStatementRows, type PluggyAccount, type PluggyTransaction } from "./pluggyImport";
+import { extractPluggyItemIds, pluggyBankName, suggestPluggyTarget, toPluggyStatementRows, type PluggyAccount, type PluggyTransaction } from "./pluggyImport";
 
 const bank: PluggyAccount = { id: "a", type: "BANK", name: "Conta", number: "1", balance: 0 };
-const card: PluggyAccount = { ...bank, type: "CREDIT" };
 const item = (id: string, over: Partial<PluggyTransaction> = {}): PluggyTransaction => ({
     id, date: "2026-12-10T00:00:00.000Z", description: id, amount: -50, type: "DEBIT", status: "POSTED", ...over,
-});
-
-describe("buildPluggyDrafts", () => {
-    it("ignora pendentes e já importadas e acerta o sinal", () => {
-        const drafts = buildPluggyDrafts(bank, [item("a"), item("b", { status: "PENDING" }), item("c"), item("d", { type: "CREDIT", amount: 80 })], "w1", new Set(["c"]));
-        expect(drafts.map((draft) => [draft.id, draft.type, draft.value, draft.date, draft.inWallet])).toEqual([
-            ["a", "spending", -50, "2026-12-10", "w1"],
-            ["d", "income", 80, "2026-12-10", "w1"],
-        ]);
-    });
-
-    it("no cartão importa só compras", () => {
-        const drafts = buildPluggyDrafts(card, [item("a", { amount: 50, status: "PENDING" }), item("pagamento", { type: "CREDIT", amount: -50 })], "c1", new Set());
-        expect(drafts).toMatchObject([{ id: "a", value: -50, paymentMethod: "credit_card", creditCardId: "c1" }]);
-    });
-
-    it("a compra de cartão passa pela criação do app e entra na fatura", () => {
-        const [draft] = buildPluggyDrafts(card, [item("a", { amount: 50 })], fixtureCard.id, new Set());
-        const created = createTransactionSnapshot(fixtureSnapshot([], []), draft, { userId: "u" });
-        expect(created.transactions[0]).toMatchObject({ status: "pending", commitment: "posted" });
-        expect(created.creditCardInvoices[0].totalAmount).toBe(50);
-    });
 });
 
 describe("apoio à importação", () => {

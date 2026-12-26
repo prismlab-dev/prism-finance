@@ -50,6 +50,12 @@ async function listAccounts(apiKey: string, itemIds: string[]) {
     }));
 }
 
+// deno-lint-ignore no-explicit-any
+function isSameOwner(item: any): boolean {
+    const payer = item.paymentData?.payer?.documentNumber?.value;
+    return Boolean(payer && payer === item.paymentData?.receiver?.documentNumber?.value) || /^same person transfer/i.test(item.category ?? "");
+}
+
 async function listTransactions(apiKey: string, accountId: string, from: string) {
     const results = [];
     let query: string | null = `?accountId=${accountId}&dateFrom=${from}`;
@@ -66,6 +72,11 @@ async function listTransactions(apiKey: string, accountId: string, from: string)
         amount: item.amount,
         type: item.type,
         status: item.status,
+        installmentNumber: item.creditCardMetadata?.installmentNumber ?? null,
+        totalInstallments: item.creditCardMetadata?.totalInstallments ?? null,
+        purchaseDate: item.creditCardMetadata?.purchaseDate ?? null,
+        // Só o resultado sai daqui: os documentos não vão para o navegador.
+        sameOwner: isSameOwner(item),
     }));
 }
 

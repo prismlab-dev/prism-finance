@@ -5,6 +5,7 @@ export interface RemovedInstallment {
     number: number | null;
     amount: number;
     date: string;
+    /** Vazio: a parcela é anterior à importação e nunca esteve no app. */
     cardName: string;
 }
 

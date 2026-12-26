@@ -1,5 +1,4 @@
 import type { StatementImportRow } from "../context/finance/statementImport/types";
-import type { TransactionDraft } from "../context/financeTypes";
 
 export interface PluggyAccount {
     id: string;
@@ -18,49 +17,20 @@ export interface PluggyTransaction {
     amount: number;
     type: "DEBIT" | "CREDIT";
     status?: "PENDING" | "POSTED";
+    /** Só em compra parcelada, e só quando o banco informa. */
+    installmentNumber?: number | null;
+    totalInstallments?: number | null;
+    purchaseDate?: string | null;
+    /** Quem pagou e quem recebeu têm o mesmo documento. */
+    sameOwner?: boolean;
 }
 
-/**
- * O id da Pluggy vira o id da transação no Prism, então o que já foi importado não volta.
- * Na conta, pendentes ficam de fora (o id pode mudar). No cartão, só compras: créditos são
- * pagamento de fatura ou estorno, e o pagamento o Prism já controla.
- */
-export function buildPluggyDrafts(
-    account: PluggyAccount,
-    transactions: PluggyTransaction[],
-    targetId: string,
-    existingIds: ReadonlySet<string>,
-): TransactionDraft[] {
-    const isCard = account.type === "CREDIT";
-
-    return transactions
-        // No cartão a fatura aberta vem como pendente; a conferência por valor e data segura repetição se o id mudar.
-        .filter((item) => (isCard || item.status !== "PENDING") && !existingIds.has(item.id) && item.amount !== 0)
-        .filter((item) => !isCard || item.type === "DEBIT")
-        .map((item) => {
-            const isIncome = item.type === "CREDIT";
-            const amount = Math.abs(item.amount);
-
-            return {
-                id: item.id,
-                type: isIncome ? "income" : "spending",
-                value: isIncome ? amount : -amount,
-                date: item.date.slice(0, 10),
-                description: item.description,
-                // Compra no cartão só é paga junto com a fatura.
-                status: isCard ? "pending" : "paid",
-                transactionMode: "single",
-                ...(isCard
-                    ? { paymentMethod: "credit_card", creditCardId: targetId }
-                    : { paymentMethod: "wallet", inWallet: targetId }),
-            };
-        });
-}
+export const isPostedPluggyItem = (item: PluggyTransaction) => item.status !== "PENDING" && item.amount !== 0;
 
 /** Linhas para a conferência de extrato do app: só lançadas, entrada positiva. */
 export function toPluggyStatementRows(transactions: PluggyTransaction[]): StatementImportRow[] {
     return transactions
-        .filter((item) => item.status !== "PENDING" && item.amount !== 0)
+        .filter(isPostedPluggyItem)
         .map((item) => ({
             date: item.date.slice(0, 10),
             amount: item.type === "CREDIT" ? Math.abs(item.amount) : -Math.abs(item.amount),
@@ -87,7 +57,7 @@ export function pluggyBankName({ bank, name }: PluggyAccount): string {
 }
 
 /** Carteira ou cartão com o nome do banco. Empate ou nada em comum devolve "": melhor perguntar que errar. */
-export function suggestPluggyTarget(account: PluggyAccount, targets: { id: string; name: string }[]): string {
+export function suggestPluggyTarget(account: Pick<PluggyAccount, "name" | "bank">, targets: { id: string; name: string }[]): string {
     const wanted = new Set(words(`${account.bank ?? ""} ${account.name}`));
     const scored = targets
         .map((target) => ({ id: target.id, score: words(target.name).filter((word) => wanted.has(word)).length }))

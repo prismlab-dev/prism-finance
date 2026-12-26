@@ -1,6 +1,7 @@
 import { parseDateOnlyToLocalDate } from "../../../lib/localDate";
 import { normalizeTransactionStatus, normalizeWalletId, resolveTransactionBeneficiaryId, resolveTransactionCategoryId, resolveTransactionCreditCardId, resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId, resolveTransactionTitle } from "../../financeTypes";
 import type { FinanceSnapshot, StoredTransaction, TransactionDraft, TransactionGroup } from "../domainTypes";
+import { NO_WALLET_ID } from "../domainConstants";
 import { resolveCategoryFields, roundToCents } from "./helpers";
 
 export interface ResolvedDraft {
@@ -53,7 +54,8 @@ export function resolveDraft(snapshot: FinanceSnapshot, selected: StoredTransact
     const walletIds = new Set(snapshot.wallets.map((wallet) => wallet.id));
     const requestedSourceWalletId = (draft.inWallet || draft.walletId || "").trim();
     const normalizedSourceWalletId = requestedSourceWalletId ? normalizeWalletId(requestedSourceWalletId) : "";
-    const sourceWalletId = walletIds.has(normalizedSourceWalletId) ? normalizedSourceWalletId : resolveTransactionSourceWalletId(selected, group);
+    const isSourceOutside = group.type === "transfer" && requestedSourceWalletId === NO_WALLET_ID;
+    const sourceWalletId = isSourceOutside ? null : walletIds.has(normalizedSourceWalletId) ? normalizedSourceWalletId : resolveTransactionSourceWalletId(selected, group);
 
     const hasDestinationDraft = Object.prototype.hasOwnProperty.call(draft, "destinationWalletId");
     const requestedDestinationWalletId = draft.destinationWalletId?.trim() ?? "";

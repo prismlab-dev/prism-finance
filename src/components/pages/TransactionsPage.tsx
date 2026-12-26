@@ -3,7 +3,7 @@ import { useRowHighlight } from "../common/useRowHighlight";
 import { useLocation } from "react-router-dom";
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import { Plus } from "lucide-react";
-import { useFinanceCategories, useFinanceSession, useFinanceTransactions, useFinanceWallets } from "../../context/FinanceContext";
+import { NO_WALLET_NAME, useFinanceCategories, useFinanceSession, useFinanceTransactions, useFinanceWallets } from "../../context/FinanceContext";
 import { normalizeComparisonText } from "../../context/finance/helpers";
 import { useModal } from "../../context/ModalContext";
 import { usePage } from "../../context/PageContext";
@@ -294,8 +294,8 @@ export function TransactionsPage() {
                 return true;
             }
 
-            const walletName = walletNameById.get(transaction.inWallet) ?? (transaction.isNonCashSettlement ? "Sem carteira" : "Carteira removida");
-            const destinationWalletName = transaction.destinationWalletId ? (walletNameById.get(transaction.destinationWalletId) ?? "Carteira removida") : "Nenhuma carteira";
+            const walletName = walletNameById.get(transaction.inWallet) ?? (transaction.isNonCashSettlement ? "Sem carteira" : transaction.inWallet ? "Carteira removida" : NO_WALLET_NAME);
+            const destinationWalletName = transaction.destinationWalletId ? (walletNameById.get(transaction.destinationWalletId) ?? "Carteira removida") : NO_WALLET_NAME;
             return normalizeComparisonText(getTransactionSearchSource(transaction, walletName, destinationWalletName)).includes(normalizedSearch);
         });
     }, [categoryParentKeyMap, filters, searchQuery, selectedWalletIds, nonCreditCardTransactions, walletNameById]);

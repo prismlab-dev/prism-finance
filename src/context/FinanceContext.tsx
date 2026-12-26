@@ -50,6 +50,7 @@ export type {
     Wallet,
 } from "./financeTypes";
 export { DEFAULT_WALLET_ID, SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID } from "./financeTypes";
+export { NO_WALLET_ID, NO_WALLET_NAME } from "./finance/domainConstants";
 export type { BulkUpdateTransactionsDraft } from "./finance/contextTypes";
 
 export { FinanceProvider } from "./finance/provider";

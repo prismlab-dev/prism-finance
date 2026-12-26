@@ -19,7 +19,7 @@ export function MiniTransactionBlock({ transaction, showSign = true, installment
     const { openModal } = useModal();
     const wallets = useFinanceWallets();
     const creditCards = useFinanceCreditCards();
-    const wallet = resolveTransactionWallet(wallets, transaction.inWallet);
+    const wallet = resolveTransactionWallet(wallets, transaction.inWallet || transaction.destinationWalletId || "");
     const creditCard = transaction.creditCardId ? creditCards.find((card) => card.id === transaction.creditCardId) : null;
     const paymentSource = transaction.paymentMethod === "credit_card" && creditCard ? creditCard : wallet;
 

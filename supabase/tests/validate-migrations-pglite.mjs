@@ -3,6 +3,7 @@ import { seedGoalMovementsLegacy, seedGoalsLegacy, validateGoalsRuntime } from "
 import { validateRecurrenceSyncRuntime } from "./recurrence-sync-runtime.mjs";
 import { validatePermanentDeletionRuntime } from "./permanent-deletion-runtime.mjs";
 import { validateStatementImportRuntime } from "./statement-import-runtime.mjs";
+import { validateOutsideWalletRuntime } from "./outside-wallet-runtime.mjs";
 import { validateFinanceSyncPagination } from "./finance-sync-pagination-runtime.mjs";
 import { seedLegacyRecurrences, validateLegacyRecurrences } from "./recurrence-legacy.mjs";
 import { readFile } from "node:fs/promises";
@@ -117,6 +118,7 @@ const migrationNames = [
     "059_sync_error_reports.sql",
     "060_team_repayment.sql",
     "062_restore_commitment_defaults.sql",
+    "063_transfer_outside_wallet.sql",
 ];
 
 let legacyRecurrences;
@@ -600,6 +602,7 @@ await validatePermanentDeletionRuntime(database, projectRoot);
 await validateTeams();
 await validatePreferencesKeptWhenAbsent();
 await validateStatementImportRuntime(database, projectRoot, expectDatabaseError);
+await validateOutsideWalletRuntime(database, expectDatabaseError);
 await validateHelperFunctionGrants();
 await validateDeleteOwnAccount();
 try {

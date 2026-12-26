@@ -415,6 +415,10 @@ export interface TransactionDraft {
     ignoredInstallmentsCount?: number | null;
     /** Valor de cada parcela; ausente divide o total igualmente. A soma prevalece sobre o total. */
     installmentAmounts?: number[] | null;
+    /** Compra que já começou: as parcelas antes desta ficam só como registro na série. */
+    firstInstallment?: number;
+    /** Id de cada parcela, por posição; nulo gera um. */
+    installmentIds?: (string | null)[];
     commitment?: "forecast" | "posted";
     recurrenceRule?: Partial<RecurrenceRule> | null;
     recurrenceEndDate?: string | null;

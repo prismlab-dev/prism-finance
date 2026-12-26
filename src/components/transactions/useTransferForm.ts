@@ -1,7 +1,8 @@
-import { isTeamEndpoint } from "./teamTransfer";
+import { isOutsideEndpoint } from "./teamTransfer";
 import { useEffect, useMemo, useState } from "react";
 import {
     DEFAULT_WALLET_ID,
+    NO_WALLET_ID,
     type Transaction,
     type TransactionStatus,
     useFinanceActions,
@@ -52,8 +53,8 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
 
     const [amountInput, setAmountInputState] = useState(() => transaction ? formatAmountInputFromValue(transaction.value) : typeof prefill?.initialAmount === "number" ? formatAmountInputFromValue(prefill.initialAmount) : "R$ 0,00");
     const [status, setStatus] = useState<TransactionStatus>(transaction?.status ?? prefill?.initialStatus ?? "paid");
-    const [sourceWalletId, setSourceWalletId] = useState(() => transaction?.inWallet ?? prefill?.initialSourceWalletId ?? favoriteWalletId ?? DEFAULT_WALLET_ID);
-    const [destinationWalletId, setDestinationWalletId] = useState<string | null>(transaction?.destinationWalletId ?? prefill?.initialDestinationWalletId ?? null);
+    const [sourceWalletId, setSourceWalletId] = useState(() => (transaction ? transaction.inWallet || NO_WALLET_ID : null) ?? prefill?.initialSourceWalletId ?? favoriteWalletId ?? DEFAULT_WALLET_ID);
+    const [destinationWalletId, setDestinationWalletId] = useState<string | null>((transaction ? transaction.destinationWalletId ?? NO_WALLET_ID : null) ?? prefill?.initialDestinationWalletId ?? null);
     const [date, setDate] = useState(() => transaction?.date ?? resolveInitialDate(prefill?.initialDate));
     const [description, setDescription] = useState(transaction?.description ?? prefill?.initialDescription ?? "");
     const [selectedTagIds, setSelectedTagIds] = useState<string[]>(transaction?.tagIds ?? prefill?.initialTagIds ?? []);
@@ -69,8 +70,8 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
 
         setAmountInputState(formatAmountInputFromValue(transaction.value));
         setStatus(transaction.status);
-        setSourceWalletId(transaction.inWallet);
-        setDestinationWalletId(transaction.destinationWalletId ?? null);
+        setSourceWalletId(transaction.inWallet || NO_WALLET_ID);
+        setDestinationWalletId(transaction.destinationWalletId ?? NO_WALLET_ID);
         setDate(transaction.date);
         setDescription(transaction.description ?? "");
         setSelectedTagIds(transaction.tagIds ?? []);
@@ -85,17 +86,17 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             wallets[0]?.id ??
             DEFAULT_WALLET_ID;
 
-        if (!isTeamEndpoint(sourceWalletId) && !sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
+        if (!isOutsideEndpoint(sourceWalletId) && !sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
             setSourceWalletId(fallbackWalletId);
         }
     }, [favoriteWalletId, sourceWalletId, sourceWallets, wallets]);
 
     useEffect(() => {
-        if (isTeamEndpoint(destinationWalletId) && isTeamEndpoint(sourceWalletId)) {
+        if (isOutsideEndpoint(destinationWalletId) && isOutsideEndpoint(sourceWalletId)) {
             setDestinationWalletId(null);
             return;
         }
-        if (!destinationWalletId || isTeamEndpoint(destinationWalletId)) {
+        if (!destinationWalletId || isOutsideEndpoint(destinationWalletId)) {
             return;
         }
 
@@ -121,7 +122,7 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             return false;
         }
 
-        if (!sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
+        if (sourceWalletId !== NO_WALLET_ID && !sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
             setErrorMessage("Selecione a carteira de origem.");
             return false;
         }

@@ -1,5 +1,4 @@
-import type { Category, CreditCard, CreditCardInvoice, Transaction } from "../context/FinanceContext";
-import { resolveCreditCardInvoiceCycle } from "../context/finance/invoiceCycles";
+import type { Category, CreditCardInvoice, Transaction } from "../context/FinanceContext";
 
 export interface BankRow {
     date: string;
@@ -10,7 +9,7 @@ export interface BankRow {
 // Trechos que o banco repete em qualquer lançamento e não identificam quem recebeu.
 const NOISE = /\b(compra|no|de|da|do|debito|credito|cartao|pix|enviado|recebido|transferencia|pagamento|automatico|boleto|para|ltda|sa|me)\b/g;
 
-function words(value: string): string[] {
+export function nameWords(value: string): string[] {
     return value
         .normalize("NFD")
         .replace(/\p{Diacritic}/gu, "")
@@ -22,15 +21,19 @@ function words(value: string): string[] {
 }
 
 /** Fração das palavras do texto do banco que aparecem no outro texto. */
-function similarity(bankText: string, other: string): number {
-    const wanted = words(bankText);
-    const found = new Set(words(other));
+export function similarity(bankText: string, other: string): number {
+    const wanted = nameWords(bankText);
+    const found = new Set(nameWords(other));
     return wanted.length ? wanted.filter((word) => found.has(word)).length / wanted.length : 0;
 }
 
 const isSameDirection = (amount: number, transaction: Transaction) => transaction.type !== "transfer" && (transaction.type === "income") === amount > 0;
 
-const daysBetween = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+/** A transferência sai da carteira de origem e entra na de destino. */
+const movesLike = (item: Transaction, amount: number, walletId: string) =>
+    item.type === "transfer" ? (amount < 0 ? item.inWallet : item.destinationWalletId) === walletId : item.inWallet === walletId && isSameDirection(amount, item);
+
+export const daysBetween = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 
 /** Categoria do lançamento parecido mais recente ou, sem histórico, a que tem o nome no texto. */
 export function suggestCategoryId(row: BankRow, transactions: Transaction[], categories: Category[]): string {
@@ -44,7 +47,7 @@ export function suggestCategoryId(row: BankRow, transactions: Transaction[], cat
         .sort((a, b) => b.score - a.score || b.item.date.localeCompare(a.item.date));
     if (best) return best.item.categoryId!;
 
-    return usable.find((category) => words(category.name).length > 0 && similarity(category.name, row.description) === 1)?.id ?? "";
+    return usable.find((category) => nameWords(category.name).length > 0 && similarity(category.name, row.description) === 1)?.id ?? "";
 }
 
 /**
@@ -52,13 +55,13 @@ export function suggestCategoryId(row: BankRow, transactions: Transaction[], cat
  * com nome parecido ou valor idêntico. Um pendente só atende uma linha.
  */
 export function findPlanned(rows: (BankRow & { index: number })[], transactions: Transaction[], walletId: string): Map<number, Transaction> {
-    const pending = transactions.filter((item) => item.status === "pending" && item.inWallet === walletId && !item.creditCardId);
+    const pending = transactions.filter((item) => item.status === "pending" && !item.creditCardId);
     const used = new Set<string>();
     const matches = new Map<number, Transaction>();
 
     for (const row of rows) {
         const [best] = pending
-            .filter((item) => !used.has(item.id) && isSameDirection(row.amount, item) && daysBetween(row.date, item.date) <= 5)
+            .filter((item) => !used.has(item.id) && movesLike(item, row.amount, walletId) && daysBetween(row.date, item.date) <= 5)
             .map((item) => ({ item, gap: Math.abs(Math.abs(item.value) - Math.abs(row.amount)), named: similarity(row.description, item.description) > 0 }))
             .filter((entry) => entry.gap < 0.005 || (entry.named && entry.gap <= Math.abs(row.amount) * 0.1))
             .sort((a, b) => a.gap - b.gap || daysBetween(row.date, a.item.date) - daysBetween(row.date, b.item.date));
@@ -78,15 +81,10 @@ export function findPlanned(rows: (BankRow & { index: number })[], transactions:
 export function findExisting(rows: (BankRow & { index: number })[], transactions: Transaction[], walletId: string): Map<number, Transaction> {
     const used = new Set<string>();
     const matches = new Map<number, Transaction>();
-    const movesLike = (item: Transaction, amount: number) => {
-        if (item.creditCardId || item.status === "pending") return false;
-        if (item.type === "transfer") return (amount < 0 ? item.inWallet : item.destinationWalletId) === walletId;
-        return item.inWallet === walletId && isSameDirection(amount, item);
-    };
 
     for (const row of rows) {
         const [best] = transactions
-            .filter((item) => !used.has(item.id) && movesLike(item, row.amount))
+            .filter((item) => !used.has(item.id) && !item.creditCardId && item.status !== "pending" && movesLike(item, row.amount, walletId))
             .filter((item) => Math.abs(Math.abs(item.value) - Math.abs(row.amount)) < 0.005 && daysBetween(row.date, item.date) <= 3)
             .sort((a, b) => daysBetween(row.date, a.date) - daysBetween(row.date, b.date) || similarity(row.description, b.description) - similarity(row.description, a.description));
         if (best) {
@@ -101,17 +99,17 @@ export function findExisting(rows: (BankRow & { index: number })[], transactions
 /** Pix ou transferência com o nome de alguém da equipe: primeiro nome e, se houver, mais um sobrenome. */
 export function findTeamMember<T extends { uid: string; displayName: string }>(description: string, members: T[]): T | null {
     if (!/\b(pix|transfer\w*|ted)\b/i.test(description)) return null;
-    const found = new Set(words(description));
+    const found = new Set(nameWords(description));
     const matching = members.filter((member) => {
-        const [first, ...rest] = words(member.displayName);
+        const [first, ...rest] = nameWords(member.displayName);
         return Boolean(first) && found.has(first) && (rest.length === 0 || rest.some((word) => found.has(word)));
     });
     return matching.length === 1 ? matching[0] : null;
 }
 
 /**
- * No cartão: compra já lançada com o mesmo valor, a até 3 dias, ou com nome parecido no mesmo ciclo
- * (parcelas costumam ter a data da fatura, não a da compra).
+ * No cartão: compra já lançada com o mesmo valor, a até 3 dias, ou parcela com nome parecido no mesmo ciclo
+ * (parcelas costumam ter a data da fatura, não a da compra). Avulsa de um mês atrás é outra cobrança.
  */
 export function findExistingOnCard(rows: (BankRow & { index: number })[], transactions: Transaction[], cardId: string): Map<number, Transaction> {
     const used = new Set<string>();
@@ -121,7 +119,7 @@ export function findExistingOnCard(rows: (BankRow & { index: number })[], transa
         const [best] = transactions
             .filter((item) => !used.has(item.id) && item.creditCardId === cardId && item.type !== "transfer")
             .filter((item) => Math.abs(Math.abs(item.value) - Math.abs(row.amount)) < 0.005)
-            .filter((item) => daysBetween(row.date, item.date) <= 3 || (daysBetween(row.date, item.date) <= 35 && similarity(row.description, item.description) >= 0.5))
+            .filter((item) => daysBetween(row.date, item.date) <= 3 || (Boolean(item.installmentNumber) && daysBetween(row.date, item.date) <= 35 && similarity(row.description, item.description) >= 0.5))
             .sort((a, b) => daysBetween(row.date, a.date) - daysBetween(row.date, b.date));
         if (best) {
             used.add(best.id);
@@ -133,7 +131,6 @@ export function findExistingOnCard(rows: (BankRow & { index: number })[], transa
 }
 
 /** Fatura com pagamento é só consulta: compra que cairia nela não pode entrar. */
-export function isInPaidInvoice(date: string, card: CreditCard, invoices: CreditCardInvoice[]): boolean {
-    const { cycleKey } = resolveCreditCardInvoiceCycle(date, card.closingDay, card.dueDay);
-    return invoices.some((invoice) => invoice.creditCardId === card.id && invoice.cycleKey === cycleKey && invoice.paidAmount > 0);
+export function isCyclePaid(cycleKey: string, cardId: string, invoices: CreditCardInvoice[]): boolean {
+    return invoices.some((invoice) => invoice.creditCardId === cardId && invoice.cycleKey === cycleKey && invoice.paidAmount > 0);
 }
