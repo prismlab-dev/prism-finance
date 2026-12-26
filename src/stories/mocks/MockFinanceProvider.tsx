@@ -57,15 +57,24 @@ const SAMPLE_RESULTS: Partial<FinanceActionsValue> = {
 };
 
 // Toda ação do app vira um no-op assíncrono que registra no painel Actions do Storybook (console).
+// Uma função por ação: identidade nova a cada acesso refaria os efeitos sem parar.
+const createAction = (name: string) => async (...args: unknown[]) => {
+    console.info(`[mock] ${String(name)}`, ...args);
+    const sample = SAMPLE_RESULTS[name as keyof FinanceActionsValue] as ((...values: unknown[]) => unknown) | undefined;
+    if (sample) return sample(...args);
+    if (name === "generateFamilyInvite") {
+        return { inviteId: "invite-demo", code: "ABCD-1234", createdBy: SAMPLE_USER.uid, status: "pending", createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 864e5).toISOString() };
+    }
+    return undefined;
+};
+
+const actionCache = new Map<string, ReturnType<typeof createAction>>();
+
 const actionsProxy = new Proxy({} as FinanceActionsValue, {
-    get: (_target, name) => async (...args: unknown[]) => {
-        console.info(`[mock] ${String(name)}`, ...args);
-        const sample = SAMPLE_RESULTS[name as keyof FinanceActionsValue] as ((...values: unknown[]) => unknown) | undefined;
-        if (sample) return sample(...args);
-        if (name === "generateFamilyInvite") {
-            return { inviteId: "invite-demo", code: "ABCD-1234", createdBy: SAMPLE_USER.uid, status: "pending", createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 864e5).toISOString() };
-        }
-        return undefined;
+    get: (_target, key) => {
+        const name = String(key);
+        if (!actionCache.has(name)) actionCache.set(name, createAction(name));
+        return actionCache.get(name);
     },
 });
 

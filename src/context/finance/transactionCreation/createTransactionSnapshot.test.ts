@@ -3,6 +3,7 @@ import { updateTransactionSeriesSnapshot } from "../transactionSeries/updateTran
 import { createTransactionSnapshot } from "./createTransactionSnapshot";
 import { fixtureCard, fixtureSnapshot, fixtureWallet } from "../financeTestFixtures";
 import { projectOccurrences } from "../recurrence/projectOccurrences";
+import { NO_WALLET_ID } from "../domainConstants";
 import type { TransactionDraft } from "../domainTypes";
 
 const options = { userId: "user-test", now: "2026-01-01T12:00:00.000Z" };
@@ -33,6 +34,20 @@ describe("transaction creation through the domain entry point", () => {
         const projected = projectOccurrences({ groups: created.transactionGroups, transactions: created.transactions, transactionTags: [],
             creditCards: created.creditCards, period: { startDate: "2026-01-01", endDate: "2026-03-31" } });
         expect(projected.transactions).toHaveLength(3);
+    });
+    it("moves only the existing wallet when the other side of a transfer is outside the app", () => {
+        const transfer = { ...draft, type: "transfer" as const, status: "paid" as const };
+        const balance = (snapshot: ReturnType<typeof empty>) => snapshot.wallets.find((wallet) => wallet.id === fixtureWallet.id)?.balance;
+        const out = createTransactionSnapshot(empty(), { ...transfer, inWallet: fixtureWallet.id, destinationWalletId: NO_WALLET_ID }, options);
+        const into = createTransactionSnapshot(empty(), { ...transfer, inWallet: NO_WALLET_ID, walletId: undefined, destinationWalletId: fixtureWallet.id }, options);
+        expect([out.ledgerEntries.length, balance(out)]).toEqual([1, 900]);
+        expect([into.ledgerEntries.length, balance(into)]).toEqual([1, 1100]);
+        expect(into.transactionGroups[0]).toMatchObject({ sourceWalletId: null, destinationWalletId: fixtureWallet.id });
+        const swapped = updateTransactionSeriesSnapshot({ snapshot: out, transactionId: "new", scope: "single", now: options.now,
+            draft: { inWallet: NO_WALLET_ID, destinationWalletId: fixtureWallet.id } }).snapshot;
+        expect(swapped.ledgerEntries.map((entry) => [entry.walletId, entry.amount])).toEqual([[fixtureWallet.id, 100]]);
+        expect(() => createTransactionSnapshot(empty(), { ...transfer, inWallet: NO_WALLET_ID, destinationWalletId: NO_WALLET_ID }, options)).toThrow(/carteiras diferentes/);
+        expect(() => createTransactionSnapshot(empty(), { ...transfer, inWallet: fixtureWallet.id, destinationWalletId: null }, options)).toThrow(/carteiras diferentes/);
     });
     it("creates only the rule for a fixed wallet or future card recurrence", () => {
         for (const paymentMethod of ["wallet", "credit_card"] as const) {

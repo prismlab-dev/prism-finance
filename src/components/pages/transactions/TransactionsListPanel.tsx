@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { TeamShareAmount } from "./TeamShareAmount";
 import { countedValue, isTeamSplitEntry } from "../../../context/finance/teamExpense";
-import { ChevronDown, ChevronsUpDown, ChevronUp, CircleSlash, Link, Repeat2, Users } from "lucide-react";
-import { type Beneficiary, type Transaction, type Wallet, useFinanceActions, useFinanceBeneficiaries, useFinanceSession, useFinanceTransactionGroups } from "../../../context/FinanceContext";
+import { ChevronDown, ChevronsUpDown, ChevronUp, Link, Repeat2, Users } from "lucide-react";
+import { NO_WALLET_NAME, type Beneficiary, type Transaction, type Wallet, useFinanceActions, useFinanceBeneficiaries, useFinanceSession, useFinanceTransactionGroups } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { useLocalPreferenceSection } from "../../../lib/localPreferences";
@@ -20,6 +20,7 @@ import { TransactionDetailIndicators, useTransactionDetailFlags } from "../../tr
 import { TransactionGoalLink } from "../../transactions/TransactionGoalLink";
 import { TransactionTeamPaymentLink, useTeamPaymentExpenseOf } from "../../transactions/TransactionTeamPaymentLink";
 import { TransactionContextMenu, type TransactionContextMenuState } from "../../transactions/TransactionContextMenu";
+import { NoWalletAvatar } from "../../transactions/WalletEndpoint";
 import { InfoTag } from "../../transactions/InfoTag";
 import { buildTransactionContextActions, type TransactionContextAction } from "../../transactions/transactionContextActions";
 import { formatCurrencyBRL, formatTransactionDate, getTransactionTypeMeta, resolveTransactionWallet } from "../../transactions/transactionView";
@@ -215,13 +216,11 @@ function WalletTableCell({ wallet }: { wallet: Wallet }) {
     );
 }
 
-function NoDestinationWalletCell() {
+function NoWalletCell() {
     return (
         <div className="flex min-w-0 max-w-full items-center gap-2 whitespace-nowrap text-white/55">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.1] bg-white/[0.03]">
-                <CircleSlash size={15} />
-            </span>
-            <span className="truncate">Nenhuma carteira</span>
+            <NoWalletAvatar className="h-8 w-8 rounded-md border border-white/[0.1]" iconSize={15} />
+            <span className="truncate">{NO_WALLET_NAME}</span>
         </div>
     );
 }
@@ -583,7 +582,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                     category: showCategory && (
                                                 <td className={DATA_CELL_MUTED_CLASS}>
                                                     {transaction.type === "transfer" || (isRepayment && transaction.type === "spending") ? (
-                                                        <WalletTableCell wallet={wallet} />
+                                                        transaction.inWallet ? <WalletTableCell wallet={wallet} /> : <NoWalletCell />
                                                     ) : isRepayment ? (
                                                         <span className="truncate">{beneficiary?.name ?? "Equipe"}</span>
                                                     ) : (
@@ -631,7 +630,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                         destinationWallet ? (
                                                             <WalletTableCell wallet={destinationWallet} />
                                                         ) : (
-                                                            <NoDestinationWalletCell />
+                                                            <NoWalletCell />
                                                         )
                                                     ) : (
                                                         <div className="flex min-w-0 max-w-full items-center gap-2 text-white/70">

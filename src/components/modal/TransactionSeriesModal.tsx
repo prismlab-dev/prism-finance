@@ -47,7 +47,7 @@ function stateLabel(state: RowState, type: TransactionGroupType): string {
     return ROW_STATES[state].label;
 }
 
-type RowState = "paid" | "settled" | "posted" | "forecast" | "pending" | "projected" | "skipped" | "cancelled" | "removed";
+type RowState = "paid" | "settled" | "posted" | "forecast" | "pending" | "projected" | "skipped" | "cancelled" | "removed" | "previous";
 
 const ROW_STATES: Record<RowState, { label: string; chip: string; tick: string }> = {
     paid: { label: "Pago", chip: "border-emerald-400/25 bg-emerald-500/10 text-emerald-200", tick: "bg-emerald-400" },
@@ -59,6 +59,7 @@ const ROW_STATES: Record<RowState, { label: string; chip: string; tick: string }
     skipped: { label: "Ignorada", chip: "border-slate-400/25 bg-slate-500/10 text-slate-300", tick: "bg-slate-500/60" },
     cancelled: { label: "Cancelada", chip: "border-red-400/25 bg-red-500/10 text-red-200", tick: "bg-red-400/60" },
     removed: { label: "Apagada", chip: "border-red-400/25 bg-red-500/10 text-red-200", tick: "border border-red-400/50" },
+    previous: { label: "Anterior", chip: "border-slate-400/25 bg-slate-500/10 text-slate-300", tick: "border border-slate-400/50" },
 };
 
 const SETTLED_STATES: ReadonlySet<RowState> = new Set(["paid", "settled"]);
@@ -66,7 +67,7 @@ const OPEN_STATES: ReadonlySet<RowState> = new Set(["posted", "forecast", "pendi
 
 // No cartão, o status da ocorrência fica pendente até a fatura ser quitada; o que importa é a fatura.
 function resolveRowState(row: TransactionSeriesRow, paidInvoiceIds: ReadonlySet<string>): RowState {
-    if (row.removedCardName !== undefined) return "removed";
+    if (row.removedCardName !== undefined) return row.removedCardName ? "removed" : "previous";
     if (row.status !== "pending") return row.status;
     if (row.projected) return "projected";
     if (row.creditCardId && row.commitment === "posted" && row.invoiceId && paidInvoiceIds.has(row.invoiceId)) return "settled";
@@ -114,7 +115,7 @@ export function TransactionSeriesModal({ transaction }: { transaction: Transacti
     );
 
     const resolveAccount = (row: TransactionSeriesRow): SeriesAccount | null => {
-        if (row.removedCardName !== undefined) return { kind: "card", name: row.removedCardName ? `${row.removedCardName} (excluído)` : "Cartão excluído", visual: null };
+        if (row.removedCardName !== undefined) return { kind: "card", name: row.removedCardName ? `${row.removedCardName} (excluído)` : "Antes da importação", visual: null };
         if (row.creditCardId) {
             const card = creditCards.find((item) => item.id === row.creditCardId);
             return { kind: "card", name: card?.name ?? "Cartão removido", visual: card ?? null };
@@ -194,6 +195,7 @@ function SeriesBody({ view, fallbackTitle, resolveAccount, resolveInvoiceMonth, 
     const pendingCount = states.filter((state) => OPEN_STATES.has(state)).length;
 
     const removedAmount = removedInstallmentsTotal(group);
+    const hasDeleted = rows.some((row) => row.removedCardName);
 
     const category = categories.find((item) => item.id === group.categoryId);
     // Subcategoria sem cor/ícone próprios herda os da categoria-pai.
@@ -247,10 +249,10 @@ function SeriesBody({ view, fallbackTitle, resolveAccount, resolveInvoiceMonth, 
                 <TotalItem label={TYPE_COPY[group.type].settledTotal} value={money(paidAmount)} count={paidCount} color="#a7f3d0" />
                 <TotalItem label={TYPE_COPY[group.type].openTotal} value={money(pendingAmount)} count={`${pendingCount}${view.hasMore ? "+" : ""}`} color="#ffffff" />
                 {totals.skippedCount > 0 ? <TotalItem label="Ignoradas" count={totals.skippedCount} color="#cbd5e1" /> : null}
-                {totals.removedCount > 0 ? <TotalItem label="Apagadas" value={money(removedAmount)} count={totals.removedCount} color="#fecaca" /> : null}
+                {totals.removedCount > 0 ? <TotalItem label={hasDeleted ? "Apagadas" : "Anteriores"} value={money(removedAmount)} count={totals.removedCount} color="#fecaca" /> : null}
             </dl>
 
-            {totals.removedCount > 0 ? (
+            {hasDeleted ? (
                 <p className="mt-2 text-xs text-white/45">As parcelas apagadas estavam em um cartão excluído. Elas continuam aqui só como registro da compra.</p>
             ) : null}
 

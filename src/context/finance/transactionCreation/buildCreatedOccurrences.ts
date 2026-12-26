@@ -27,8 +27,8 @@ export function buildCreatedOccurrences(params: {
         ? buildInstallmentSchedule({ totalAmount: amount, installmentCount: group.installmentCount, startDate: scheduledDate, initialStatus: status,
             ignoredInstallmentsCount, advanceDatesMonthly: !group.creditCardId, amounts: draft.installmentAmounts })
         : [{ amount, scheduledDate, status, installmentNumber: null }];
-    return schedule.map((item, index) => normalizeStoredTransaction({
-        ...item, id: index === 0 ? transactionId : createId("tx"), groupId: group.id,
+    return schedule.slice(schedule.length > 1 ? (draft.firstInstallment ?? 1) - 1 : 0).map((item, index) => normalizeStoredTransaction({
+        ...item, id: index === 0 ? transactionId : (item.installmentNumber && draft.installmentIds?.[item.installmentNumber - 1]) || createId("tx"), groupId: group.id,
         occurrenceNumber: group.transactionMode === "recurring" ? 1 : null,
         commitment: item.status === "paid" ? "posted" : group.creditCardId ? draft.commitment ?? (group.transactionMode === "recurring" && item.scheduledDate > today ? "forecast" : "posted") : "posted",
         paidAt: item.status === "paid" ? resolveLedgerEntryDateIso(item.scheduledDate, now) : null,

@@ -1,4 +1,4 @@
-import type { Transaction } from "../../context/FinanceContext";
+import { NO_WALLET_ID, type Transaction } from "../../context/FinanceContext";
 import type { TransactionFormPrefill } from "./useTransactionForm";
 import type { TransferFormPrefill } from "./useTransferForm";
 
@@ -17,8 +17,8 @@ export function buildDuplicateTransactionPrefill(transaction: Transaction): Tran
 export function buildDuplicateTransferPrefill(transaction: Transaction): TransferFormPrefill {
     return {
         initialAmount: transaction.value,
-        initialSourceWalletId: transaction.inWallet,
-        initialDestinationWalletId: transaction.destinationWalletId,
+        initialSourceWalletId: transaction.inWallet || NO_WALLET_ID,
+        initialDestinationWalletId: transaction.destinationWalletId ?? NO_WALLET_ID,
         initialDescription: transaction.description ?? "",
         initialTagIds: transaction.tagIds,
         initialStatus: "pending",

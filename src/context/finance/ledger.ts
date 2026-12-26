@@ -56,11 +56,16 @@ export function createLedgerEntriesForPaidTransaction(transaction: StoredTransac
         return [buildLedgerEntry(transaction, { walletId, amount: -Math.abs(transaction.amount), description: `Despesa: ${title}` })];
     }
 
-    const sourceWalletId = resolveTransactionSourceWalletId(transaction, group) ?? DEFAULT_WALLET_ID;
-    const destinationWalletId = resolveTransactionDestinationWalletId(transaction, group) ?? null;
-    const entries = [
-        buildLedgerEntry(transaction, { walletId: sourceWalletId, amount: -Math.abs(transaction.amount), description: `Transferencia enviada: ${title}`, suffix: "source" }),
-    ];
+    // Ponta sem carteira está fora do app e não movimenta saldo.
+    const sourceWalletId = resolveTransactionSourceWalletId(transaction, group);
+    const destinationWalletId = resolveTransactionDestinationWalletId(transaction, group);
+    const entries: LedgerEntry[] = [];
+
+    if (sourceWalletId) {
+        entries.push(
+            buildLedgerEntry(transaction, { walletId: sourceWalletId, amount: -Math.abs(transaction.amount), description: `Transferencia enviada: ${title}`, suffix: "source" }),
+        );
+    }
 
     if (destinationWalletId && destinationWalletId !== sourceWalletId) {
         entries.push(

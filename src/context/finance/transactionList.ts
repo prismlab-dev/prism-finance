@@ -109,7 +109,7 @@ export function toTransactionList(
             type: toTransactionType(groupType),
             value: roundToCents(transaction.amount),
             date: transaction.scheduledDate,
-            inWallet: sourceWalletId ?? (paymentForInvoiceId ? "" : DEFAULT_WALLET_ID),
+            inWallet: sourceWalletId ?? (paymentForInvoiceId || groupType === "transfer" ? "" : DEFAULT_WALLET_ID),
             destinationWalletId: resolveTransactionDestinationWalletId(transaction, group) ?? null,
             categoryId: resolvedCategory.id,
             beneficiaryId: resolvedBeneficiaryId,

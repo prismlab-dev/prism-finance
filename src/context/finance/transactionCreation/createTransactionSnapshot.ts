@@ -1,5 +1,5 @@
 import type { FinanceSnapshot, TransactionDraft, TransactionMode } from "../domainTypes";
-import { createFinanceSnapshot, createLedgerEntriesForPaidTransaction, DEFAULT_BENEFICIARY_NAME, DEFAULT_WALLET_ID, normalizeTransactionGroup, normalizeTransactionStatus, normalizeWalletId } from "../financeCore";
+import { createFinanceSnapshot, createLedgerEntriesForPaidTransaction, DEFAULT_BENEFICIARY_NAME, DEFAULT_WALLET_ID, NO_WALLET_ID, normalizeTransactionGroup, normalizeTransactionStatus, normalizeWalletId } from "../financeCore";
 import { createId, ensureWalletId, resolveGroupType, roundToCents, TRANSFER_WALLETS_ERROR } from "../helpers";
 import { normalizeIgnoredInstallmentsCount, resolveNewTransactionMode } from "../installmentTransactions";
 import { compareCategoriesByTypeParentSort, compareBySortOrderNameAndId } from "../registryOrdering";
@@ -44,13 +44,14 @@ export function createTransactionSnapshot(before: FinanceSnapshot, newTransactio
     const resolvedCreditCard = requestedCreditCard ?? fallbackCreditCard;
     if (wantsCreditCardPayment && ((!requestedCreditCard && requestedCreditCardId) || !resolvedCreditCard)) throw new Error("Selecione um cartão válido para registrar o gasto.");
     const preferredWalletFromCard = resolvedCreditCard?.bankWalletId ?? null;
-    const sourceWalletId = ensureWalletId(
+    const sourceWalletId = groupType === "transfer" && newTransaction.inWallet === NO_WALLET_ID ? null : ensureWalletId(
         normalizeWalletId(newTransaction.inWallet || newTransaction.walletId || preferredWalletFromCard || DEFAULT_WALLET_ID),
         before.wallets,
     );
-    const destinationWalletIdRaw = newTransaction.destinationWalletId ? normalizeWalletId(newTransaction.destinationWalletId) : null;
+    const isDestinationOutside = newTransaction.destinationWalletId === NO_WALLET_ID;
+    const destinationWalletIdRaw = newTransaction.destinationWalletId && !isDestinationOutside ? normalizeWalletId(newTransaction.destinationWalletId) : null;
     const destinationWalletId = destinationWalletIdRaw ? ensureWalletId(destinationWalletIdRaw, before.wallets) : null;
-    if (groupType === "transfer" && (!destinationWalletId || destinationWalletId === sourceWalletId)) throw new Error(TRANSFER_WALLETS_ERROR);
+    if (groupType === "transfer" && ((!destinationWalletId && !isDestinationOutside) || destinationWalletId === sourceWalletId)) throw new Error(TRANSFER_WALLETS_ERROR);
     const validTagIds = Array.from(new Set(newTransaction.tagIds ?? [])).filter((tagId) => before.tags.some((tag) => tag.id === tagId));
 
     const transactionId = newTransaction.id && newTransaction.id.trim() ? newTransaction.id.trim() : createId("tx");
@@ -65,6 +66,8 @@ export function createTransactionSnapshot(before: FinanceSnapshot, newTransactio
     const rawInstallmentCount = Number(newTransaction.installmentCount ?? existingGroup?.installmentCount ?? 0);
     const installmentCount = transactionMode === "installment" && Number.isInteger(rawInstallmentCount) && rawInstallmentCount >= 2 ? rawInstallmentCount : null;
     if (transactionMode === "installment" && installmentCount === null) throw new Error("Informe uma quantidade inteira de pelo menos duas parcelas.");
+    const firstInstallment = newTransaction.firstInstallment ?? 1;
+    if (installmentCount && (!Number.isInteger(firstInstallment) || firstInstallment < 1 || firstInstallment > installmentCount)) throw new Error("Parcela inicial inválida.");
     const ignoredInstallmentsCount =
         transactionMode === "installment"
             ? normalizeIgnoredInstallmentsCount(newTransaction.ignoredInstallmentsCount, installmentCount)
@@ -105,6 +108,9 @@ export function createTransactionSnapshot(before: FinanceSnapshot, newTransactio
         type: existingGroup?.type ?? groupType, transactionMode,
         totalAmount: roundToCents((existingGroup?.totalAmount ?? 0) + absoluteAmount),
         installmentCount, recurrenceRule,
+        ...(installmentCount && firstInstallment > 1 ? { removedInstallments: Array.from({ length: firstInstallment - 1 }, (_, index) => ({
+            number: index + 1, amount: newTransaction.installmentAmounts?.[index] ?? roundToCents(absoluteAmount / installmentCount), date: scheduledDate, cardName: "",
+        })) } : {}),
         recurrenceEndDate: transactionMode === "recurring" ? newTransaction.recurrenceEndDate ?? existingGroup?.recurrenceEndDate ?? null : null,
         sourceWalletId, destinationWalletId, creditCardId: resolvedGroupCreditCardId,
         createdAt: existingGroup?.createdAt ?? nowIso,
