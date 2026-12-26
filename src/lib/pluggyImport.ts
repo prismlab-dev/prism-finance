@@ -47,7 +47,8 @@ export function buildPluggyDrafts(
                 value: isIncome ? amount : -amount,
                 date: item.date.slice(0, 10),
                 description: item.description,
-                status: "paid",
+                // Compra no cartão só é paga junto com a fatura.
+                status: isCard ? "pending" : "paid",
                 transactionMode: "single",
                 ...(isCard
                     ? { paymentMethod: "credit_card", creditCardId: targetId }
