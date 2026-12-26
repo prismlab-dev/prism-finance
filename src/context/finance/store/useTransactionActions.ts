@@ -11,7 +11,7 @@ import { materializeSeriesHorizon, recurringSeriesIdsOf } from "../recurrence/ma
 import { createTransactionSnapshot } from "../transactionCreation/createTransactionSnapshot";
 import { persistTransactionSeriesSnapshotAtomically, updateTransactionSeriesSnapshot, validateTransactionSeriesUpdateInvariants } from "../transactionSeries";
 import { updateTransactionsBulkSnapshot } from "../transactionSeries/bulkUpdate";
-import { deleteTransactionsSnapshot } from "../transactionSeries/deleteTransactions";
+import { deleteTransactionsBulkSnapshot, deleteTransactionsSnapshot } from "../transactionSeries/deleteTransactions";
 import { recalculateGroupTotals } from "../transactionSeries/helpers";
 import { applyTransactionStatus } from "../transactionStatus";
 import { withSyncedInvoices } from "./snapshotInvoices";
@@ -28,6 +28,7 @@ type TransactionActions = Pick<
     | "setTransactionStatus"
     | "deleteTransaction"
     | "deleteTransactionWithScope"
+    | "deleteTransactionsBulk"
     | "clearTransactions"
     | "completeGoal"
 >;
@@ -127,6 +128,14 @@ export function useTransactionActions({ user, state, persistFinanceFields, persi
 
     const deleteTransaction = useCallback(async (transaction: Transaction) => deleteTransactionWithScope(transaction, "single"), [deleteTransactionWithScope]);
 
+    /** Um único snapshot persistido, e só se todas as linhas puderem ser excluídas. */
+    const deleteTransactionsBulk = useCallback(
+        async (transactionIds: string[]) => {
+            persistAndCommit(buildSnapshot(deleteTransactionsBulkSnapshot(buildSnapshot(), transactionIds)));
+        },
+        [buildSnapshot, persistAndCommit],
+    );
+
     const updateTransactionsBulk = useCallback(
         async (draft: BulkUpdateTransactionsDraft) => {
             const before = buildSnapshot();
@@ -190,8 +199,9 @@ export function useTransactionActions({ user, state, persistFinanceFields, persi
             setTransactionStatus,
             deleteTransaction,
             deleteTransactionWithScope,
+            deleteTransactionsBulk,
             clearTransactions,
         }),
-        [addTransaction, clearTransactions, completeGoal, deleteTransaction, deleteTransactionWithScope, markTransactionAsPaid, materializeTransaction, setTransactionStatus, updateTransaction, updateTransactionsBulk],
+        [addTransaction, clearTransactions, completeGoal, deleteTransaction, deleteTransactionsBulk, deleteTransactionWithScope, markTransactionAsPaid, materializeTransaction, setTransactionStatus, updateTransaction, updateTransactionsBulk],
     );
 }

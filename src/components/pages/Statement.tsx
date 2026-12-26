@@ -303,7 +303,7 @@ export function StatementPage() {
                                     onPayInvoice={handlePayInvoice}
                                     onInvoiceStateAdjustment={handleInvoiceStateAdjustment}
                                 />
-                                <Button variant="success" className="mt-2 w-full cursor-pointer text-xs! uppercase tracking-[0.05em]" type="button" onClick={handleCreateCardSpendingFromStatement} disabled={cardById.size < 1}>
+                                <Button variant="primary" className="mt-2 w-full cursor-pointer text-xs! uppercase tracking-[0.05em]" type="button" onClick={handleCreateCardSpendingFromStatement} disabled={cardById.size < 1}>
                                     <Plus size={14} />
                                     Adicionar gasto
                                 </Button>

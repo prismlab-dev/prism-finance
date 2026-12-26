@@ -13,6 +13,8 @@ import { BudgetProgressBar } from "./BudgetProgressBar";
 import { BudgetRuleField } from "./BudgetRuleField";
 import { BudgetRulesPreviewPanel } from "./BudgetRulesPreviewPanel";
 import { BudgetTransactionRow } from "./BudgetTransactionRow";
+import { buildBudgetDistribution } from "./budgetDistribution";
+import { BudgetsDistributionView } from "./BudgetsDistributionView";
 import { BudgetsEmptyState } from "./BudgetsEmptyState";
 import { BudgetsOverviewPanel } from "./BudgetsOverviewPanel";
 import { BudgetsTotalsCard } from "./BudgetsTotalsCard";
@@ -53,7 +55,7 @@ export const LinhaDoTempo: Story = {
     name: "BudgetEntriesTimeline",
     render: () => (
         <div className="w-[560px]">
-            <BudgetEntriesTimeline entries={progress.entries} cap={progress.budget.amount} color="#F97316" resolveSourceLabel={() => "Cartão Roxo"} budgetNameById={SAMPLE_BUDGET_NAME_BY_ID} onOpenTransaction={fn()} />
+            <BudgetEntriesTimeline entries={progress.entries} cap={progress.budget.amount} color="#F97316" resolveSourceLabel={() => "Cartão Roxo"} resolveInvoiceLabel={() => null} budgetNameById={SAMPLE_BUDGET_NAME_BY_ID} onOpenTransaction={fn()} />
         </div>
     ),
 };
@@ -85,7 +87,13 @@ export const BarraDeFerramentas: Story = {
         return <BudgetsToolbar monthKey={month} onMonthChange={setMonth} onCreate={fn()} />;
     },
 };
-export const EstadoVazio: Story = { name: "BudgetsEmptyState", render: () => <BudgetsEmptyState onCreate={fn()} /> };
+export const Distribuicao: Story = {
+    name: "BudgetsDistributionView",
+    render: () => (
+        <BudgetsDistributionView distribution={buildBudgetDistribution(SAMPLE_BUDGETS_OVERVIEW, SAMPLE_SNAPSHOT.transactionGroups, SAMPLE_BUDGET_NAME_BY_ID, () => "#F97316")} onCreate={fn()} />
+    ),
+};
+export const EstadoVazio: Story ={ name: "BudgetsEmptyState", render: () => <BudgetsEmptyState onCreate={fn()} /> };
 
 export const CampoDeRegras: Story = {
     name: "BudgetRuleField",

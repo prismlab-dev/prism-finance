@@ -3,6 +3,7 @@ import { SAMPLE_TRANSACTIONS } from "../../../stories/mocks/sampleFinance";
 import { BalancoMensal } from "./charts/BalancoMensal";
 import { GastosPorCategoria } from "./charts/GastosPorCategoria";
 import { CreditCardInvoicesCard } from "./CreditCardInvoicesCard";
+import { GoalsHomeCard } from "./GoalsHomeCard";
 import { RecentTransactionsPanel } from "./RecentTransactionsPanel";
 import { MiniTransactionBlock } from "./SmTransactionBlock";
 import { SpendingBillsAlertCard } from "./SpendingBillsAlertCard";
@@ -17,6 +18,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Patrimonio: Story = { name: "WealthCard", render: () => <div className="w-96"><WealthCard /></div> };
 export const FaturasDosCartoes: Story = { name: "CreditCardInvoicesCard", render: () => <div className="w-96"><CreditCardInvoicesCard /></div> };
+export const Metas: Story = { name: "GoalsHomeCard", render: () => <div className="w-96"><GoalsHomeCard /></div> };
 export const AlertaDeContas: Story = { name: "SpendingBillsAlertCard", render: () => <div className="w-96"><SpendingBillsAlertCard transactions={SAMPLE_TRANSACTIONS} /></div> };
 export const Proximos: Story = { name: "UpcomingPanel", render: () => <div className="w-96"><UpcomingPanel transactions={SAMPLE_TRANSACTIONS} /></div> };
 export const Recentes: Story = { name: "RecentTransactionsPanel", render: () => <div className="w-96"><RecentTransactionsPanel transactions={SAMPLE_TRANSACTIONS.slice(0, 8)} /></div> };

@@ -3,7 +3,7 @@ import { createLedgerEntriesForPaidTransaction, normalizeCreditCardInvoice, norm
 import { fixtureCard, fixtureGroup, fixtureSnapshot, fixtureTransaction, fixtureWallet } from "../../../context/finance/financeTestFixtures";
 import type { Transaction } from "../../../context/FinanceContext";
 import type { InheritedExpenseItem } from "./planningTimelineTypes";
-import { buildTimelineProjection, remainingBudgetAmount, resolvePlanningMonthKey } from "./planningTimelineUtils";
+import { buildTimelineProjection, remainingBudgetAmount, resolvePlanningMonthKey, clampPlanningMonthKey } from "./planningTimelineUtils";
 
 afterEach(() => vi.useRealTimers());
 
@@ -129,6 +129,7 @@ describe("horizonte de links do Planejamento", () => {
         expect(resolvePlanningMonthKey("9999-12", "2026-11")).toBe("2036-10");
         expect(resolvePlanningMonthKey("2026-10", "2026-11")).toBeNull();
         expect(resolvePlanningMonthKey("2026-13", "2026-11")).toBeNull();
+        expect(["2020-01", "2026-10", "9999-12"].map((key) => clampPlanningMonthKey(key, "2026-11", 3))).toEqual(["2026-08", "2026-10", "2036-10"]);
     });
 
     it("não constrói milhares de meses para um mês fixado distante", () => {
@@ -139,6 +140,35 @@ describe("horizonte de links do Planejamento", () => {
             wishItems: [], planning: fixtureSnapshot().planning, monthsToShow: 3, pinnedMonthKey: "9999-12",
         });
         expect(projection.months).toHaveLength(120);
+    });
+});
+
+describe("linha do tempo com equipe", () => {
+    it("conta só a minha parte e ignora o repasse", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-02-15T12:00:00Z"));
+        const base = toTransactionList([fixtureTransaction({ scheduledDate: "2026-02-20", status: "pending", paidAt: null })], [fixtureGroup()], [], [], [], [])[0];
+        const month = buildTimelineProjection({
+            wallets: [fixtureWallet], creditCards: [], creditCardInvoices: [], ledgerEntries: [], wishItems: [], planning: fixtureSnapshot().planning, monthsToShow: 3,
+            transactions: [
+                { ...base, id: "receita", type: "income", value: 420, ownValue: 140 },
+                { ...base, id: "repasse", type: "spending", value: -140, ownValue: 0 },
+            ],
+        }).months[0];
+        expect([month.originalIncome, month.inheritedExpenses, month.originalMonthBalance]).toEqual([140, 0, 140]);
+    });
+});
+
+describe("fatura com compra dividida", () => {
+    it("sai inteira e a parte dos outros volta como entrada", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-02-15T12:00:00Z"));
+        const base = toTransactionList([fixtureTransaction({ scheduledDate: "2026-02-20", status: "pending", paidAt: null })], [fixtureGroup()], [], [], [], [])[0];
+        const month = buildTimelineProjection({
+            wallets: [fixtureWallet], creditCards: [], creditCardInvoices: [], ledgerEntries: [], wishItems: [], planning: fixtureSnapshot().planning, monthsToShow: 3,
+            transactions: [{ ...base, type: "spending", value: -300, othersShare: 200, paymentForInvoiceId: "fatura" }],
+        }).months[0];
+        expect([Math.abs(month.inheritedExpenses), month.originalIncome]).toEqual([300, 200]);
     });
 });
 
@@ -154,6 +184,11 @@ describe("remainingBudgetAmount", () => {
         ];
         const result = remainingBudgetAmount(600, [spending("mercado-1", 150), spending("mercado-2", 80), spending("cartao", 120.5, "fatura-mar"), spending("fora", 999)], inherited);
         expect(result).toBe(329.5);
+    });
+
+    it("numa compra dividida abate só a minha parte", () => {
+        const split = { ...spending("a", 300), ownValue: 100 };
+        expect(remainingBudgetAmount(600, [split], [item({ transactionId: "a" })])).toBe(500);
     });
 
     it("não fica negativo quando as despesas passam do teto", () => {

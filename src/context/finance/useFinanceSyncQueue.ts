@@ -4,6 +4,7 @@ import type { FinanceSyncStatus, FinanceSyncValue } from "./contextTypes";
 import { version } from "../../../package.json";
 import { getRecentUserActions } from "../../lib/userActionLog";
 import { toSupabasePlanningState } from "../../lib/planningLocalPreferences";
+import { anonymizeSyncDiagnostic } from "./anonymizeSyncDiagnostic";
 import { describeFinanceSyncError } from "./financeSyncErrors";
 import type { mergeSupabaseFinanceData } from "./financeSyncMerge";
 import { persistConflictResolution } from "./persistConflictResolution";
@@ -12,6 +13,7 @@ import { recoverPendingSync } from "./recoverPendingSync";
 import {
     buildFinanceChangesPayload,
     isFinanceRevisionConflictError,
+    sendSyncErrorReport,
     type SaveSupabaseFinanceDataParams,
     type SupabaseFinanceData,
     type SupabaseFinanceLoadResult,
@@ -548,10 +550,10 @@ export function useFinanceSyncQueue({
         persistPendingThenFlush(activeUserId, pendingSync);
     }, [persistPendingThenFlush]);
 
-    const copySyncDiagnostic = useCallback(async () => {
+    const buildSyncDiagnostic = useCallback(() => {
         const activeUserId = userIdRef.current;
         const pending = pendingSyncRef.current;
-        const diagnostic = {
+        return {
             generatedAt: new Date().toISOString(),
             appVersion: version,
             path: window.location.pathname,
@@ -566,8 +568,24 @@ export function useFinanceSyncQueue({
             changes: activeUserId && pending ? buildFinanceChangesPayload(activeUserId, pending.baseData, pending.targetData) : null,
             recentActions: getRecentUserActions(),
         };
-        await navigator.clipboard.writeText(JSON.stringify(diagnostic, null, 2));
     }, [lastSyncedAt, status]);
+
+    const copySyncDiagnostic = useCallback(async () => {
+        await navigator.clipboard.writeText(JSON.stringify(buildSyncDiagnostic(), null, 2));
+    }, [buildSyncDiagnostic]);
+
+    // Avisa a equipe uma vez por fila com erro (as novas tentativas automáticas não reenviam).
+    const reportedQueuedAtRef = useRef<string | null>(null);
+    useEffect(() => {
+        const queuedAt = pendingSyncRef.current?.queuedAt ?? null;
+        if (status !== "error" || !queuedAt || reportedQueuedAtRef.current === queuedAt) return;
+        reportedQueuedAtRef.current = queuedAt;
+        sendSyncErrorReport(anonymizeSyncDiagnostic(buildSyncDiagnostic(), pendingSyncRef.current?.targetData))
+            .catch((error) => {
+                reportedQueuedAtRef.current = null;
+                console.error("Failed to send the sync error report:", error);
+            });
+    }, [buildSyncDiagnostic, status]);
 
     const getPendingSyncData = useCallback((): SupabaseFinanceData | null => pendingSyncRef.current?.targetData ?? null, []);
     const getPendingSyncBaseRevision = useCallback((): number | null => pendingSyncRef.current?.baseRevision ?? null, []);

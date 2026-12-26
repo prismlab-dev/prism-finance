@@ -48,10 +48,10 @@ export function useFinanceStore(teamId?: string): FinanceStoreValue {
     const { snapshot, favoriteWalletId, profile } = state;
     const { wallets, transactionGroups, transactions: storedTransactions, categories, beneficiaries, tags, transactionTags } = snapshot;
     const transactions = useMemo(
-        () => toTransactionList(storedTransactions, transactionGroups, categories, beneficiaries, tags, transactionTags),
-        [beneficiaries, categories, storedTransactions, tags, transactionGroups, transactionTags],
+        () => toTransactionList(storedTransactions, transactionGroups, categories, beneficiaries, tags, transactionTags, user?.uid),
+        [beneficiaries, categories, storedTransactions, tags, transactionGroups, transactionTags, user?.uid],
     );
-    const summary = useMemo(() => calculateFinanceSummary(wallets, transactionGroups, storedTransactions), [storedTransactions, transactionGroups, wallets]);
+    const summary = useMemo(() => calculateFinanceSummary(wallets, transactionGroups, storedTransactions, user?.uid), [storedTransactions, transactionGroups, user?.uid, wallets]);
     const balance = useMemo(() => calculateTotalBalance(wallets), [wallets]);
     const loading = authLoading || financeLoading;
     const syncValue = useMemo(() => ({ ...sync.financeSync, loadError, retryLoad }), [loadError, retryLoad, sync.financeSync]);

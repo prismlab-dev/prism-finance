@@ -168,7 +168,7 @@ export function CsvTransactionImportCard() {
 
                         <div className="flex flex-wrap gap-2">
                             {review && review.importCount > 0 ? (
-                                <Button variant="success" size="lg" type="button" onClick={() => void handleConfirmImport()} disabled={!canImport}>
+                                <Button variant="primary" size="lg" type="button" onClick={() => void handleConfirmImport()} disabled={!canImport}>
                                     <FileUp size={16} aria-hidden />
                                     {isBusy ? "Importando..." : review.importCount === 1 ? "Importar 1 transação" : `Importar ${review.importCount} transações`}
                                 </Button>

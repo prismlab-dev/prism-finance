@@ -35,12 +35,16 @@ export function Header({ onOpenSidebar, layout = "classic" }: HeaderProps) {
         const root = document.documentElement;
         const observer = new ResizeObserver(() => {
             const { top, marginBottom } = window.getComputedStyle(header);
-            root.style.setProperty("--app-header-offset", `${parseFloat(top) + header.offsetHeight + parseFloat(marginBottom)}px`);
+            const offset = `${parseFloat(top) + header.offsetHeight + parseFloat(marginBottom)}px`;
+            root.style.setProperty("--app-header-offset", offset);
+            // No Lumen o `main` zera o offset (o header fica fora dele); a altura continua disponível aqui.
+            root.style.setProperty("--app-header-height", offset);
         });
         observer.observe(header);
         return () => {
             observer.disconnect();
             root.style.removeProperty("--app-header-offset");
+            root.style.removeProperty("--app-header-height");
         };
     }, []);
 

@@ -5,16 +5,22 @@ import { useModal } from "../../context/ModalContext";
 import { buildTransactionLink } from "../../context/PageContext";
 import { resolveUserDisplayName } from "../../lib/userProfile";
 import { loadTransactionDetails } from "../../supabase/finance/transactionDetailsService";
+import { ModalPanel } from "../modal/ModalChrome";
 import { ModalStructure } from "../modal/ModalStructure";
+import { Alert } from "../ui/Alert";
+import { Button } from "../ui/Button";
+import { Kbd } from "../ui/Kbd";
 import { canShareImage, copyImageAndMessage, downloadImage, renderNodeToBlob, renderNodeToImage, shareImage } from "./shareTransactionImage";
 import { buildShareMessage } from "./shareTransactionMessage";
+import { ShareMessagePreview } from "./ShareMessagePreview";
 import { TransactionShowcase, type TransactionShowcaseProps } from "./TransactionShowcase";
-
-const SECONDARY_BUTTON = "inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.03] px-4 py-2 text-sm font-medium text-white/75 transition-colors hover:border-white/[0.2] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60 disabled:cursor-not-allowed disabled:opacity-60";
-const PRIMARY_BUTTON = "inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60 disabled:cursor-not-allowed disabled:opacity-60";
+import { SummaryPanel } from "./TransactionSummaryPanel";
 
 // Testa com um arquivo vazio só para saber se o navegador aceita compartilhar imagens.
 const SHARE_SUPPORTED = typeof navigator !== "undefined" && canShareImage(new File([], "teste.png", { type: "image/png" }));
+
+const ACTION_CLASS = "h-10 w-full gap-2";
+const OUTLINE_CLASS = `${ACTION_CLASS} border-white/[0.08]! text-white!`;
 
 type ShareTransactionModalProps = Omit<TransactionShowcaseProps, "ref">;
 
@@ -48,17 +54,18 @@ export function ShareTransactionModal({ transaction, sourceLabel, note, team, ow
         return () => window.clearTimeout(timeout);
     }, [copied]);
 
+    const message = buildShareMessage({
+        transaction,
+        link: buildTransactionLink(transaction, Boolean(team)),
+        team,
+        teamName: owner?.kind === "team" ? owner.name : undefined,
+    });
+
     const handleCopy = async () => {
         const node = showcaseRef.current;
         if (!node || busy) return;
         setBusy("copy");
         setErrorMessage(null);
-        const message = buildShareMessage({
-            transaction,
-            link: buildTransactionLink(transaction, Boolean(team)),
-            team,
-            teamName: owner?.kind === "team" ? owner.name : undefined,
-        });
         // A Promise da imagem vai direto para a área de transferência, ainda dentro do clique.
         const image = renderNodeToBlob(node).then((blob) => blob ?? Promise.reject(new Error("empty image")));
         try {
@@ -88,53 +95,72 @@ export function ShareTransactionModal({ transaction, sourceLabel, note, team, ow
         }
     };
 
-    const spinner = <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden />;
+    const actionContent = (mode: NonNullable<typeof busy>, icon: React.ReactNode, label: string) =>
+        busy === mode ? (
+            <>
+                <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden /> Gerando imagem...
+            </>
+        ) : (
+            <>
+                {icon} {label}
+            </>
+        );
+    const showcaseProps = { transaction, sourceLabel, note: note ?? annotation, team, owner: owner ?? userOwner };
 
     return (
-        <ModalStructure height="auto" width={team ? "480px" : "440px"}>
-            <div className="text-white">
-                {/* No modal o card aparece solto; a cópia com o quadro fica fora da tela só para gerar a imagem. */}
-                <div className="flex justify-center">
-                    <TransactionShowcase bare transaction={transaction} sourceLabel={sourceLabel} note={note ?? annotation} team={team} owner={owner ?? userOwner} />
-                </div>
-                <div aria-hidden className="pointer-events-none fixed -left-[10000px] top-0">
-                    <TransactionShowcase ref={showcaseRef} transaction={transaction} sourceLabel={sourceLabel} note={note ?? annotation} team={team} owner={owner ?? userOwner} />
-                </div>
-
-                {errorMessage ? <p role="alert" className="mt-3 px-1 text-sm text-red-200">{errorMessage}</p> : null}
-
-                {copied ? (
-                    <p role="status" className="mt-3 px-1 text-sm text-white/60">
-                        {copied === "all" ? "Imagem e mensagem copiadas. É só colar na conversa." : "Este navegador só deixou copiar a mensagem com o link; a imagem ficou de fora."}
-                    </p>
-                ) : null}
-
-                <div className="mt-6 flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={closeModal} className={SECONDARY_BUTTON}>
-                        Cancelar
-                    </button>
-                    <div className="ml-auto flex flex-wrap justify-end gap-2">
-                        <button
-                            type="button"
-                            onClick={() => run("download")}
-                            disabled={busy !== null}
-                            title="Baixar imagem"
-                            aria-label="Baixar imagem"
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-white/55 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                            {busy === "download" ? spinner : <Download size={18} aria-hidden />}
-                        </button>
-                        <button type="button" onClick={handleCopy} disabled={busy !== null} className={SHARE_SUPPORTED ? SECONDARY_BUTTON : PRIMARY_BUTTON}>
-                            {busy === "copy" ? spinner : copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {copied ? "Copiado" : "Copiar"}
-                        </button>
-                        {SHARE_SUPPORTED ? (
-                            <button type="button" onClick={() => run("share")} disabled={busy !== null} className={PRIMARY_BUTTON}>
-                                {busy === "share" ? spinner : <Share2 size={16} aria-hidden />} Compartilhar
-                            </button>
-                        ) : null}
+        <ModalStructure height="auto" width="776px">
+            {/* No celular as duas partes empilham e o modal inteiro rola. */}
+            <ModalPanel className="p-0! max-sm:overflow-y-auto! sm:flex-row max-sm:[&>aside]:max-h-none">
+                <div className="flex min-w-0 shrink-0 flex-col sm:min-h-0 sm:flex-1 sm:shrink">
+                    <h2 className="shrink-0 px-5 pb-1 pt-5 text-xs uppercase tracking-[0.08em] text-white/40">Compartilhar transação</h2>
+                    <div className="elegant-scrollbar flex flex-col gap-3.5 px-5 pb-5 pt-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto">
+                        {/* No modal o card aparece solto; a cópia com o quadro fica fora da tela só para gerar a imagem. */}
+                        <div className="flex justify-center pb-4 pt-2">
+                            <div className={`max-w-full ${team ? "w-[400px]" : "w-[360px]"}`}>
+                                <TransactionShowcase bare {...showcaseProps} />
+                            </div>
+                        </div>
+                        {errorMessage ? <Alert tone="error">{errorMessage}</Alert> : null}
+                        {copied === "all" ? <Alert tone="info">Imagem e mensagem copiadas. É só colar na conversa.</Alert> : null}
+                        {copied === "text" ? <Alert tone="warning" role="status">Este navegador só deixou copiar a mensagem com o link; a imagem ficou de fora.</Alert> : null}
                     </div>
                 </div>
-            </div>
+
+                <div aria-hidden className="pointer-events-none fixed -left-[10000px] top-0">
+                    <TransactionShowcase ref={showcaseRef} {...showcaseProps} />
+                </div>
+
+                <SummaryPanel
+                    onClose={closeModal}
+                    actions={
+                        <>
+                            <Button variant="ghost" shape="rounded" onClick={closeModal} className={ACTION_CLASS}>
+                                Cancelar
+                                <Kbd keys={["Esc"]} className="max-sm:hidden" />
+                            </Button>
+                            <Button variant="ghost" shape="rounded" onClick={() => void run("download")} disabled={busy !== null} className={OUTLINE_CLASS}>
+                                {actionContent("download", <Download size={16} aria-hidden />, "Baixar imagem")}
+                            </Button>
+                            <Button
+                                variant={copied ? "success" : SHARE_SUPPORTED ? "ghost" : "primary"}
+                                shape="rounded"
+                                onClick={() => void handleCopy()}
+                                disabled={busy !== null}
+                                className={copied || !SHARE_SUPPORTED ? ACTION_CLASS : OUTLINE_CLASS}
+                            >
+                                {actionContent("copy", copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />, copied ? "Copiado" : "Copiar")}
+                            </Button>
+                            {SHARE_SUPPORTED ? (
+                                <Button variant="primary" shape="rounded" onClick={() => void run("share")} disabled={busy !== null} className={ACTION_CLASS}>
+                                    {actionContent("share", <Share2 size={16} aria-hidden />, "Compartilhar")}
+                                </Button>
+                            ) : null}
+                        </>
+                    }
+                >
+                    <ShareMessagePreview message={message} canShare={SHARE_SUPPORTED} />
+                </SummaryPanel>
+            </ModalPanel>
         </ModalStructure>
     );
 }

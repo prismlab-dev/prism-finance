@@ -27,6 +27,11 @@ interface SingleSelectComboboxProps<T extends ComboboxOptionBase> {
     compactTrigger?: boolean;
     triggerClassName?: string;
     leadingIcon?: ReactNode;
+    /** Esconde a setinha do gatilho (chips). */
+    hideIndicator?: boolean;
+    /** Substitui a setinha (ex.: saldo e "›"). */
+    indicator?: ReactNode;
+    searchPlaceholder?: string;
     /** Largura do menu quando ele deve ser maior que o gatilho. */
     overlayWidth?: number;
 }
@@ -50,6 +55,9 @@ export function SingleSelectCombobox<T extends ComboboxOptionBase>({
     compactTrigger = false,
     triggerClassName,
     leadingIcon,
+    hideIndicator = false,
+    indicator,
+    searchPlaceholder = "Buscar",
     overlayWidth,
 }: SingleSelectComboboxProps<T>) {
     const [isOpen, setIsOpen] = useState(false);
@@ -157,7 +165,7 @@ export function SingleSelectCombobox<T extends ComboboxOptionBase>({
                         {selectedOption ? renderSelectedContent ? renderSelectedContent(selectedOption) : renderOptionContent(selectedOption) : <span className="text-white/40">{placeholder}</span>}
                     </div>
                 </div>
-                <ChevronsUpDown size={15} className="ml-2 shrink-0 text-white/55" />
+                {hideIndicator ? null : indicator ?? <ChevronsUpDown size={15} className="ml-2 shrink-0 text-white/55" />}
             </button>
 
             <AnchoredOverlay anchorRef={triggerRef} overlayRef={overlayRef} isOpen={isOpen && !disabled} preferredMaxHeight={330} overlayWidth={overlayWidth} surface="solid" className="p-2">
@@ -168,7 +176,7 @@ export function SingleSelectCombobox<T extends ComboboxOptionBase>({
                                 ref={searchInputRef}
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
-                                placeholder="Buscar"
+                                placeholder={searchPlaceholder}
                                 className="w-full rounded-lg border border-white/[0.1] bg-black/45 py-2 pl-8 pr-2 text-sm text-white outline-none transition-colors placeholder:text-white/35 focus:border-white/[0.25]"
                             />
                         </div>

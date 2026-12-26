@@ -89,6 +89,8 @@ function normalizePlanningBudget(value: unknown, index: number): PlanningBudget 
 
     const createdAt = typeof value.createdAt === "string" && !Number.isNaN(new Date(value.createdAt).getTime()) ? value.createdAt : new Date().toISOString();
 
+    const icon = asString(value.icon, "");
+
     return {
         id: asString(value.id, `planning-budget-${index}-${Date.now()}`),
         name: asString(value.name, "").slice(0, MAX_BUDGET_NAME_LENGTH),
@@ -97,6 +99,7 @@ function normalizePlanningBudget(value: unknown, index: number): PlanningBudget 
         amount,
         alertPercent: Math.min(100, Math.max(1, Math.round(asNumber(value.alertPercent, DEFAULT_BUDGET_ALERT_PERCENT)))),
         createdAt,
+        ...(icon ? { icon } : {}),
     };
 }
 

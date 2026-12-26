@@ -66,7 +66,7 @@ export function EmailSection({ email }: EmailSectionProps) {
 
                 <SettingsFeedback feedback={feedback} />
 
-                <Button variant="success" size="lg" type="submit" disabled={loading || !newEmail.trim()}>
+                <Button variant="primary" size="lg" type="submit" disabled={loading || !newEmail.trim()}>
                     {loading ? "Enviando..." : "Trocar e-mail"}
                 </Button>
             </form>

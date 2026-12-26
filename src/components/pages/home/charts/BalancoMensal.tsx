@@ -1,3 +1,4 @@
+import { countedValue } from "../../../../context/finance/teamExpense";
 import type { ChartData, ChartOptions, ScriptableContext } from "chart.js";
 import { Line } from "react-chartjs-2";
 import { type Transaction, useFinanceTransactions } from "../../../../context/FinanceContext";
@@ -62,15 +63,16 @@ export function BalancoMensal({ monthKey, transactions: scopedTransactions, dail
         const date = transactionSettlementDate(transaction);
         if (!date || date.getMonth() !== currentMonth || date.getFullYear() !== currentYear) continue;
         const day = date.getDate() - 1;
+        const value = countedValue(transaction);
         if (transaction.type === "income" && transaction.systemKind !== "team_settlement") {
-            dailyIncome[day] += transaction.value;
-            incomes += transaction.value;
+            dailyIncome[day] += value;
+            incomes += value;
         } else if (transaction.type === "spending" && transaction.paymentMethod !== "credit_card") {
-            dailySpending[day] += transaction.value;
-            spending += transaction.value;
+            dailySpending[day] += value;
+            spending += value;
             if (transaction.systemKind === "invoice_payment") {
-                dailyInvoice[day] += transaction.value;
-                invoicePaymentSpending += transaction.value;
+                dailyInvoice[day] += value;
+                invoicePaymentSpending += value;
             }
         }
     }

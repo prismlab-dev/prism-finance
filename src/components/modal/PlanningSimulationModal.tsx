@@ -1,18 +1,16 @@
-import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, Layers } from "lucide-react";
+import { CalendarDays, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useModal } from "../../context/ModalContext";
-import { splitAmountAcrossInstallments } from "../../context/finance/helpers";
 import { extractCurrencyDigits, formatCurrencyFromDigits } from "../../lib/currencyMask";
-import { MonthGridPanel } from "../common/MonthGridPanel";
-import { AnchoredOverlay } from "../transactions/AnchoredOverlay";
-import { SingleSelectCombobox, type ComboboxOptionBase } from "../transactions/SingleSelectCombobox";
-import { FIELD_ICON_CONTROL_CLASS } from "../transactions/transactionForm.constants";
-import { IconTextField } from "../transactions/IconTextField";
-import { TransactionFieldIcon } from "../transactions/TransactionFieldIcon";
-import { ModalBody, ModalCancelButton, ModalFooter, ModalHeader, ModalPanel, ModalPrimaryButton } from "./ModalChrome";
-import { ModalStructure } from "./ModalStructure";
 import { monthKeyToDate } from "../../lib/monthKey";
 import { capitalizeLabel } from "../../lib/primitives";
+import { MonthGridPanel } from "../common/MonthGridPanel";
+import { AnchoredOverlay } from "../transactions/AnchoredOverlay";
+import { TransactionFieldIcon } from "../transactions/TransactionFieldIcon";
+import { SHEET_TRIGGER_CLASS, SheetAmount, SheetGroup, SheetRow } from "../transactions/TransactionSheet";
+import { SegmentedControl, type SegmentedOption } from "../ui/SegmentedControl";
+import { ModalStructure } from "./ModalStructure";
+import { PlanningSimulationPreview } from "./PlanningSimulationPreview";
+import { REGISTRY_MODAL_WIDTH, RegistryModal, useRegistrySubmit } from "./RegistryModal";
 
 const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
     month: "long",
@@ -46,41 +44,15 @@ interface PlanningSimulationModalProps {
     onSubmit: (draft: PlanningSimulationModalDraft) => Promise<void> | void;
 }
 
-interface PlanningToneOption extends ComboboxOptionBase {
-    id: PlanningSimulationKind;
-    tone: "income" | "expense";
-    icon: typeof ArrowUpRight;
-}
+const KIND_ACTIVE_CLASS = "bg-accent/[0.12] text-accent-bright";
 
-const PLANNING_TONE_OPTIONS: PlanningToneOption[] = [
-    {
-        id: "income",
-        label: "Receita",
-        searchText: "receita entrada ganho income",
-        tone: "income",
-        icon: ArrowUpRight,
-    },
-    {
-        id: "expense",
-        label: "Despesa",
-        searchText: "despesa gasto saida expense",
-        tone: "expense",
-        icon: ArrowDownRight,
-    },
-    {
-        id: "installment_expense",
-        label: "Despesa parcelada",
-        searchText: "despesa parcelada parcelas parcelamento installment",
-        tone: "expense",
-        icon: Layers,
-    },
+const KIND_OPTIONS: SegmentedOption<PlanningSimulationKind>[] = [
+    { value: "income", label: "Receita", activeClassName: KIND_ACTIVE_CLASS },
+    { value: "expense", label: "Despesa", activeClassName: KIND_ACTIVE_CLASS },
+    { value: "installment_expense", label: "Parcelada", title: "Despesa parcelada", activeClassName: KIND_ACTIVE_CLASS },
 ];
 
 const DEFAULT_INSTALLMENT_COUNT_INPUT = "2";
-
-function isPlanningSimulationKind(value: string): value is PlanningSimulationKind {
-    return PLANNING_TONE_OPTIONS.some((option) => option.id === value);
-}
 
 function resolveInitialKind(tone: "income" | "expense", initialValues?: PlanningSimulationModalInitialValues): PlanningSimulationKind {
     if (!initialValues) {
@@ -94,7 +66,7 @@ function resolveInitialKind(tone: "income" | "expense", initialValues?: Planning
 export function formatMonthDisplay(monthKey: string): string {
     const parsed = monthKeyToDate(monthKey);
     if (!parsed) {
-        return "Selecione um mes";
+        return "Selecione um mês";
     }
 
     return capitalizeLabel(MONTH_LABEL_FORMATTER.format(parsed));
@@ -111,9 +83,11 @@ interface PlanningMonthFieldProps {
     /** Com ele, o campo aceita ficar vazio: mostra o texto e ganha um botão para limpar. */
     emptyLabel?: string;
     label?: string;
+    /** Sem moldura nem ícone, para dentro de uma SheetRow. */
+    bare?: boolean;
 }
 
-export function PlanningMonthField({ value, onChange, emptyLabel, label = "Mês" }: PlanningMonthFieldProps) {
+export function PlanningMonthField({ value, onChange, emptyLabel, label = "Mês", bare = false }: PlanningMonthFieldProps) {
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -154,13 +128,13 @@ export function PlanningMonthField({ value, onChange, emptyLabel, label = "Mês"
                 ref={triggerRef}
                 type="button"
                 onClick={() => setIsOpen((current) => !current)}
-                className="flex h-[50px] w-full items-center justify-between rounded-xl border border-white/[0.1] bg-black/35 px-3 text-left text-sm text-white transition-colors hover:border-white/[0.2] focus-visible:border-white/[0.26] focus-visible:outline-none"
+                className={bare ? SHEET_TRIGGER_CLASS : "flex h-[50px] w-full items-center justify-between rounded-xl border border-white/[0.1] bg-black/35 px-3 text-left text-sm text-white transition-colors hover:border-white/[0.2] focus-visible:border-white/[0.26] focus-visible:outline-none"}
                 aria-haspopup="dialog"
                 aria-expanded={isOpen}
-                aria-label={label}
+                aria-label={bare ? `${label}: ${!value && emptyLabel ? emptyLabel : formatMonthDisplay(value)}` : label}
             >
                 <span className="flex min-w-0 items-center gap-2">
-                    <TransactionFieldIcon icon={CalendarDays} className="text-emerald-200/85" />
+                    {bare ? null : <TransactionFieldIcon icon={CalendarDays} className="text-emerald-200/85" />}
                     <span className={`truncate ${!value && emptyLabel ? "text-white/45" : ""}`}>{!value && emptyLabel ? emptyLabel : formatMonthDisplay(value)}</span>
                 </span>
                 <ChevronDown size={15} className={`shrink-0 text-white/65 transition-transform ${isOpen ? "rotate-180" : ""}`} />
@@ -197,81 +171,46 @@ export function PlanningMonthField({ value, onChange, emptyLabel, label = "Mês"
     );
 }
 
-function PlanningToneOptionContent({ option }: { option: PlanningToneOption }) {
-    const Icon = option.icon;
-    const iconClassName =
-        option.tone === "income"
-            ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-200"
-            : "border-red-400/25 bg-red-500/10 text-red-200";
-
-    return (
-        <div className="flex items-center gap-2">
-            <span className={`inline-flex h-7 w-7 items-center justify-center rounded-md border ${iconClassName}`}>
-                <Icon size={14} />
-            </span>
-            <span className="truncate">{option.label}</span>
-        </div>
-    );
-}
-
 export function PlanningSimulationModal({ tone, monthKey, initialValues, title = "Nova projeção", onSubmit }: PlanningSimulationModalProps) {
-    const { closeModal } = useModal();
     const [selectedKind, setSelectedKind] = useState<PlanningSimulationKind>(() => resolveInitialKind(tone, initialValues));
     const [installmentCountInput, setInstallmentCountInput] = useState(String(initialValues?.installmentCount ?? DEFAULT_INSTALLMENT_COUNT_INPUT));
     const [selectedMonthKey, setSelectedMonthKey] = useState(initialValues?.monthKey ?? monthKey);
     const [description, setDescription] = useState(initialValues?.description ?? "");
-    const [amountInput, setAmountInput] = useState(initialValues ? formatAmountInputFromNumber(initialValues.amount) : "R$ 0,00");
-    const [error, setError] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
+    const [amountInput, setAmountInput] = useState(initialValues ? formatAmountInputFromNumber(initialValues.amount) : "");
+    // Sem "salvar e continuar": o onSubmit da página grava sobre o planejamento de quando o modal abriu.
+    const { submitting, error, setError, run } = useRegistrySubmit(() => {});
 
     const selectedTone = selectedKind === "income" ? "income" : "expense";
     const isInstallment = selectedKind === "installment_expense";
     const installmentCount = Number(installmentCountInput);
     const amountCents = Number(extractCurrencyDigits(amountInput) || "0");
-    const installmentAmounts =
-        isInstallment && Number.isInteger(installmentCount) && installmentCount >= 2 && amountCents >= installmentCount
-            ? splitAmountAcrossInstallments(amountCents / 100, installmentCount)
-            : null;
-    const descriptionPlaceholder = selectedTone === "income" ? "Descrição da receita" : "Descrição do gasto";
 
     useEffect(() => {
         setSelectedKind(resolveInitialKind(tone, initialValues));
         setInstallmentCountInput(String(initialValues?.installmentCount ?? DEFAULT_INSTALLMENT_COUNT_INPUT));
         setSelectedMonthKey(initialValues?.monthKey ?? monthKey);
         setDescription(initialValues?.description ?? "");
-        setAmountInput(initialValues ? formatAmountInputFromNumber(initialValues.amount) : "R$ 0,00");
-        setError(null);
-        setSubmitting(false);
-    }, [initialValues, monthKey, tone]);
+        setAmountInput(initialValues ? formatAmountInputFromNumber(initialValues.amount) : "");
+        setError("");
+    }, [initialValues, monthKey, tone, setError]);
 
-    const handleAmountChange = (value: string) => {
-        setAmountInput(formatCurrencyFromDigits(extractCurrencyDigits(value)));
-    };
-
-    const handleSubmit = async () => {
-        if (submitting) {
-            return;
-        }
-
-        if (extractCurrencyDigits(amountInput) === "" || /^0+$/.test(extractCurrencyDigits(amountInput))) {
-            setError("Informe um valor para salvar a simulacao.");
+    const handleSubmit = () => {
+        if (amountCents === 0) {
+            setError("Informe um valor para salvar a simulação.");
             return;
         }
 
         if (!selectedMonthKey.trim()) {
-            setError("Selecione um mes valido.");
+            setError("Selecione um mês válido.");
             return;
         }
 
-        if (isInstallment && !installmentAmounts) {
+        if (isInstallment && !(Number.isInteger(installmentCount) && installmentCount >= 2 && amountCents >= installmentCount)) {
             setError("Informe pelo menos 2 parcelas, cada uma com valor de pelo menos R$ 0,01.");
             return;
         }
 
-        setSubmitting(true);
-        setError(null);
-
-        try {
+        void run(async () => {
             await onSubmit({
                 description,
                 amountInput,
@@ -279,85 +218,58 @@ export function PlanningSimulationModal({ tone, monthKey, initialValues, title =
                 tone: selectedTone,
                 installmentCount: isInstallment ? installmentCount : null,
             });
-            closeModal();
-        } catch (submitError) {
-            const message = submitError instanceof Error ? submitError.message : "Nao foi possivel salvar a simulacao.";
-            setError(message);
-            setSubmitting(false);
-        }
+        });
     };
 
     return (
-        <ModalStructure height="auto" width="600px">
-            <ModalPanel>
-                <ModalHeader title={title} disabled={submitting} />
+        <ModalStructure height="auto" width={REGISTRY_MODAL_WIDTH}>
+            <RegistryModal
+                title={title}
+                error={error}
+                submitting={submitting}
+                onSubmit={handleSubmit}
+                preview={<PlanningSimulationPreview tone={selectedTone} amount={amountCents / 100} monthKey={selectedMonthKey} installmentCount={isInstallment ? installmentCount : null} />}
+            >
+                <SegmentedControl ariaLabel="Tipo" variant="compact" className="shrink-0 self-start" options={KIND_OPTIONS} value={selectedKind} onChange={setSelectedKind} disabled={submitting} />
 
-                <ModalBody className="flex flex-col gap-2">
-                    <input
-                        aria-label="Valor"
-                        className="rounded-xl border border-white/[0.1] bg-black/35 px-3 py-2 text-2xl tabular-nums text-white outline-none transition-colors placeholder:text-white/35 focus:border-white/[0.24]"
-                        inputMode="numeric"
-                        placeholder="R$ 0,00"
-                        value={amountInput}
-                        onChange={(event) => handleAmountChange(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                                void handleSubmit();
-                            }
-                        }}
-                    />
+                <div className="shrink-0 border-b border-white/[0.08] pb-3 transition-colors focus-within:border-accent/60">
+                    <p className="mb-1.5 text-xs text-white/55">{isInstallment ? "Valor total" : "Valor"}</p>
+                    <SheetAmount autoFocus label={isInstallment ? "Valor total" : "Valor"} value={amountInput} onChange={(value) => setAmountInput(formatCurrencyFromDigits(extractCurrencyDigits(value)))} disabled={submitting} />
+                </div>
 
-                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                        <PlanningMonthField value={selectedMonthKey} onChange={setSelectedMonthKey} />
-
-                        <SingleSelectCombobox
-                            disableSearch
-                            hideLabel
-                            label="Tipo"
-                            value={selectedKind}
-                            placeholder="Selecione um tipo"
-                            emptyMessage="Nenhum tipo encontrado."
-                            options={PLANNING_TONE_OPTIONS}
-                            onChange={(value) => setSelectedKind(isPlanningSimulationKind(value) ? value : "expense")}
-                            renderOptionContent={(option) => <PlanningToneOptionContent option={option} />}
-                        />
-                    </div>
-
-                    {isInstallment ? (
-                        <div className="flex flex-col gap-1">
-                            <label className={`${FIELD_ICON_CONTROL_CLASS} flex min-h-[50px] items-center gap-2`}>
-                                <TransactionFieldIcon icon={Layers} />
-                                <span className="flex-1 text-sm text-white/70">Quantidade de parcelas</span>
+                <div className="shrink-0">
+                    <SheetGroup title="Na projeção">
+                        <SheetRow label={isInstallment ? "1ª parcela" : "Mês"}>
+                            <PlanningMonthField bare label={isInstallment ? "Mês da 1ª parcela" : "Mês"} value={selectedMonthKey} onChange={setSelectedMonthKey} />
+                        </SheetRow>
+                        {isInstallment ? (
+                            <SheetRow label="Parcelas">
                                 <input
                                     aria-label="Quantidade de parcelas"
-                                    className="w-16 rounded-lg border border-white/[0.12] bg-black/30 px-2 py-1 text-right text-sm tabular-nums text-white outline-none focus:border-white/[0.24]"
+                                    className="field-embedded-input min-h-12 w-full border-0 bg-transparent text-sm tabular-nums text-white outline-none"
                                     type="number"
+                                    inputMode="numeric"
                                     min={2}
                                     step={1}
                                     value={installmentCountInput}
                                     onChange={(event) => setInstallmentCountInput(event.target.value)}
+                                    disabled={submitting}
                                 />
-                            </label>
-                            <p className="pl-1 text-xs text-white/50">
-                                {installmentAmounts
-                                    ? `Valor total dividido em ${installmentAmounts.length}x de ${formatAmountInputFromNumber(installmentAmounts[0])}, a partir do mês selecionado.`
-                                    : "O valor informado é o total, dividido mês a mês a partir do mês selecionado."}
-                            </p>
-                        </div>
-                    ) : null}
-
-                    <IconTextField ariaLabel="Descrição" value={description} onChange={setDescription} placeholder={descriptionPlaceholder} />
-                </ModalBody>
-
-                {error ? <p className="mt-3 pl-1 text-sm text-amber-200/90">{error}</p> : null}
-
-                <ModalFooter>
-                    <ModalCancelButton disabled={submitting} />
-                    <ModalPrimaryButton onClick={() => void handleSubmit()} disabled={submitting}>
-                        {submitting ? "Salvando..." : "Salvar"}
-                    </ModalPrimaryButton>
-                </ModalFooter>
-            </ModalPanel>
+                            </SheetRow>
+                        ) : null}
+                        <SheetRow label="Descrição">
+                            <input
+                                aria-label="Descrição"
+                                className="field-embedded-input min-h-12 w-full border-0 bg-transparent text-sm text-white outline-none placeholder:text-white/35"
+                                placeholder={selectedTone === "income" ? "Receita simulada" : "Gasto simulado"}
+                                value={description}
+                                onChange={(event) => setDescription(event.target.value)}
+                                disabled={submitting}
+                            />
+                        </SheetRow>
+                    </SheetGroup>
+                </div>
+            </RegistryModal>
         </ModalStructure>
     );
 }

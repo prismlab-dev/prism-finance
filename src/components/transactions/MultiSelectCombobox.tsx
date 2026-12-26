@@ -17,6 +17,8 @@ interface MultiSelectComboboxProps<T extends ComboboxOptionBase> {
     triggerClassName?: string;
     renderSelectedSummary?: (selectedOptions: T[]) => ReactNode;
     leadingIcon?: ReactNode;
+    /** Substitui a setinha. */
+    indicator?: ReactNode;
     hideLabel?: boolean;
     disabled?: boolean;
 }
@@ -37,6 +39,7 @@ export function MultiSelectCombobox<T extends ComboboxOptionBase>({
     triggerClassName = DEFAULT_TRIGGER_CLASS,
     renderSelectedSummary,
     leadingIcon,
+    indicator,
     hideLabel = false,
     disabled = false,
 }: MultiSelectComboboxProps<T>) {
@@ -160,7 +163,7 @@ export function MultiSelectCombobox<T extends ComboboxOptionBase>({
                     {leadingIcon}
                     <span className={`min-w-0 flex-1 truncate ${selectedOptions.length < 1 ? "text-white/40" : ""}`}>{selectedSummary}</span>
                 </span>
-                <ChevronsUpDown size={15} className="ml-2 shrink-0 text-white/55" />
+                {indicator ?? <ChevronsUpDown size={15} className="ml-2 shrink-0 text-white/55" />}
             </button>
 
             <AnchoredOverlay anchorRef={triggerRef} overlayRef={overlayRef} isOpen={isOpen && !disabled} preferredMaxHeight={330} surface="solid" className="p-2">

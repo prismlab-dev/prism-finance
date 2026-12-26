@@ -6,6 +6,7 @@ import { buildFinanceBackupFile, downloadFinanceBackupFile, listLocalFinanceBack
 import { CreditCardInvoiceCsvImportCard } from "./CreditCardInvoiceCsvImportCard";
 import { CsvTransactionImportCard } from "./CsvTransactionImportCard";
 import { IconTextField } from "../../transactions/IconTextField";
+import { PluggyImportCard } from "./PluggyImportCard";
 import { resolveRestoreOutcome } from "./restoreOutcome";
 import { SettingsFeedback, SettingsSection } from "./SettingsSection";
 import { Button } from "../../ui/Button";
@@ -225,7 +226,7 @@ export function DataSettingsTab() {
                         <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Seus dados</h2>
                         <p className="mt-1 max-w-xl text-sm text-white/50">Tudo o que está guardado na sua conta hoje. Baixe um backup antes de importar ou restaurar.</p>
                     </div>
-                    <Button variant="success" size="lg" type="button" onClick={handleExportCurrent} disabled={!finance || loading}>
+                    <Button variant="primary" size="lg" type="button" onClick={handleExportCurrent} disabled={!finance || loading}>
                         <Download size={16} aria-hidden />
                         Baixar backup
                     </Button>
@@ -316,6 +317,8 @@ export function DataSettingsTab() {
                         </ul>
                     )}
                 </SettingsSection>
+
+                <PluggyImportCard />
             </div>
         </div>
     );

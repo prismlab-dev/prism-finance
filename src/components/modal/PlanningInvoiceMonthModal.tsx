@@ -71,7 +71,7 @@ export function PlanningInvoiceMonthModal({ label, amount, dueMonthKey, chargeMo
                     <Button variant="secondary" onClick={closeModal} className="min-w-24">
                         Cancelar
                     </Button>
-                    <Button variant="success" onClick={handleSubmit} className="min-w-32">
+                    <Button variant="primary" onClick={handleSubmit} className="min-w-32">
                         Salvar
                     </Button>
                 </div>

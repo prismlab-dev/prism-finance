@@ -102,8 +102,9 @@ export interface FinanceActionsValue {
     updateTransactionsBulk: (draft: BulkUpdateTransactionsDraft) => Promise<void>;
     materializeTransaction: (transactionId: string) => Promise<void>;
     markTransactionAsPaid: (transaction: Transaction) => Promise<void>;
-    setTransactionStatus: (transaction: Transaction, status: TransactionStatus) => Promise<void>;
+    setTransactionStatus: (transaction: Transaction, status: TransactionStatus, effectiveDate?: string) => Promise<void>;
     deleteTransaction: (transaction: Transaction) => Promise<void>;
+    deleteTransactionsBulk: (transactionIds: string[]) => Promise<void>;
     deleteTransactionWithScope: (transaction: Transaction, scope?: TransactionSeriesScope) => Promise<void>;
     updateInvoicePaymentTransaction: (draft: UpdateInvoicePaymentTransactionDraft) => Promise<void>;
     /** Com função, a alteração é aplicada sobre o planejamento mais recente (ex.: vindo de outra aba). */

@@ -1,3 +1,4 @@
+import { countedValue } from "../../context/finance/teamExpense";
 import { useRowHighlight } from "../common/useRowHighlight";
 import { useLocation } from "react-router-dom";
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
@@ -308,9 +309,9 @@ export function TransactionsPage() {
         return filtered;
     }, [advancedFilteredTransactions, dateFrom, dateMode, dateTo, selectedMonth, sortMode, walletNameById]);
 
-    const incomeTransactions = useMemo(() => monthlyTransactions.filter((transaction) => transaction.type === "income"), [monthlyTransactions]);
-    const spendingTransactions = useMemo(() => monthlyTransactions.filter((transaction) => transaction.type === "spending"), [monthlyTransactions]);
-    const transferTransactions = useMemo(() => monthlyTransactions.filter((transaction) => transaction.type === "transfer"), [monthlyTransactions]);
+    const incomeTransactions = useMemo(() => monthlyTransactions.filter((transaction) => transaction.type === "income" && transaction.systemKind !== "team_repayment"), [monthlyTransactions]);
+    const spendingTransactions = useMemo(() => monthlyTransactions.filter((transaction) => transaction.type === "spending" && transaction.systemKind !== "team_repayment"), [monthlyTransactions]);
+    const transferTransactions = useMemo(() => monthlyTransactions.filter((transaction) => transaction.type === "transfer" || transaction.systemKind === "team_repayment" || transaction.isTeamIncome), [monthlyTransactions]);
 
     const activeTabTransactions = useMemo(() => {
         if (activeTab === "transfer") {
@@ -325,16 +326,16 @@ export function TransactionsPage() {
             (acc, transaction) => {
                 if (transaction.status === "paid") {
                     acc.paid.count += 1;
-                    acc.paid.amount += transaction.value;
+                    acc.paid.amount += activeTab === "transfer" ? transaction.value : countedValue(transaction);
                     acc.total.count += 1;
-                    acc.total.amount += transaction.value;
+                    acc.total.amount += activeTab === "transfer" ? transaction.value : countedValue(transaction);
                 }
 
                 if (transaction.status === "pending") {
                     acc.pending.count += 1;
-                    acc.pending.amount += transaction.value;
+                    acc.pending.amount += activeTab === "transfer" ? transaction.value : countedValue(transaction);
                     acc.total.count += 1;
-                    acc.total.amount += transaction.value;
+                    acc.total.amount += activeTab === "transfer" ? transaction.value : countedValue(transaction);
                 }
 
                 return acc;
@@ -345,7 +346,7 @@ export function TransactionsPage() {
                 total: { count: 0, amount: 0 },
             },
         );
-    }, [activeTabTransactions]);
+    }, [activeTab, activeTabTransactions]);
 
     const handleCreateFromActiveTab = () => {
         if (activeTab === "transfer") {
@@ -437,7 +438,7 @@ export function TransactionsPage() {
                                 onDateToChange={(value) => setFilter("dateTo", value)}
                                 summary={summary}
                             />
-                            <Button variant="success" className="mt-2 w-full cursor-pointer text-xs! uppercase tracking-[0.05em]" type="button" onClick={handleCreateFromActiveTab}>
+                            <Button variant="primary" className="mt-2 w-full cursor-pointer text-xs! uppercase tracking-[0.05em]" type="button" onClick={handleCreateFromActiveTab}>
                                 <Plus size={14} />
                                 {activeTab === "income" ? "Adicionar receita" : activeTab === "spending" ? "Adicionar despesa" : "Adicionar transferência"}
                             </Button>

@@ -1,3 +1,4 @@
+import { isTeamEndpoint } from "./teamTransfer";
 import { useEffect, useMemo, useState } from "react";
 import {
     DEFAULT_WALLET_ID,
@@ -84,13 +85,17 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             wallets[0]?.id ??
             DEFAULT_WALLET_ID;
 
-        if (!sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
+        if (!isTeamEndpoint(sourceWalletId) && !sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
             setSourceWalletId(fallbackWalletId);
         }
     }, [favoriteWalletId, sourceWalletId, sourceWallets, wallets]);
 
     useEffect(() => {
-        if (!destinationWalletId) {
+        if (isTeamEndpoint(destinationWalletId) && isTeamEndpoint(sourceWalletId)) {
+            setDestinationWalletId(null);
+            return;
+        }
+        if (!destinationWalletId || isTeamEndpoint(destinationWalletId)) {
             return;
         }
 

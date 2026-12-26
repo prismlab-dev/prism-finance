@@ -21,13 +21,16 @@ import {
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { useModal } from "../../../context/ModalContext";
 import { usePage } from "../../../context/PageContext";
+import { AddCardSpending } from "../../modal/AddCardSpending";
+import { AddTransactionModal } from "../../modal/AddTransaction";
+import { AddTransferModal } from "../../modal/AddTransferModal";
 import { AddWishItem } from "../../modal/AddWishItem";
 import { PlanningInvoiceMonthModal } from "../../modal/PlanningInvoiceMonthModal";
 import { PlanningSimulationModal, type PlanningSimulationModalDraft } from "../../modal/PlanningSimulationModal";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "../budgets/budgetRuleOptions";
-import { DEFAULT_TIMELINE_MONTHS, type BudgetProjectionItem, type InheritedExpenseItem, type MonthProjection, type PlanningPanel, type SimulatedExpenseItem, type SimulatedIncomeItem } from "./planningTimelineTypes";
+import { DEFAULT_TIMELINE_MONTHS, type BudgetProjectionItem, type InheritedExpenseItem, type MonthProjection, type SimulatedExpenseItem, type SimulatedIncomeItem } from "./planningTimelineTypes";
 import { buildBudgetSpendingByMonth } from "../budgets/budgetUtils";
-import { buildTimelineProjection, getCurrentMonthKey, mergePlanningUpdate, parseCurrencyInput, remainingBudgetAmount, resolvePlanningMonthKey } from "./planningTimelineUtils";
+import { buildTimelineProjection, getCurrentMonthKey, mergePlanningUpdate, parseCurrencyInput, clampPlanningMonthKey, resolvePlanningMonthKey } from "./planningTimelineUtils";
 import {
     getAllCreditCardIds,
     getAllWalletIds,
@@ -38,6 +41,11 @@ import {
     getScopedWallets,
     resolveSelectedIds,
 } from "./planningWalletScope";
+import { buildCardColumn, buildPlanningBoard, type PlanningBoardBudget, type PlanningBoardExtras, type PlanningRowTarget } from "./planningBoard";
+import { getCreditCardInvoiceOpenAmount } from "../../../context/finance/invoiceStatus";
+import type { PlanningMonthListItem } from "./PlanningMonthList";
+import { toTableMonthKey, toggleSimulatedExpenseKey, withoutSimulatedExpense, type PlanningTableId } from "./planningTables";
+import type { PlanningRowMenuHandlers } from "./usePlanningRowMenu";
 
 const TIMELINE_PAST_MONTHS = 3;
 
@@ -47,10 +55,6 @@ function toInstallmentField(installmentCount: number | null): Pick<PlanningSimul
 
 function toBudgetMonthKey(monthKey: string, budgetId: string): string {
     return `${monthKey}:${budgetId}`;
-}
-
-function isPlanningPanel(value: string | null): value is PlanningPanel {
-    return value === "income" || value === "inherited_expenses" || value === "projections";
 }
 
 // State and actions of the planning page, shared by the desktop and mobile layouts.
@@ -72,11 +76,9 @@ export function usePlanningPage() {
     const [searchParams] = useSearchParams();
     const currentMonthKey = getCurrentMonthKey();
     const requestedMonthKey = searchParams.get("month");
-    const requestedPanel = searchParams.get("panel");
 
     const resolvedRequestedMonthKey = requestedMonthKey ? resolvePlanningMonthKey(requestedMonthKey, currentMonthKey) : null;
     const [selectedMonthKey, setSelectedMonthKey] = useState(() => resolvedRequestedMonthKey ?? currentMonthKey);
-    const [selectedPanel, setSelectedPanel] = useState<PlanningPanel>(() => (isPlanningPanel(requestedPanel) ? requestedPanel : "income"));
 
     const walletIds = useMemo(() => getAllWalletIds(wallets), [wallets]);
     const creditCardIds = useMemo(() => getAllCreditCardIds(creditCards), [creditCards]);
@@ -85,8 +87,6 @@ export function usePlanningPage() {
         () => resolveSelectedIds(creditCardIds, planning.timelineSelectedCreditCardIds ?? []),
         [creditCardIds, planning.timelineSelectedCreditCardIds],
     );
-    const compareMode = planning.timelineCompareMode ?? true;
-    const horizontalMode = planning.timelineHorizontalMode ?? false;
     const timelineMonthCount = planning.timelineMonthCount ?? DEFAULT_TIMELINE_MONTHS;
     const timelinePeriod = monthPeriod(currentMonthKey, TIMELINE_PAST_MONTHS, timelineMonthCount - 1);
     const selectedPeriod = monthPeriod(selectedMonthKey, 2);
@@ -106,25 +106,17 @@ export function usePlanningPage() {
     );
 
     useEffect(() => {
-        if (!resolvedRequestedMonthKey && !requestedPanel) {
-            return;
-        }
-
         if (resolvedRequestedMonthKey) {
             setSelectedMonthKey(resolvedRequestedMonthKey);
         }
-
-        if (isPlanningPanel(requestedPanel)) {
-            setSelectedPanel(requestedPanel);
-        }
-    }, [requestedPanel, resolvedRequestedMonthKey]);
+    }, [resolvedRequestedMonthKey]);
 
     const simulatedBudgetMonths = useMemo(() => new Set(planning.simulatedBudgetMonths ?? []), [planning.simulatedBudgetMonths]);
     // O teto do orçamento entra como despesa simulada do mês, menos as despesas dele já ativas no mês.
-    const budgetItems = useMemo((): BudgetProjectionItem[] => {
-        const { labelOf } = createBudgetRuleResolver(buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }));
+    const budgetItems = useMemo(() => {
+        const { labelOf, visualOfBudget } = createBudgetRuleResolver(buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }));
         return (planning.budgets ?? [])
-            .map((budget) => ({ budgetId: budget.id, label: getBudgetDisplayName(budget, labelOf), amount: budget.amount }))
+            .map((budget): BudgetProjectionItem & ReturnType<typeof visualOfBudget> => ({ budgetId: budget.id, label: getBudgetDisplayName(budget, labelOf), amount: budget.amount, ...visualOfBudget(budget) }))
             .sort((a, b) => a.label.localeCompare(b.label));
     }, [beneficiaries, categories, creditCards, groups, planning.budgets, tags, wallets]);
     const budgetSpendingByMonth = useMemo(
@@ -164,16 +156,69 @@ export function usePlanningPage() {
 
     const currentMonth = projection.months.find((month) => month.isCurrentMonth) ?? projection.months[0] ?? null;
     const selectedMonth = projection.months.find((month) => month.monthKey === selectedMonthKey) ?? currentMonth;
-    const selectedMonthBudgetItems = useMemo(
-        () =>
-            selectedMonth
-                ? budgetItems.map((item) => ({
-                      ...item,
-                      amount: remainingBudgetAmount(item.amount, budgetSpendingByMonth.get(selectedMonth.monthKey)?.get(item.budgetId) ?? [], selectedMonth.inheritedItems),
-                  }))
-                : budgetItems,
-        [budgetItems, budgetSpendingByMonth, selectedMonth],
-    );
+    const boardExtras = useMemo((): PlanningBoardExtras => {
+        const groupById = new Map(groups.map((group) => [group.id, group]));
+        const installmentsByTransactionId = new Map<string, { done: number; total: number }>();
+        for (const transaction of scopedTransactions) {
+            const total = groupById.get(transaction.groupId)?.installmentCount;
+            if (transaction.installmentNumber && total && total > 1) installmentsByTransactionId.set(transaction.id, { done: transaction.installmentNumber, total });
+        }
+        const goalPercentById = new Map(
+            wishItems.filter((goal) => goal.value > 0).map((goal) => [goal.id, Math.min(100, Math.max(0, Math.round(((goalBalances.get(goal.id) ?? 0) / goal.value) * 100)))]),
+        );
+        const usedPercentByCardId = new Map(
+            scopedCreditCards.map((card) => {
+                const used = scopedCreditCardInvoices.filter((invoice) => invoice.creditCardId === card.id).reduce((sum, invoice) => sum + getCreditCardInvoiceOpenAmount(invoice), 0);
+                return [card.id, card.limit > 0 ? Math.min(100, Math.round((used / card.limit) * 100)) : null];
+            }),
+        );
+        const cardByInvoiceId = new Map(scopedCreditCardInvoices.map((invoice) => [invoice.id, { usedPercent: usedPercentByCardId.get(invoice.creditCardId) ?? null }]));
+        const walletNameById = new Map(wallets.map((wallet) => [wallet.id, wallet.name]));
+        const routeByTransactionId = new Map(
+            scopedTransactions
+                .filter((transaction) => transaction.type === "transfer")
+                .map((transaction) => [transaction.id, [walletNameById.get(transaction.inWallet), transaction.destinationWalletId ? walletNameById.get(transaction.destinationWalletId) : undefined].filter(Boolean).join(" → ")]),
+        );
+        return { installmentsByTransactionId, goalPercentById, routeByTransactionId, cardByInvoiceId };
+    }, [goalBalances, groups, scopedCreditCardInvoices, scopedCreditCards, scopedTransactions, wishItems, wallets]);
+
+    const { board, cardColumn } = useMemo(() => {
+        if (!selectedMonth) return { board: null, cardColumn: null };
+        const budgets = budgetItems.map(
+            (item): PlanningBoardBudget => ({
+                budgetId: item.budgetId,
+                label: item.label,
+                cap: item.amount,
+                iconName: item.iconName,
+                color: item.color,
+                active: simulatedBudgetMonths.has(toBudgetMonthKey(selectedMonth.monthKey, item.budgetId)),
+                spending: budgetSpendingByMonth.get(selectedMonth.monthKey)?.get(item.budgetId) ?? [],
+            }),
+        );
+        const board = buildPlanningBoard(selectedMonth, budgets, boardExtras);
+        const card = timelineSelectedCreditCardIds.length === 1 ? scopedCreditCards[0] : undefined;
+        const cardColumn =
+            card && board.invoice
+                ? buildCardColumn({ month: selectedMonth, invoiceTable: board.invoice, card, invoices: scopedCreditCardInvoices, invoiceMonthOverrides: planning.invoiceMonthOverrides ?? {}, transactions: scopedTransactions, budgets, extras: boardExtras })
+                : null;
+        return { board, cardColumn };
+    }, [boardExtras, budgetItems, budgetSpendingByMonth, planning.invoiceMonthOverrides, scopedCreditCardInvoices, scopedCreditCards, scopedTransactions, selectedMonth, simulatedBudgetMonths, timelineSelectedCreditCardIds]);
+
+    const monthList = projection.months.map((month): PlanningMonthListItem => {
+        const end = month.currentAccumulated;
+        const balance = month.currentMonthBalance;
+        return {
+            monthKey: month.monthKey,
+            name: month.shortMonthLabel,
+            year: month.year,
+            period: month.isCurrentMonth ? "current" : month.monthKey < currentMonthKey ? "past" : "future",
+            start: end - balance,
+            income: month.currentIncome,
+            outflow: month.currentIncome - balance,
+            balance,
+            end,
+        };
+    });
 
     const commitExpenseDraft = async (monthKey: string, draft: Pick<PlanningSimulationModalDraft, "description" | "amountInput" | "installmentCount">) => {
         const amount = parseCurrencyInput(draft.amountInput);
@@ -222,7 +267,7 @@ export function usePlanningPage() {
         void updatePlanningState(
             mergePlanningUpdate(planning, {
                 simulatedExpenses: planning.simulatedExpenses.filter((expense) => expense.id !== expenseId),
-                disabledSimulatedExpenseIds: (planning.disabledSimulatedExpenseIds ?? []).filter((id) => id !== expenseId),
+                disabledSimulatedExpenseIds: withoutSimulatedExpense(planning.disabledSimulatedExpenseIds ?? [], expenseId),
             }),
         );
     };
@@ -245,17 +290,12 @@ export function usePlanningPage() {
         );
     };
 
-    const handleToggleSimulatedExpense = (expenseId: string) => {
-        const disabledIds = new Set(planning.disabledSimulatedExpenseIds ?? []);
-        if (disabledIds.has(expenseId)) {
-            disabledIds.delete(expenseId);
-        } else {
-            disabledIds.add(expenseId);
-        }
-
+    // Parcelas compartilham o id: o desligamento vale só para o mês da linha.
+    const handleToggleSimulatedExpense = (item: SimulatedExpenseItem) => {
+        const stored = planning.simulatedExpenses.find((expense) => expense.id === item.id) ?? item;
         void updatePlanningState(
             mergePlanningUpdate(planning, {
-                disabledSimulatedExpenseIds: Array.from(disabledIds),
+                disabledSimulatedExpenseIds: toggleSimulatedExpenseKey(planning.disabledSimulatedExpenseIds ?? [], stored, item.monthKey),
             }),
         );
     };
@@ -364,7 +404,7 @@ export function usePlanningPage() {
 
         const existingIncome = planning.simulatedIncomes.find((item) => item.id === income.id);
         if (!existingIncome) {
-            throw new Error("Receita simulada nao encontrada.");
+            throw new Error("Receita simulada não encontrada.");
         }
 
         const amount = parseCurrencyInput(draft.amountInput);
@@ -438,7 +478,7 @@ export function usePlanningPage() {
                         id: `planning-income-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`,
                     },
                 ],
-                disabledSimulatedExpenseIds: (planning.disabledSimulatedExpenseIds ?? []).filter((id) => id !== expense.id),
+                disabledSimulatedExpenseIds: withoutSimulatedExpense(planning.disabledSimulatedExpenseIds ?? [], expense.id),
             }),
         );
     };
@@ -536,9 +576,58 @@ export function usePlanningPage() {
         });
     };
 
-    const handleSelectPanel = (monthKey: string, panel: PlanningPanel) => {
-        setSelectedMonthKey(monthKey);
-        setSelectedPanel(panel);
+    const handleToggleTable = (table: PlanningTableId) => {
+        if (!selectedMonth) {
+            return;
+        }
+        const key = toTableMonthKey(selectedMonth.monthKey, table);
+        const current = planning.ignoredPlanningTables ?? [];
+        void updatePlanningState(
+            mergePlanningUpdate(planning, {
+                ignoredPlanningTables: current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+            }),
+        );
+    };
+
+    const handleToggleRow = (target: PlanningRowTarget) => {
+        switch (target.itemType) {
+            case "income":
+                if (target.variant === "normal") handleToggleIncome(target.item.id);
+                else handleToggleSimulatedIncome(target.item);
+                return;
+            case "expense":
+                if (target.variant === "normal") handleToggleInheritedExpense(target.item.id);
+                else handleToggleSimulatedExpense(target.item);
+                return;
+            case "wishlist":
+                handleToggleGoalProjection(target.item.id);
+                return;
+            case "budget":
+                handleToggleBudgetSimulation(target.budgetId);
+        }
+    };
+
+    const handleAddToTable = (table: PlanningTableId) => {
+        if (table === "budgets") goToPage("budgets");
+        else if (table === "goals") openModal(<AddWishItem />);
+        else if (table === "invoice") openModal(<AddCardSpending />);
+        else if (table === "simulations") {
+            if (selectedMonth) openSimulationModal(selectedMonth, "expense");
+        } else if (table === "transfers") openModal(<AddTransferModal />);
+        else openModal(<AddTransactionModal type={table === "income" ? "income" : "spending"} />);
+    };
+
+    const rowMenuHandlers: PlanningRowMenuHandlers = {
+        onToggle: handleToggleRow,
+        onDeleteExpense: handleDeleteExpense,
+        onDeleteIncome: handleDeleteIncome,
+        onEditExpense: openExpenseEditModal,
+        onEditIncome: openIncomeEditModal,
+        onEditWishlistItem: openWishlistItemOnWishlistPage,
+        onOpenTransaction: openTransactionOnTransactionsPage,
+        onOpenInvoice: openInvoiceOnStatementPage,
+        onMoveInvoice: openInvoiceMonthModal,
+        onRestoreInvoiceMonth: (invoiceId) => setInvoiceMonthOverride(invoiceId, null),
     };
 
     const handleTimelineWalletIdsChange = (walletIds: string[]) => {
@@ -557,22 +646,6 @@ export function usePlanningPage() {
         );
     };
 
-    const handleTimelineCompareModeChange = (nextCompareMode: boolean) => {
-        void updatePlanningState(
-            mergePlanningUpdate(planning, {
-                timelineCompareMode: nextCompareMode,
-            }),
-        );
-    };
-
-    const handleTimelineHorizontalModeChange = (nextHorizontalMode: boolean) => {
-        void updatePlanningState(
-            mergePlanningUpdate(planning, {
-                timelineHorizontalMode: nextHorizontalMode,
-            }),
-        );
-    };
-
     const handleTimelineMonthCountChange = (monthCount: number) => {
         if (monthCount !== 3 && monthCount !== 6 && monthCount !== 9 && monthCount !== 12) {
             return;
@@ -586,39 +659,21 @@ export function usePlanningPage() {
     };
 
     return {
-        compareMode,
-        horizontalMode,
         timelineMonthCount,
         wallets,
         creditCards,
         timelineSelectedWalletIds,
         timelineSelectedCreditCardIds,
-        handleTimelineCompareModeChange,
         handleTimelineCreditCardIdsChange,
-        handleTimelineHorizontalModeChange,
         handleTimelineWalletIdsChange,
         handleTimelineMonthCountChange,
-        projection,
         selectedMonth,
-        selectedPanel,
-        handleSelectPanel,
-        currentMonth,
-        openSimulationModal,
-        handleDeleteExpense,
-        handleDeleteIncome,
-        openExpenseEditModal,
-        openIncomeEditModal,
-        openWishlistItemOnWishlistPage,
-        openTransactionOnTransactionsPage,
-        openInvoiceOnStatementPage,
-        openInvoiceMonthModal,
-        setInvoiceMonthOverride,
-        handleToggleSimulatedExpense,
-        handleToggleIncome,
-        handleToggleSimulatedIncome,
-        handleToggleInheritedExpense,
-        handleToggleGoalProjection,
-        selectedMonthBudgetItems,
-        handleToggleBudgetSimulation,
+        monthList,
+        board,
+        cardColumn,
+        rowMenuHandlers,
+        handleSelectMonth: (monthKey: string) => setSelectedMonthKey(clampPlanningMonthKey(monthKey, currentMonthKey, TIMELINE_PAST_MONTHS)),
+        handleToggleTable,
+        handleAddToTable,
     };
 }

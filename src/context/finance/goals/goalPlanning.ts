@@ -1,3 +1,4 @@
+import { countedValue } from "../teamExpense";
 import { buildBudgetRuleContext, matchesBudgetRules } from "../budgetRules";
 import type { Category, PlanningBudget, Transaction, TransactionGroup, WishItem } from "../domainTypes";
 
@@ -66,8 +67,8 @@ export function averageMonthlySurplus(transactions: Transaction[], currentMonthK
     let net = 0;
     for (const t of transactions) {
         if (!months.has(monthOf(t)) || !isRealized(t)) continue;
-        if (t.type === "income" && t.status === "paid") net += t.value;
-        else if (t.type === "spending") net -= t.value;
+        if (t.type === "income" && t.status === "paid") net += countedValue(t);
+        else if (t.type === "spending") net -= countedValue(t);
     }
     return cents(net / SURPLUS_MONTHS);
 }
@@ -80,7 +81,7 @@ function budgetSuggestions(budgets: PlanningBudget[], transactions: Transaction[
     const result: ExcessSuggestion[] = [];
     for (const budget of budgets) {
         const excesses = months
-            .map((m) => transactions.filter((t) => t.type === "spending" && isRealized(t) && monthOf(t) === m && matchesBudgetRules(t, budget, context)).reduce((sum, t) => sum + t.value, 0) - budget.amount)
+            .map((m) => transactions.filter((t) => t.type === "spending" && isRealized(t) && monthOf(t) === m && matchesBudgetRules(t, budget, context)).reduce((sum, t) => sum + countedValue(t), 0) - budget.amount)
             .filter((excess) => excess > 0);
         if (excesses.length) result.push({ kind: "budget", budgetId: budget.id, name: budget.name, excess: cents(excesses.reduce((a, b) => a + b, 0) / excesses.length) });
     }
@@ -95,7 +96,7 @@ function categorySuggestions(transactions: Transaction[], currentMonthKey: strin
     for (const t of transactions) {
         if (t.type !== "spending" || !t.categoryId || !isRealized(t)) continue;
         const target = months.has(monthOf(t)) ? totals : monthOf(t) === lastClosed ? current : null;
-        target?.set(t.categoryId, (target.get(t.categoryId) ?? 0) + t.value);
+        target?.set(t.categoryId, (target.get(t.categoryId) ?? 0) + countedValue(t));
     }
     const result: ExcessSuggestion[] = [];
     for (const [categoryId, spent] of current) {

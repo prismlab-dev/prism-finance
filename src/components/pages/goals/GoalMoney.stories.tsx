@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Wallet, WishItem } from "../../../context/FinanceContext";
+import { GoalCompleteModal } from "./GoalCompleteModal";
 import { GoalMoneyModal } from "./GoalMoneyModal";
 import { GoalWalletsPanel } from "./GoalWalletsPanel";
 import type { GoalView } from "./useGoalsPage";
@@ -39,3 +40,5 @@ export const Carteiras: Story = {
 };
 export const Adicionar: Story = { render: () => <GoalMoneyModal view={washer} direction="save" /> };
 export const Tirar: Story = { render: () => <GoalMoneyModal view={trip} direction="withdraw" /> };
+export const TirarSemDinheiro: Story = { name: "Tirar, sem dinheiro guardado", render: () => <GoalMoneyModal view={view(goal("vazia", "Bicicleta", 2500), {})} direction="withdraw" /> };
+export const Concluir: Story = { render: () => <GoalCompleteModal view={trip} /> };

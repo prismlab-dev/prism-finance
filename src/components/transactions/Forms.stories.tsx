@@ -18,6 +18,7 @@ import { InstallmentPlanWarning } from "./InstallmentPlanWarning";
 import { InstallmentPreviewAside, InstallmentPreviewPanel } from "./InstallmentPreviewPanel";
 import { InvoiceOptionContent } from "./InvoiceOptionContent";
 import { FormActionButtons } from "./SaveAndContinue";
+import { SummaryPanel, SummarySaveButtons } from "./TransactionSummaryPanel";
 import { TransactionDetailsField } from "./TransactionDetailsField";
 import { TransactionForm } from "./TransactionForm";
 import { TransactionFormFields } from "./TransactionFormFields";
@@ -41,15 +42,13 @@ const meta = { title: "Componentes/Formulários/Lançamento", parameters: { layo
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const modalFrame = (children: React.ReactNode) => <div className="h-[680px] w-[520px] max-w-full">{children}</div>;
+const modalFrame = (children: React.ReactNode) => <div className="flex max-h-[860px] w-[720px] max-w-full flex-col">{children}</div>;
 
 export const DespesaNova: Story = { name: "TransactionForm — despesa", render: () => modalFrame(<TransactionForm type="spending" />) };
 export const ReceitaNova: Story = { name: "TransactionForm — receita", render: () => modalFrame(<TransactionForm type="income" />) };
-export const DespesaAvancada: Story = { name: "TransactionForm — aba avançada", render: () => modalFrame(<TransactionForm type="spending" activeTab="advanced" />) };
 export const EdicaoDeTransacao: Story = { name: "TransactionForm — editando", render: () => modalFrame(<TransactionForm transaction={SAMPLE_TRANSACTIONS[2]} />) };
 export const Transferencia: Story = { name: "TransferForm", render: () => modalFrame(<TransferForm />) };
-export const CartaoDeCredito: Story = { name: "CardSpendingForm", render: () => modalFrame(<CardSpendingForm activeTab="simple" />) };
-export const CartaoAvancado: Story = { name: "CardSpendingForm — avançada", render: () => modalFrame(<CardSpendingForm activeTab="advanced" />) };
+export const CartaoDeCredito: Story = { name: "CardSpendingForm", render: () => modalFrame(<CardSpendingForm />) };
 
 export const CabecalhoDoFormulario: Story = {
     name: "TransactionHeader",
@@ -96,25 +95,36 @@ export const DetalhesDaTransacao: Story = { name: "TransactionDetailsField", ren
 export const DetalhesComErro: Story = { name: "TransactionDetailsField — erro", render: () => <div className="w-96"><TransactionDetailsField details={details({ error: "Não foi possível carregar os detalhes da transação.", attachments: [] })} /></div> };
 export const DetalhesCarregando: Story = { name: "TransactionDetailsField — carregando", render: () => <div className="w-96"><TransactionDetailsField details={details({ loading: true })} /></div> };
 
-function FieldsHarness({ tab }: { tab: "simple" | "advanced" }) {
+function FieldsHarness() {
     const form = useTransactionForm({ type: "spending" });
     const detailsController = useTransactionDetails({ transactionId: form.transactionId, userId: undefined, loadExisting: false });
     return (
-        <div className="w-[480px]">
-            <TransactionFormFields activeTab={tab} form={form} details={detailsController} installmentPlan={null} disabled={false} />
+        <div className="w-[680px]">
+            <TransactionFormFields form={form} details={detailsController} disabled={false} />
         </div>
     );
 }
-export const CamposDoFormularioSimples: Story = { name: "TransactionFormFields — simples", render: () => <FieldsHarness tab="simple" /> };
-export const CamposDoFormularioAvancados: Story = { name: "TransactionFormFields — avançados", render: () => <FieldsHarness tab="advanced" /> };
+export const CamposDoFormulario: Story = { name: "TransactionFormFields", render: () => <FieldsHarness /> };
 
 export const BotoesDoFormulario: Story = {
     name: "FormActionButtons",
     render: () => (
-        <div className="w-[480px] space-y-4">
+        <div className="w-[680px] space-y-4">
             <FormActionButtons submitting={false} justSaved={false} submitLabel="Salvar" onCancel={fn()} onSubmit={fn()} onContinue={fn()} />
             <FormActionButtons submitting justSaved={false} submitLabel="Salvar" onCancel={fn()} onSubmit={fn()} />
             <FormActionButtons submitting={false} justSaved submitLabel="Salvar" onCancel={fn()} onSubmit={fn()} onContinue={fn()} />
+        </div>
+    ),
+};
+
+export const PainelComoVaiFicar: Story = {
+    name: "SummaryPanel",
+    render: () => (
+        <div className="flex h-[420px] gap-4">
+            <SummaryPanel onClose={fn()} actions={<SummarySaveButtons submitting={false} justSaved={false} submitLabel="Salvar" onSubmit={fn()} onContinue={fn()} />}>
+                <p className="text-sm text-white/55">Efeito do lançamento</p>
+            </SummaryPanel>
+            <SummaryPanel onClose={fn()} actions={<SummarySaveButtons submitting={false} justSaved submitLabel="Salvar 12 parcelas" onSubmit={fn()} onContinue={fn()} hint="Cria 12 lançamentos, um por fatura" />} />
         </div>
     ),
 };

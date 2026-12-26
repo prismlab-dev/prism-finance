@@ -1,22 +1,21 @@
-import { Clock3, FileText, ImageUp, MessageCircle, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
+import { useState } from "react";
 import { useModal } from "../../../context/ModalContext";
 import { useTeamBeneficiaryId } from "../../../context/team/TeamContext";
 import { fetchTeamExpenses } from "../../../context/team/teamExpensesCache";
 import { getLocalTodayDate } from "../../../lib/localDate";
 import { AddTransactionModal } from "../../modal/AddTransaction";
 import type { TeamExpenseEntry, TeamShareClaim, TeamSummary } from "../../../context/teamTypes";
-import { cancelTeamShareClaim, createTeamShareClaim, linkTeamShareClaimPayment, openTeamShareProof } from "../../../supabase/team";
-import { getCategoryIconComponent } from "../../../lib/categoryIcons";
+import { cancelTeamShareClaim, createTeamShareClaim, linkTeamShareClaimPayment } from "../../../supabase/team";
 import { ModalStructure } from "../../modal/ModalStructure";
-import { FormActionButtons } from "../../transactions/SaveAndContinue";
-import { TransactionFieldIcon } from "../../transactions/TransactionFieldIcon";
-import { FIELD_EMBEDDED_INPUT_CLASS, FIELD_ICON_CONTROL_CLASS } from "../../transactions/transactionForm.constants";
-import { formatTransactionDate } from "../../transactions/transactionView";
-import { formatReportCurrency } from "../planning/planningReportFormatting";
+import { Alert } from "../../ui/Alert";
+import { Button } from "../../ui/Button";
+import { IconButton } from "../../ui/IconButton";
+import { TeamSentClaim } from "./TeamSentClaim";
+import { TeamShareClaimSummary } from "./TeamShareClaimSummary";
+import { TeamShareProofField } from "./TeamShareProofField";
 
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
-const ACCEPTED_PROOF = "image/*,application/pdf";
 
 interface TeamShareClaimModalProps {
     team: TeamSummary;
@@ -59,180 +58,99 @@ export function TeamShareClaimModal({ team, expense, memberId, amount, claim, pa
         setFile(picked);
     };
 
+    const sending = submitting && !claim;
+    const submit = () => void run(
+        () => createTeamShareClaim({ teamId: team.id, payerId: expense.payerId, groupId: expense.groupId, memberId, note, file }),
+        file ? "Não foi possível enviar o aviso. O arquivo e a mensagem continuam aqui." : "Não foi possível enviar o aviso.",
+        // Aviso enviado: abre a despesa pessoal do pagamento para lançar na carteira.
+        () => openModal(
+            <AddTransactionModal
+                type="spending"
+                prefill={{
+                    initialAmount: amount,
+                    initialDescription: expense.title,
+                    initialAnnotation: `Pagamento para ${firstName}`,
+                    teamExpense: { kind: "repayment", teamId: team.id },
+                    initialBeneficiaryId: teamBeneficiaryId ?? undefined,
+                    initialDate: getLocalTodayDate(),
+                    initialStatus: "paid",
+                    // Liga a despesa pessoal ao aviso; a lista pessoal mostra o vínculo com a equipe.
+                    onCreated: (transactionId) => void linkTeamShareClaimPayment(team.id, { payerId: expense.payerId, groupId: expense.groupId, memberId }, transactionId)
+                        .then(() => fetchTeamExpenses(team.id))
+                        .catch((linkError) => console.error("Falha ao ligar a despesa ao aviso:", linkError)),
+                }}
+            />,
+        ),
+    );
+
     return (
         <ModalStructure height="auto" width="480px">
-            <div className="flex max-h-[90vh] flex-col overflow-hidden rounded-xl border border-white/[0.09] bg-surface p-4 text-left text-white shadow-[0_26px_70px_-38px_rgba(0,0,0,0.95)]">
-                <header className="flex shrink-0 items-center justify-between gap-3">
-                    <h1 className="ml-1 text-sm uppercase opacity-50">{claim ? "Comprovante enviado" : "Comprovante de pagamento"}</h1>
-                    <button type="button" onClick={closeModal} disabled={submitting} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.03] text-white/70 transition-colors hover:border-white/[0.22] hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-55" aria-label="Fechar modal" title="Fechar">
-                        <X size={15} />
-                    </button>
+            <div aria-busy={submitting} className="flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-surface text-left text-white shadow-[0_26px_70px_-38px_rgba(0,0,0,0.95)]">
+                <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-1 pt-4">
+                    <h1 className="text-xs uppercase tracking-[0.08em] text-white/40">{claim ? "Comprovante enviado" : "Comprovante de pagamento"}</h1>
+                    <IconButton variant="bare" onClick={closeModal} disabled={submitting} aria-label="Fechar modal" title="Fechar" className="-mr-2">
+                        <X size={16} />
+                    </IconButton>
                 </header>
 
-                {error ? <p role="alert" className="mt-3 rounded-xl border border-red-400/25 bg-red-500/10 px-3 py-2 text-sm text-red-100">{error}</p> : null}
-
-                <div className="elegant-scrollbar mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
-                    {/* Para quem vai e quanto: a mesma linha nos dois estados. */}
-                    <div className="flex items-center gap-3">
-                        <ExpenseCategoryIcon category={expense.category} />
-                        <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-white">{expense.title || "Sem descrição"}</p>
-                            <p className="mt-0.5 text-xs text-white/45">para {firstName}</p>
-                        </div>
-                        <p className="shrink-0 text-2xl font-semibold tracking-tight tabular-nums">{formatReportCurrency(amount)}</p>
-                    </div>
+                <div className="elegant-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 pb-5 pt-3.5">
+                    {error ? <Alert tone="error" className="shrink-0">{error}</Alert> : null}
+                    <TeamShareClaimSummary expense={expense} payerName={payerName} teamName={team.name} amount={amount} />
 
                     {claim ? (
-                        <SentClaim claim={claim} firstName={firstName} onError={() => setError("Não foi possível abrir o comprovante.")} />
+                        <TeamSentClaim claim={claim} firstName={firstName} onError={() => setError("Não foi possível abrir o comprovante.")} />
                     ) : (
                         <>
-                            <ProofDrop file={file} disabled={submitting} onPick={pickFile} onRemove={() => setFile(null)} />
-                            <label className={`${FIELD_ICON_CONTROL_CLASS} flex items-center gap-2`}>
-                                <TransactionFieldIcon icon={MessageCircle} className="text-white/40" />
-                                <input
-                                    type="text"
-                                    aria-label="Mensagem"
-                                    value={note}
-                                    onChange={(event) => setNote(event.target.value)}
-                                    disabled={submitting}
-                                    maxLength={500}
-                                    placeholder={`Mensagem para ${firstName} (opcional)`}
-                                    className={FIELD_EMBEDDED_INPUT_CLASS}
-                                />
+                            <TeamShareProofField file={file} sending={sending} onPick={pickFile} onRemove={() => setFile(null)} />
+                            <label className={`block shrink-0 ${sending ? "opacity-45" : ""}`}>
+                                <span className="mb-1.5 block pl-1 text-[11px] uppercase tracking-[0.08em] text-white/40">Mensagem</span>
+                                <span className="flex h-12.5 items-center gap-3 overflow-hidden rounded-xl border border-white/[0.09] px-3.5 focus-within:bg-white/[0.04] focus-within:shadow-[inset_2px_0_0_var(--color-accent)]">
+                                    <span className="w-24 shrink-0 truncate text-white/50 sm:w-29">Para {firstName}</span>
+                                    <input
+                                        type="text"
+                                        value={note}
+                                        onChange={(event) => setNote(event.target.value)}
+                                        disabled={submitting}
+                                        maxLength={500}
+                                        placeholder="Opcional"
+                                        className="min-w-0 flex-1 bg-transparent text-white outline-none placeholder:text-white/40"
+                                    />
+                                </span>
                             </label>
                         </>
                     )}
                 </div>
 
-                <footer className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-4">
+                <footer className="flex shrink-0 flex-col gap-2 border-t border-white/[0.09] px-5 pb-5 pt-3 sm:flex-row sm:items-center sm:justify-end sm:pb-3">
                     {claim ? (
-                        <>
-                            <button
-                                type="button"
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <Button
+                                variant="ghost"
                                 disabled={submitting}
                                 onClick={() => void run(() => cancelTeamShareClaim(team.id, claim), "Não foi possível cancelar o aviso.")}
-                                className="h-10 rounded-xl px-3 text-sm font-medium text-red-200/80 transition-colors hover:bg-red-500/10 hover:text-red-100 disabled:opacity-50"
+                                className="h-10 text-red-300/80! hover:bg-red-500/[0.12]! hover:text-red-300!"
                             >
                                 {submitting ? "Cancelando..." : "Cancelar aviso"}
-                            </button>
-                            <button type="button" onClick={closeModal} disabled={submitting} className="h-10 min-w-28 rounded-xl border border-white/[0.16] px-4 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.05] hover:text-white disabled:opacity-60">
+                            </Button>
+                            <Button variant="secondary" onClick={closeModal} disabled={submitting} className="h-10 min-w-20">
                                 Fechar
-                            </button>
-                        </>
-                    ) : (
-                        <div className="ml-auto w-full sm:w-auto">
-                            <FormActionButtons
-                                submitting={submitting}
-                                justSaved={false}
-                                submitLabel="Avisar que paguei"
-                                onCancel={closeModal}
-                                onSubmit={() => void run(
-                                    () => createTeamShareClaim({ teamId: team.id, payerId: expense.payerId, groupId: expense.groupId, memberId, note, file }),
-                                    "Não foi possível enviar o aviso.",
-                                    // Aviso enviado: abre a despesa pessoal do pagamento para lançar na carteira.
-                                    () => openModal(
-                                        <AddTransactionModal
-                                            type="spending"
-                                            prefill={{
-                                                initialAmount: amount,
-                                                initialDescription: expense.title,
-                                                initialAnnotation: `Pagamento para ${firstName}`,
-                                                initialBeneficiaryId: teamBeneficiaryId ?? undefined,
-                                                initialDate: getLocalTodayDate(),
-                                                initialStatus: "paid",
-                                                // Liga a despesa pessoal ao aviso; a lista pessoal mostra o vínculo com a equipe.
-                                                onCreated: (transactionId) => void linkTeamShareClaimPayment(team.id, { payerId: expense.payerId, groupId: expense.groupId, memberId }, transactionId)
-                                                    .then(() => fetchTeamExpenses(team.id))
-                                                    .catch((linkError) => console.error("Falha ao ligar a despesa ao aviso:", linkError)),
-                                            }}
-                                        />,
-                                    ),
-                                )}
-                            />
+                            </Button>
                         </div>
+                    ) : (
+                        <>
+                            <p role="status" className={`mb-1 text-center text-xs leading-snug sm:mb-0 sm:mr-auto sm:max-w-52 sm:text-left ${sending ? "text-white/60" : "text-white/40"}`}>
+                                {sending ? (file ? "Enviando o comprovante…" : "Enviando o aviso…") : "Depois do aviso, você lança essa despesa na sua carteira."}
+                            </p>
+                            <Button variant="ghost" onClick={closeModal} disabled={submitting} className="order-last h-11 px-4 sm:order-none sm:h-10">
+                                Cancelar
+                            </Button>
+                            <Button variant="primary" onClick={submit} disabled={submitting} className="h-11 px-4 sm:h-10">
+                                {sending ? "Enviando..." : "Avisar que paguei"}
+                            </Button>
+                        </>
                     )}
                 </footer>
             </div>
         </ModalStructure>
-    );
-}
-
-/** Área principal do modal: soltar ou escolher a foto/PDF do comprovante. */
-function ProofDrop({ file, disabled, onPick, onRemove }: { file: File | null; disabled: boolean; onPick: (file: File | undefined) => void; onRemove: () => void }) {
-    const [dragging, setDragging] = useState(false);
-    const previewUrl = useMemo(() => (file?.type.startsWith("image/") ? URL.createObjectURL(file) : null), [file]);
-    useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
-
-    if (file) {
-        return (
-            <div className="relative overflow-hidden rounded-xl border border-white/[0.1] bg-black/25">
-                {previewUrl ? (
-                    <img src={previewUrl} alt={`Prévia de ${file.name}`} className="h-44 w-full object-cover" />
-                ) : (
-                    <div className="flex h-24 items-center justify-center">
-                        <FileText size={30} className="text-white/45" />
-                    </div>
-                )}
-                <div className="flex items-center gap-2 border-t border-white/[0.06] px-3 py-2">
-                    <span className="min-w-0 flex-1 truncate text-sm text-white/80">{file.name}</span>
-                    <button type="button" onClick={onRemove} disabled={disabled} aria-label={`Remover ${file.name}`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/45 transition-colors hover:bg-red-500/10 hover:text-red-200 disabled:opacity-50">
-                        <X size={15} />
-                    </button>
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <label
-            onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => { event.preventDefault(); setDragging(false); onPick(event.dataTransfer.files[0]); }}
-            className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-7 text-center transition-colors focus-within:ring-2 focus-within:ring-white/30 ${dragging ? "border-white/45 bg-white/[0.06]" : "border-white/[0.18] bg-white/[0.025] hover:border-white/30 hover:bg-white/[0.045]"} ${disabled ? "pointer-events-none opacity-45" : ""}`}
-        >
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.07] text-white/80">
-                <ImageUp size={20} />
-            </span>
-            <span className="text-sm font-medium text-white">Anexar comprovante</span>
-            <span className="text-xs text-white/40">Solte aqui ou escolha uma foto ou PDF de até 10 MB</span>
-            <input type="file" accept={ACCEPTED_PROOF} className="sr-only" disabled={disabled} onChange={(event) => { onPick(event.target.files?.[0]); event.target.value = ""; }} />
-        </label>
-    );
-}
-
-/** Aviso já enviado: o que foi mandado, esperando a confirmação. */
-function SentClaim({ claim, firstName, onError }: { claim: TeamShareClaim; firstName: string; onError: () => void }) {
-    return (
-        <div className="flex flex-col gap-3">
-            <p className="flex items-center gap-2 rounded-xl border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2.5 text-sm text-amber-100">
-                <Clock3 size={15} className="shrink-0 text-amber-300" />
-                <span>
-                    Esperando {firstName} confirmar
-                    <span className="block text-xs text-amber-100/50">Avisado em {formatTransactionDate(claim.createdAt.slice(0, 10), "dd/MM/yyyy")}</span>
-                </span>
-            </p>
-            {claim.attachmentPath ? (
-                <button
-                    type="button"
-                    onClick={() => void openTeamShareProof(claim.attachmentPath ?? "").catch(onError)}
-                    className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-black/25 px-3 py-2.5 text-left text-sm text-white/80 transition-colors hover:border-white/[0.22] hover:text-white"
-                >
-                    <FileText size={15} className="shrink-0 text-white/50" />
-                    <span className="min-w-0 flex-1 truncate">{claim.attachmentName ?? "Comprovante"}</span>
-                </button>
-            ) : null}
-            {claim.note ? <p className="whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-white/[0.07] px-3.5 py-2.5 text-sm leading-6 text-white/85">{claim.note}</p> : null}
-        </div>
-    );
-}
-
-/** Ícone da categoria na cor dela, como na tabela da equipe. */
-function ExpenseCategoryIcon({ category }: { category: TeamExpenseEntry["category"] }) {
-    const color = category?.color ?? "#9CA3AF";
-    const Icon = getCategoryIconComponent(category?.icon ?? null, "expense");
-    return (
-        <span title={category?.name ?? "Sem categoria"} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ color, backgroundColor: `${color}22` }}>
-            <Icon size={20} />
-        </span>
     );
 }

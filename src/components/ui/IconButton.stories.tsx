@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ChevronLeft, X } from "lucide-react";
+import { ChevronLeft, MoreHorizontal, Trash2, X } from "lucide-react";
 import { IconButton } from "./IconButton";
 
 const meta = {
@@ -24,4 +24,19 @@ export const Disabled: Story = { args: { disabled: true } };
 export const Focado: Story = {
     args: { variant: "bare", shape: "square" },
     play: ({ canvasElement }) => canvasElement.querySelector("button")?.focus({ focusVisible: true } as FocusOptions),
+};
+
+export const Todas: Story = {
+    render: (args) => (
+        <div className="grid grid-cols-[repeat(5,auto)] items-center justify-start gap-3">
+            {([["outline", <X size={15} />], ["ghost", <ChevronLeft size={16} />], ["bare", <MoreHorizontal size={16} />], ["danger", <Trash2 size={15} />]] as const).map(([variant, icon]) => (
+                <div key={variant} className="contents">
+                    {(["xs", "sm", "md", "lg"] as const).map((size) => (
+                        <IconButton key={size} {...args} variant={variant} size={size} aria-label={variant}>{icon}</IconButton>
+                    ))}
+                    <IconButton {...args} variant={variant} shape="square" aria-label={variant}>{icon}</IconButton>
+                </div>
+            ))}
+        </div>
+    ),
 };

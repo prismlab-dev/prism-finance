@@ -1,3 +1,4 @@
+import type { TeamExpense } from "../../context/finance/teamExpense";
 import { occurrenceId } from "../../context/finance/recurrence/projectOccurrences";
 import { duplicateTransactionDraft } from "./duplicateTransactionDraft";
 import { useInstallmentSeriesEdit, type InstallmentSeriesEdit } from "./useInstallmentSeriesEdit";
@@ -37,6 +38,8 @@ export interface TransactionFormPrefill {
     initialAnnotation?: string;
     /** Avisado com o id da transação nova depois que ela é salva. */
     onCreated?: (transactionId: string) => void;
+    /** Vínculo de equipe gravado na transação nova (repasse/reembolso). */
+    teamExpense?: TeamExpense;
 }
 
 interface UseTransactionFormOptions {
@@ -494,6 +497,7 @@ export function useTransactionForm({ type, transaction, mode = "default", prefil
             description: trimmedDescription || fallbackDescription,
             status: finalStatus,
             notes: trimmedDescription || undefined,
+            ...(!transaction && prefill?.teamExpense ? { teamExpense: prefill.teamExpense } : {}),
             transactionMode: resolvedTransactionMode,
             installmentCount: resolvedInstallmentCount,
             installmentAmounts: series ? series.installmentAmounts(numericValue, installmentOverrides) : sourceGroup?.transactionMode === "installment" ? null : customInstallmentAmounts(numericValue, resolvedInstallmentCount, installmentOverrides),

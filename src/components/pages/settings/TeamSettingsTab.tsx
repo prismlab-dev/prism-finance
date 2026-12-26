@@ -104,7 +104,7 @@ function TeamOnboarding({ busy, run, onError }: { busy: boolean; run: RunAction;
                 <div className="max-w-md space-y-4">
                     <TeamPhotoPicker name={name || "Equipe"} image={image} onChange={setImage} onError={onError} disabled={busy} />
                     <IconTextField ariaLabel="Nome da equipe" icon={Building2} value={name} onChange={setName} placeholder="Nome da empresa ou do time" maxLength={80} disabled={busy} />
-                    <Button variant="success" size="lg"
+                    <Button variant="primary" size="lg"
                         type="button"
                         disabled={busy || !name.trim()}
                         onClick={() => void run(() => createSupabaseTeam(name.trim(), image), "Equipe criada. Ela já aparece no menu lateral.")}
@@ -157,7 +157,7 @@ function TeamManagement({ team, busy, run, onError, onCopied }: TeamManagementPr
                     <div className="max-w-md space-y-4">
                         <TeamPhotoPicker name={name || team.name} image={image} onChange={setImage} onError={onError} disabled={busy} />
                         <IconTextField ariaLabel="Nome da equipe" icon={Building2} value={name} onChange={setName} placeholder="Nome da equipe" maxLength={80} disabled={busy} />
-                        <Button variant="success" size="lg"
+                        <Button variant="primary" size="lg"
                             type="button"
                             disabled={busy || !name.trim() || !hasIdentityChanges}
                             onClick={() => void run(() => updateSupabaseTeam(team.id, name.trim(), image), "Alterações salvas.")}

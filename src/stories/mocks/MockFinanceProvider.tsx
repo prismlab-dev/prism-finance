@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { useMemo } from "react";
+import { TeamContext } from "../../context/team/TeamContext";
+
+const NO_TEAM = { team: null, loading: false, refreshTeam: async () => {} };
 import {
     FinanceActionsContext,
     FinanceBeneficiariesContext,
@@ -116,7 +119,7 @@ export function MockFinanceProvider({ children, sync = SYNC, actions = actionsPr
                                                                                     <FinanceActionsContext.Provider value={actions}>
                                                                                         <FinanceGoalBalancesContext.Provider value={SAMPLE_GOAL_BALANCES}>
                                                                                             <FinanceGoalSettingsContext.Provider value={s.goalSettings}>
-                                                                                                <FinanceSyncContext.Provider value={sync}>{children}</FinanceSyncContext.Provider>
+                                                                                                <FinanceSyncContext.Provider value={sync}><TeamContext.Provider value={NO_TEAM}>{children}</TeamContext.Provider></FinanceSyncContext.Provider>
                                                                                             </FinanceGoalSettingsContext.Provider>
                                                                                         </FinanceGoalBalancesContext.Provider>
                                                                                     </FinanceActionsContext.Provider>

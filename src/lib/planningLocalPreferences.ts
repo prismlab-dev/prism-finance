@@ -14,6 +14,7 @@ export type PlanningLocalPreferences = Pick<
     | "disabledIncomeIds"
     | "disabledSimulatedExpenseIds"
     | "disabledSimulatedIncomeIds"
+    | "ignoredPlanningTables"
     | "toggledGoalProjectionIds"
     | "simulatedBudgetMonths"
     | "invoiceMonthOverrides"
@@ -74,6 +75,7 @@ export function normalizePlanningLocalPreferences(value: unknown): PlanningLocal
         disabledIncomeIds: asStringArray(value.disabledIncomeIds, fallback.disabledIncomeIds),
         disabledSimulatedExpenseIds: asStringArray(value.disabledSimulatedExpenseIds, fallback.disabledSimulatedExpenseIds),
         disabledSimulatedIncomeIds: asStringArray(value.disabledSimulatedIncomeIds, fallback.disabledSimulatedIncomeIds),
+        ignoredPlanningTables: asStringArray(value.ignoredPlanningTables, fallback.ignoredPlanningTables),
         toggledGoalProjectionIds: asStringArray(value.toggledGoalProjectionIds, fallback.toggledGoalProjectionIds),
         simulatedBudgetMonths: asStringArray(value.simulatedBudgetMonths, fallback.simulatedBudgetMonths),
         invoiceMonthOverrides: normalizeInvoiceMonthOverrides(value.invoiceMonthOverrides),
@@ -94,6 +96,7 @@ export function extractPlanningLocalPreferences(planning: PlanningState): Planni
         disabledIncomeIds: planning.disabledIncomeIds ?? [],
         disabledSimulatedExpenseIds: planning.disabledSimulatedExpenseIds ?? [],
         disabledSimulatedIncomeIds: planning.disabledSimulatedIncomeIds ?? [],
+        ignoredPlanningTables: planning.ignoredPlanningTables ?? [],
         toggledGoalProjectionIds: planning.toggledGoalProjectionIds ?? [],
         simulatedBudgetMonths: planning.simulatedBudgetMonths ?? [],
         invoiceMonthOverrides: planning.invoiceMonthOverrides ?? {},

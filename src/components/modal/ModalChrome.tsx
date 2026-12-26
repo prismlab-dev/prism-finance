@@ -68,11 +68,11 @@ export function ModalCancelButton({ children = "Cancelar", className = "", ...pr
 }
 
 export function ModalPrimaryButton({ className = "", ...props }: ButtonProps) {
-    return <Button variant="success" {...props} className={`min-w-28 ${className}`} />;
+    return <Button variant="primary" {...props} className={`min-w-28 ${className}`} />;
 }
 
 /** Ação secundária do rodapé (lado esquerdo), no mesmo estilo dos botões Excluir/Duplicar da transação. */
 export function ModalFooterAction({ tone = "neutral", className = "", ...props }: ButtonProps & { tone?: "neutral" | "danger" }) {
-    const toneClass = tone === "danger" ? "border-red-400/25! text-red-200/80! hover:border-red-400/45! hover:text-red-100!" : "";
-    return <Button variant="secondary" size="sm" {...props} className={`uppercase tracking-[0.04em] ${toneClass} ${className}`} />;
+    const toneClass = tone === "danger" ? "text-red-300/80! hover:bg-red-500/[0.12]! hover:text-red-300!" : "";
+    return <Button variant="ghost" size="sm" {...props} className={`gap-2 ${toneClass} ${className}`} />;
 }

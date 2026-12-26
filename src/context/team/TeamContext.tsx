@@ -13,7 +13,8 @@ interface TeamContextValue {
     refreshTeam: () => Promise<void>;
 }
 
-const TeamContext = createContext<TeamContextValue | null>(null);
+/** Exportado só para o mock das stories; o app usa o TeamProvider. */
+export const TeamContext = createContext<TeamContextValue | null>(null);
 
 // Última equipe vista por este usuário, para a tela abrir na hora enquanto a RPC confirma.
 // Só cache: a resposta do banco sempre substitui o que estiver aqui.

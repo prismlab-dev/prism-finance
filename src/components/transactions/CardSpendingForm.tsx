@@ -4,7 +4,7 @@ import { occurrenceId } from "../../context/finance/recurrence/projectOccurrence
 import { TransactionModeField } from "./TransactionModeField";
 import { defaultInvoiceOption, filterInvoiceOption } from "./invoiceSelection";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Pencil, SquareSlash, Tags, Trash2, X } from "lucide-react";
+import { Copy, SquareSlash, Trash2 } from "lucide-react";
 import type { Category, Transaction, TransactionMode, TransactionSeriesScope, TransactionStatus } from "../../context/FinanceContext";
 import {
     SYSTEM_EXPENSE_CARD_INVOICE_CATEGORY_ID,
@@ -25,18 +25,15 @@ import { useModal } from "../../context/ModalContext";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber, formatAmountInputFromValue } from "../../lib/currencyMask";
 import { addMonthsToLocalDate, getLocalTodayDate } from "../../lib/localDate";
 import { useInstallmentSeriesEdit } from "./useInstallmentSeriesEdit";
-import { AnimatedTransactionFormPanel } from "./AnimatedTransactionFormPanel";
 import { DateField } from "./DateField";
 import { DescriptionAutocomplete } from "./DescriptionAutocomplete";
 import { MultiSelectCombobox } from "./MultiSelectCombobox";
 import { SingleSelectCombobox } from "./SingleSelectCombobox";
-import { TransactionDetailsField } from "./TransactionDetailsField";
-import { TransactionFieldIcon } from "./TransactionFieldIcon";
-import type { TransactionFormTab } from "./TransactionFormTabs";
-import { FIELD_ICON_TRIGGER_CLASS, FIELD_LABEL_CLASS } from "./transactionForm.constants";
-import { FormActionButtons, useSaveAndContinue } from "./SaveAndContinue";
+import { TransactionDetailsRows } from "./TransactionDetailsRows";
+import { SHEET_CHIP_CLASS, SHEET_TRIGGER_CLASS, SheetAmount, SheetGroup, SheetRow, SheetToggleChip, TransactionTypeSwitch, handleSheetKeyDown, sheetSaveHint, type TransactionSheetKind } from "./TransactionSheet";
+import { useSaveAndContinue } from "./SaveAndContinue";
+import { CardLimitImpact, SummaryPanel, SummarySaveButtons } from "./TransactionSummaryPanel";
 import { getTransactionSubmitErrorMessage } from "./transactionSubmitError";
-import { IconButton } from "../ui/IconButton";
 import { ModalFooterAction } from "../modal/ModalChrome";
 import { useTransactionDetails } from "./useTransactionDetails";
 import {
@@ -55,17 +52,15 @@ import {
 import { DELETE_ALL_INSTALLMENTS_ACTION } from "./transactionContextActions";
 import { useTransactionContextActionHandler } from "./useTransactionContextActionHandler";
 import { InstallmentAmountHint } from "./InstallmentAmountHint";
-import { customInstallmentAmounts, NO_INSTALLMENT_OVERRIDES, type InstallmentOverrides, type InstallmentPlan } from "./installmentPreview";
-import { InstallmentPlanWarning } from "./InstallmentPlanWarning";
+import { customInstallmentAmounts, NO_INSTALLMENT_OVERRIDES, type InstallmentOverrides } from "./installmentPreview";
 import { useInstallmentPlan } from "./useInstallmentPlan";
 import { InstallmentPreviewPanel } from "./InstallmentPreviewPanel";
-import { CardCommitmentField } from "./CardCommitmentField";
 
 interface CardSpendingFormProps {
     transaction?: Transaction | null;
     prefill?: CardSpendingFormPrefill;
-    activeTab: TransactionFormTab;
-    onInstallmentPlanChange?: (plan: InstallmentPlan | null) => void;
+    /** Troca o tipo no seletor do topo (só na criação). */
+    onTypeChange?: (kind: TransactionSheetKind) => void;
     /** Edita todas as parcelas; sem isso, uma parcela aberta edita só ela. */
     seriesEdit?: boolean;
 }
@@ -101,8 +96,7 @@ export function CardSpendingForm(props: CardSpendingFormProps) {
 function CardSpendingFormBody({
     transaction = null,
     prefill,
-    activeTab,
-    onInstallmentPlanChange,
+    onTypeChange,
     seriesEdit = false,
     justSaved,
     onSavedAndContinue,
@@ -416,7 +410,6 @@ function CardSpendingFormBody({
         overrides: installmentOverrides,
         setOverrides: setPlanOverrides,
         setTotalAmount,
-        onChange: onInstallmentPlanChange,
     });
 
     useEffect(() => {
@@ -653,237 +646,133 @@ function CardSpendingFormBody({
 
     return (
         <>
-            <ModalPanel className="h-full">
-                    <header className="flex shrink-0 items-center justify-between">
-                        <h1 className="text-sm ml-1 uppercase opacity-50">{isEditing ? (seriesEdit ? "Editando parcelamento" : isInstallmentEdit ? `Editando parcela ${transaction?.installmentNumber ?? 1} de ${sourceGroup?.installmentCount ?? 1}` : isSeriesTransaction ? "Editando gasto da série" : "Editando gasto no cartão") : "Novo gasto no cartão"}</h1>
-                        <div className="flex items-center gap-2">
-                            <IconButton onClick={closeModal} disabled={submitting} aria-label="Fechar modal" title="Fechar">
-                                <X size={15} />
-                            </IconButton>
-                        </div>
+            <ModalPanel className="max-h-full p-0! sm:flex-row">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <header className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4">
+                        <TransactionTypeSwitch value="card" onChange={isEditing ? undefined : onTypeChange} disabled={submitting} />
+                        {isEditing ? <h1 className="min-w-0 truncate text-sm uppercase opacity-50">{seriesEdit ? "Editando parcelamento" : isInstallmentEdit ? `Parcela ${transaction?.installmentNumber ?? 1} de ${sourceGroup?.installmentCount ?? 1}` : isSeriesTransaction ? "Editando gasto da série" : "Editando gasto no cartão"}</h1> : null}
                     </header>
 
-                    {submitError && <Alert tone="error" className="mt-3">{submitError}</Alert>}
-
-                    <div className="mt-3 min-h-0 flex-1">
-                        <AnimatedTransactionFormPanel activeTab={activeTab}>
-                            {activeTab === "simple" ? (
-                        <section className="flex flex-col gap-3" role="tabpanel" aria-label="Dados simples">
-                            <input
-                                className="rounded-xl border border-white/[0.1] bg-black/35 px-3 py-2 text-2xl text-white outline-none transition-colors placeholder:text-white/35 focus:border-white/[0.24] disabled:cursor-not-allowed disabled:opacity-65"
-                                inputMode="numeric"
-                                placeholder="R$ 0,00"
-                                value={amountInput}
-                                onChange={(event) => setAmountInput(event.target.value)}
-                                disabled={financialFieldsDisabled}
-                            />
+                    <div className={`elegant-scrollbar mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 ${isEditing ? "pb-1" : "pb-5"}`} onKeyDown={(event) => handleSheetKeyDown(event, { submit: () => void runAction(submit, true), saveAndContinue: isEditing || transactionSaved ? undefined : () => void runAction(submit, true, "continue") })}>
+                        {submitError && <Alert tone="error">{submitError}</Alert>}
+                        <section>
+                            <SheetAmount value={amountInput} onChange={setAmountInput} disabled={financialFieldsDisabled} />
                             {transaction && isInstallmentEdit && !series && spendingMode === "installment" && <InstallmentAmountHint transactionId={transaction.id} amountInput={amountInput} scope={editScope} />}
-                            <div className="grid grid-cols-1 items-end gap-2 md:grid-cols-3">
-                                <CardCommitmentField
+                            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                                <SheetToggleChip
+                                    label="Status do gasto"
+                                    options={[
+                                        { value: "posted", label: "Lançado", dotClassName: "bg-emerald-400", disabled: isFutureRecurringOccurrence, title: isFutureRecurringOccurrence ? "Ocorrências recorrentes futuras permanecem previstas até a data programada" : "Já compõe a fatura e o limite utilizado" },
+                                        { value: "forecast", label: "Previsto", dotClassName: "bg-amber-300", title: "Ainda não foi efetivamente lançado no cartão" },
+                                    ]}
                                     value={commitment}
                                     onChange={setCommitment}
                                     disabled={financialFieldsDisabled}
-                                    postedDisabled={isFutureRecurringOccurrence}
                                 />
-                                <DateField hideLabel value={date} onChange={setDate} shortcuts={DATE_SHORTCUTS} disabled={financialFieldsDisabled} />
-                                <SingleSelectCombobox
-                                    hideLabel
-                                    label="Fatura"
-                                    value={invoiceId}
-                                    placeholder="Selecione uma fatura"
-                                    emptyMessage="Nenhuma fatura disponível."
-                                    options={invoiceOptions}
-                                    filterOption={filterInvoiceOption}
-                                    onChange={setInvoiceId}
-                                    renderOptionContent={(option) => <InvoiceOptionContent option={option} />}
-                                    labelClassName={FIELD_LABEL_CLASS}
-                                    disabled={financialFieldsDisabled}
-                                />
+                                <DateField hideLabel chip chipPrefix="Compra em" triggerClassName={SHEET_CHIP_CLASS} value={date} onChange={setDate} shortcuts={DATE_SHORTCUTS} disabled={financialFieldsDisabled} />
+                                <TransactionModeField chipClassName={SHEET_CHIP_CLASS} mode={spendingMode} installmentCountInput={installmentCountInput} onModeChange={setSpendingMode} onInstallmentCountChange={setInstallmentCountInput} recurrenceCountInput={recurrenceCountInput} onRecurrenceCountChange={setRecurrenceCountInput} hideInstallmentCount={isInstallmentEdit} disabled={financialFieldsDisabled || isInstallmentEdit} />
                             </div>
-
-                            <div className="grid grid-cols-1 items-end gap-2 md:grid-cols-2">
-                                <SingleSelectCombobox
-                                    hideLabel
-                                    label="Cartão"
-                                    value={creditCardId}
-                                    placeholder="Selecione um cartão"
-                                    emptyMessage="Nenhum cartão encontrado."
-                                    options={creditCardOptions}
-                                    onChange={setCreditCardId}
-                                    renderOptionContent={(option) => <CreditCardOptionContent option={option} />}
-                                    labelClassName={FIELD_LABEL_CLASS}
-                                    disabled={financialFieldsDisabled}
-                                />
-                                <SingleSelectCombobox
-                                    hideLabel
-                                    label="Beneficiario"
-                                    value={beneficiaryId}
-                                    placeholder="Selecione um beneficiario"
-                                    emptyMessage="Nenhum beneficiario encontrado."
-                                    options={beneficiaryOptions}
-                                    onChange={setBeneficiaryId}
-                                    renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />}
-                                    labelClassName={FIELD_LABEL_CLASS}
-                                    disabled={financialFieldsDisabled}
-                                />
-                            </div>
-
-                            <SingleSelectCombobox
-                                hideLabel
-                                label="Categoria"
-                                value={selectedCategoryOptionId}
-                                placeholder="Selecione uma categoria"
-                                emptyMessage="Nenhuma categoria disponível."
-                                options={categoryOptions}
-                                onChange={handleCategorySelect}
-                                renderOptionContent={(option) => <CategoryOptionContent option={option} />}
-                                labelClassName={FIELD_LABEL_CLASS}
-                                disabled={financialFieldsDisabled}
-                            />
-
-                            <DescriptionAutocomplete
-                                value={description}
-                                onChange={setDescription}
-                                onSuggestionSelect={handleDescriptionSuggestionSelect}
-                                transactions={transactions}
-                                type="spending"
-                                allowedCategoryIds={descriptionSuggestionCategoryIds}
-                                excludeTransactionId={transaction?.id}
-                                disabled={financialFieldsDisabled}
-                            />
-                            {isEditing && isSeriesTransaction && !isInstallmentEdit ? (
-                                <SingleSelectCombobox
-                                    disableSearch
-                                    label="Aplicar edição em"
-                                    hideLabel
-                                    leadingIcon={<Pencil size={14} className="shrink-0 text-white/55" />}
-                                    value={editScope}
-                                    placeholder="Selecione um escopo"
-                                    emptyMessage="Nenhum escopo encontrado."
-                                    options={EDIT_SCOPE_OPTIONS}
-                                    onChange={(value) => setEditScope(value === "all" || value === "this_and_next" ? value : "single")}
-                                    renderOptionContent={(option) => <EditScopeOptionContent option={option} />}
-                                    renderSelectedContent={(option) => <EditScopeSelectedContent option={option} />}
-                                    disabled={financialFieldsDisabled}
-                                    labelClassName={FIELD_LABEL_CLASS}
-                                />
-                            ) : null}
                         </section>
 
-                        ) : (
-                            <section className="flex flex-col gap-3" role="tabpanel" aria-label="Opções avançadas">
-                                <div className="grid gap-3 md:grid-cols-2">
-                                    <MultiSelectCombobox
-                                        hideLabel
-                                        leadingIcon={<TransactionFieldIcon icon={Tags} />}
-                                        triggerClassName={FIELD_ICON_TRIGGER_CLASS}
-                                        label="Tags"
-                                        values={selectedTagIds}
-                                        placeholder="Nenhuma tag selecionada"
-                                        emptyMessage="Nenhuma tag cadastrada."
-                                        options={tagOptions}
-                                        onChange={setSelectedTagIds}
-                                        renderOptionContent={(option) => <TagOptionContent option={option} />}
-                                        labelClassName={FIELD_LABEL_CLASS}
+                        <SheetGroup title="O quê">
+                            <SheetRow label="Descrição">
+                                <DescriptionAutocomplete bare value={description} onChange={setDescription} onSuggestionSelect={handleDescriptionSuggestionSelect} transactions={transactions} type="spending" allowedCategoryIds={descriptionSuggestionCategoryIds} excludeTransactionId={transaction?.id} disabled={financialFieldsDisabled} />
+                            </SheetRow>
+                            <SheetRow label="Categoria">
+                                <SingleSelectCombobox hideLabel label="Categoria" triggerClassName={SHEET_TRIGGER_CLASS} value={selectedCategoryOptionId} placeholder="Selecione uma categoria" emptyMessage="Nenhuma categoria disponível." options={categoryOptions} onChange={handleCategorySelect} renderOptionContent={(option) => <CategoryOptionContent option={option} />} disabled={financialFieldsDisabled} />
+                            </SheetRow>
+                            <SheetRow label="Beneficiário">
+                                <SingleSelectCombobox hideLabel label="Beneficiário" triggerClassName={SHEET_TRIGGER_CLASS} value={beneficiaryId} placeholder="Selecione um beneficiário" emptyMessage="Nenhum beneficiário encontrado." options={beneficiaryOptions} onChange={setBeneficiaryId} renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />} disabled={financialFieldsDisabled} />
+                            </SheetRow>
+                        </SheetGroup>
+
+                        <SheetGroup title="De onde sai">
+                            <SheetRow label="Cartão">
+                                <SingleSelectCombobox hideLabel label="Cartão" triggerClassName={SHEET_TRIGGER_CLASS} value={creditCardId} placeholder="Selecione um cartão" emptyMessage="Nenhum cartão encontrado." options={creditCardOptions} onChange={setCreditCardId} renderOptionContent={(option) => <CreditCardOptionContent option={option} />} disabled={financialFieldsDisabled} />
+                            </SheetRow>
+                            <SheetRow label="Fatura">
+                                <SingleSelectCombobox hideLabel label="Fatura" triggerClassName={SHEET_TRIGGER_CLASS} value={invoiceId} placeholder="Selecione uma fatura" emptyMessage="Nenhuma fatura disponível." options={invoiceOptions} filterOption={filterInvoiceOption} onChange={setInvoiceId} renderOptionContent={(option) => <InvoiceOptionContent option={option} />} disabled={financialFieldsDisabled} />
+                            </SheetRow>
+                            {isEditing && isSeriesTransaction && !isInstallmentEdit ? (
+                                <SheetRow label="Aplicar em">
+                                    <SingleSelectCombobox disableSearch hideLabel label="Aplicar edição em" triggerClassName={SHEET_TRIGGER_CLASS} value={editScope} placeholder="Selecione um escopo" emptyMessage="Nenhum escopo encontrado." options={EDIT_SCOPE_OPTIONS} onChange={(value) => setEditScope(value === "all" || value === "this_and_next" ? value : "single")} renderOptionContent={(option) => <EditScopeOptionContent option={option} />} renderSelectedContent={(option) => <EditScopeSelectedContent option={option} />} disabled={financialFieldsDisabled} />
+                                </SheetRow>
+                            ) : null}
+                            {spendingMode === "installment" && !isInstallmentEdit ? (
+                                <SheetRow label="Já pagas" meta="parcelas ignoradas">
+                                    <input
+                                        aria-label="Parcelas ignoradas"
+                                        className="min-h-12 w-full bg-transparent font-mono text-sm text-white outline-none"
+                                        inputMode="numeric"
+                                        value={ignoredInstallmentsCountInput}
+                                        onChange={(event) => setIgnoredInstallmentsCountInput(event.target.value.replace(/\D/g, ""))}
+                                        onBlur={() => {
+                                            const parsedInstallmentCount = Number(installmentCountInput);
+                                            const resolvedInstallmentCount = Number.isInteger(parsedInstallmentCount) && parsedInstallmentCount >= 2 ? parsedInstallmentCount : null;
+                                            setIgnoredInstallmentsCountInput(String(normalizeIgnoredInstallmentsCountInput(ignoredInstallmentsCountInput, resolvedInstallmentCount)));
+                                        }}
                                         disabled={financialFieldsDisabled}
                                     />
-                                    <div>
-                                        <TransactionModeField mode={spendingMode} installmentCountInput={installmentCountInput} onModeChange={setSpendingMode} onInstallmentCountChange={setInstallmentCountInput} recurrenceCountInput={recurrenceCountInput} onRecurrenceCountChange={setRecurrenceCountInput} hideInstallmentCount disabled={financialFieldsDisabled || isInstallmentEdit} />
-                                        {spendingMode === "installment" && !isInstallmentEdit && (
-                                                <div className="mx-0.5 flex flex-col gap-2 rounded-b border-x border-b border-dashed border-white/10 bg-black/20 px-3 py-3">
-                                                    <label className="flex items-center justify-between gap-3">
-                                                        <span className="text-[11px] uppercase tracking-[0.08em] text-white/50">Parcelas ignoradas</span>
-                                                        <input
-                                                            className="w-24 rounded-xl border border-white/[0.1] bg-black/35 p-2.5 text-white outline-none transition-colors focus:border-white/[0.24]"
-                                                            type="number"
-                                                            min={0}
-                                                            max={installmentCountInput ? Number(installmentCountInput) - 1 : undefined}
-                                                            step={1}
-                                                            value={ignoredInstallmentsCountInput}
-                                                            onChange={(event) => setIgnoredInstallmentsCountInput(event.target.value)}
-                                                            onBlur={() => {
-                                                                const parsedInstallmentCount = Number(installmentCountInput);
-                                                                const resolvedInstallmentCount =
-                                                                    Number.isInteger(parsedInstallmentCount) && parsedInstallmentCount >= 2 ? parsedInstallmentCount : null;
-                                                                const normalizedIgnoredCount = normalizeIgnoredInstallmentsCountInput(ignoredInstallmentsCountInput, resolvedInstallmentCount);
-                                                                setIgnoredInstallmentsCountInput(String(normalizedIgnoredCount));
-                                                            }}
-                                                            disabled={financialFieldsDisabled}
-                                                        />
-                                                    </label>
-                                                    <label className="flex items-center justify-between gap-3">
-                                                        <span className="text-[11px] uppercase tracking-[0.08em] text-white/50">Quantidade de parcelas</span>
-                                                        <input
-                                                            className="w-24 rounded-xl border border-white/[0.1] bg-black/35 p-2.5 text-white outline-none transition-colors focus:border-white/[0.24]"
-                                                            type="number"
-                                                            min={2}
-                                                            step={1}
-                                                            value={installmentCountInput}
-                                                            onChange={(event) => setInstallmentCountInput(event.target.value)}
-                                                            disabled={financialFieldsDisabled}
-                                                        />
-                                                    </label>
-                                                </div>
-                                        )}
-                                    </div>
-                                </div>
-                                {installmentPlan ? <InstallmentPreviewPanel plan={installmentPlan} className="max-h-96 min-[1280px]:hidden" /> : null}
-                                {!seriesEdit && (
-                                    <>
-                                        <div className="h-px bg-white/[0.06]" />
-                                        <TransactionDetailsField details={details} disabled={submitting} />
-                                    </>
-                                )}
-                            </section>
-                        )}
-                        </AnimatedTransactionFormPanel>
+                                </SheetRow>
+                            ) : null}
+                        </SheetGroup>
+
+                        <SheetGroup title="Mais">
+                            <SheetRow label="Tags">
+                                <MultiSelectCombobox hideLabel triggerClassName={SHEET_TRIGGER_CLASS} label="Tags" values={selectedTagIds} placeholder="Nenhuma tag" emptyMessage="Nenhuma tag cadastrada." options={tagOptions} onChange={setSelectedTagIds} renderOptionContent={(option) => <TagOptionContent option={option} />} disabled={financialFieldsDisabled} />
+                            </SheetRow>
+                            {!seriesEdit && <TransactionDetailsRows details={details} disabled={submitting} />}
+                        </SheetGroup>
                     </div>
 
-                {installmentPlan && activeTab === "simple" ? <InstallmentPlanWarning plan={installmentPlan} className="mt-3 shrink-0 min-[1280px]:hidden" /> : null}
-
-                <footer className="mt-4 flex shrink-0 flex-col gap-3 border-t border-white/[0.06] pt-4">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                        <div className="flex gap-1">
-                            {isEditing && (
+                    {isEditing && (
+                        <footer className="mt-4 flex shrink-0 flex-wrap gap-1 border-t border-white/[0.08] px-5 py-3.5">
+                            {!(isInstallmentEdit && editScope === "this_and_next") && (
+                                <ModalFooterAction
+                                    onClick={() => (transaction && isInstallmentEdit && editScope === "all" ? handleContextAction(transaction, DELETE_ALL_INSTALLMENTS_ACTION) : void runAction(remove))}
+                                    disabled={submitting || transactionSaved}
+                                >
+                                    <Trash2 size={15} /> {isInstallmentEdit && editScope === "all" ? "Excluir todas" : "Excluir"}
+                                </ModalFooterAction>
+                            )}
+                            {!seriesEdit && (
                                 <>
-                                    {!(isInstallmentEdit && editScope === "this_and_next") && (
-                                        <ModalFooterAction
-                                            onClick={() => (transaction && isInstallmentEdit && editScope === "all" ? handleContextAction(transaction, DELETE_ALL_INSTALLMENTS_ACTION) : void runAction(remove))}
-                                            disabled={submitting || transactionSaved}
-                                        >
-                                            <Trash2 size={15} /> {isInstallmentEdit && editScope === "all" ? "Excluir todas" : "Excluir"}
-                                        </ModalFooterAction>
-                                    )}
-                                    {!seriesEdit && (
-                                        <>
-                                            <ModalFooterAction onClick={() => void runAction(duplicate)} disabled={submitting || transactionSaved}>
-                                                <Copy size={15} /> Duplicar
-                                            </ModalFooterAction>
-                                            <ModalFooterAction onClick={() => void runAction(ignore, true)} disabled={submitting || transactionSaved}>
-                                                <SquareSlash size={15} /> Ignorar
-                                            </ModalFooterAction>
-                                        </>
-                                    )}
+                                    <ModalFooterAction onClick={() => void runAction(duplicate)} disabled={submitting || transactionSaved}>
+                                        <Copy size={15} /> Duplicar
+                                    </ModalFooterAction>
+                                    <ModalFooterAction onClick={() => void runAction(ignore, true)} disabled={submitting || transactionSaved}>
+                                        <SquareSlash size={15} /> Ignorar
+                                    </ModalFooterAction>
                                 </>
                             )}
-                        </div>
-                        <div className="flex justify-end">
-                            <FormActionButtons
-                                submitting={submitting}
-                                justSaved={justSaved}
-                                submitLabel={transactionSaved ? "Salvar detalhes" : "Salvar e fechar"}
-                                onCancel={closeModal}
-                                onSubmit={() => void runAction(submit, true)}
-                                onContinue={isEditing ? undefined : () => void runAction(submit, true, "continue")}
-                                continueDisabled={transactionSaved}
-                            />
-                        </div>
-                    </div>
-                </footer>
+                        </footer>
+                    )}
+                </div>
+
+                <SummaryPanel
+                    onClose={closeModal}
+                    closeDisabled={submitting}
+                    actions={
+                        <SummarySaveButtons
+                            submitting={submitting}
+                            justSaved={justSaved}
+                            submitLabel={transactionSaved ? "Salvar detalhes" : spendingMode === "installment" && !isEditing && Number(installmentCountInput) >= 2 ? `Salvar ${Number(installmentCountInput)} parcelas` : "Salvar"}
+                            onSubmit={() => void runAction(submit, true)}
+                            onContinue={isEditing ? undefined : () => void runAction(submit, true, "continue")}
+                            continueDisabled={transactionSaved}
+                            hint={isEditing ? undefined : sheetSaveHint({ mode: spendingMode, installmentCount: installmentCountInput, recurrenceCount: recurrenceCountInput, perInvoice: true })}
+                        />
+                    }
+                >
+                    {/* Na edição a compra já ocupa o limite; na criação, só o lançado (não o previsto) ocupa. */}
+                    <CardLimitImpact card={selectedCard} delta={!isEditing && commitment === "posted" ? amountValue : 0} note={isEditing ? "limite atual, já com esta compra" : commitment === "forecast" ? "previsto: só ocupa o limite quando lançar" : undefined} />
+                    {installmentPlan ? <InstallmentPreviewPanel plan={installmentPlan} className="min-h-40" /> : null}
+                </SummaryPanel>
             </ModalPanel>
         </>
     );
 }
+
 import { duplicateTransactionDraft } from "./duplicateTransactionDraft";
 import { ModalPanel } from "../modal/ModalChrome";
 import { Alert } from "../ui/Alert";

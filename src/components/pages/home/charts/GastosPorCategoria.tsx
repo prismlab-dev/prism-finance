@@ -1,3 +1,4 @@
+import { countedValue } from "../../../../context/finance/teamExpense";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useFinanceCategories, useFinanceTransactions } from "../../../../context/FinanceContext";
@@ -57,7 +58,7 @@ export function GastosPorCategoria() {
         const childrenByParent = new Map<string, Map<string, CategoryChartItem>>();
 
         transactions.forEach((transaction) => {
-            if (transaction.type !== "spending" || transaction.paymentMethod === "credit_card" || transaction.status !== "paid") return;
+            if (transaction.type !== "spending" || transaction.paymentMethod === "credit_card" || transaction.status !== "paid" || transaction.ownValue === 0) return;
             const transactionDate = transactionSettlementDate(transaction);
             if (!transactionDate || transactionDate.getMonth() !== currentMonth || transactionDate.getFullYear() !== currentYear) return;
 
@@ -70,19 +71,19 @@ export function GastosPorCategoria() {
             const icon = parent?.icon ?? transaction.category.icon;
             const type = parent?.type ?? transaction.category.type;
 
-            addTo(parents, { key: parentKey, label: parentLabel, value: transaction.value, color: parentColor, icon, type });
+            addTo(parents, { key: parentKey, label: parentLabel, value: countedValue(transaction), color: parentColor, icon, type });
 
             const isSub = Boolean(parentCategory) || Boolean(!resolved && transaction.category.parentLabel);
             const child: CategoryChartItem = isSub
                 ? {
                       key: resolved ? `id:${resolved.id}` : `fallback:${transaction.category.label}`,
                       label: resolved?.name ?? getTransactionCategoryDisplayLabel(transaction.category),
-                      value: transaction.value,
+                      value: countedValue(transaction),
                       color: resolved?.color ?? transaction.category.color ?? parentColor,
                       icon: resolved?.icon ?? transaction.category.icon,
                       type,
                   }
-                : { key: directSpendingKey(parentKey), label: "Sem subcategoria", value: transaction.value, color: parentColor, icon, type };
+                : { key: directSpendingKey(parentKey), label: "Sem subcategoria", value: countedValue(transaction), color: parentColor, icon, type };
 
             const children = childrenByParent.get(parentKey) ?? new Map<string, CategoryChartItem>();
             addTo(children, child);

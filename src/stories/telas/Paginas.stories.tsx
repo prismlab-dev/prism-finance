@@ -51,6 +51,12 @@ export const Orcamentos: Story = {
     parameters: { route: "/budgets" },
     render: () => <AppShell><Routes><Route path="/budgets/:budgetId?" element={<BudgetsPage />} /></Routes></AppShell>,
 };
+export const OrcamentosDistribuicao: Story = {
+    name: "Orçamentos — distribuição",
+    parameters: { route: "/budgets?view=distribution" },
+    render: () => <AppShell><Routes><Route path="/budgets/:budgetId?" element={<BudgetsPage />} /></Routes></AppShell>,
+};
+
 export const OrcamentoDetalhe: Story = {
     name: "Orçamentos — detalhe",
     parameters: { route: `/budgets/${SAMPLE_BUDGETS_OVERVIEW.progresses[0].budget.id}` },

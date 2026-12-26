@@ -1,14 +1,14 @@
 import type { TeamSplitMode } from "../../../context/finance/teamExpense";
-import { splitCents } from "../../../context/team/teamExpenseSplit";
 import type { TeamMember } from "../../../context/teamTypes";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
+import { SHEET_CHIP_ACTIVE_CLASS, SHEET_CHIP_CLASS, SheetGroup } from "../../transactions/TransactionSheet";
 import { formatReportCurrency } from "../planning/planningReportFormatting";
 
-const SPLIT_MODES: { mode: TeamSplitMode; label: string }[] = [
-    { mode: "equal", label: "Igual" },
-    { mode: "percent", label: "Porcentagem" },
-    { mode: "fixed", label: "Valor fixo" },
-    { mode: "team", label: "100% equipe" },
+const SPLIT_MODES: { value: TeamSplitMode; label: string }[] = [
+    { value: "equal", label: "Igual" },
+    { value: "percent", label: "Porcentagem" },
+    { value: "fixed", label: "Valor fixo" },
+    { value: "team", label: "100% equipe" },
 ];
 
 export interface TeamSplitMemberState {
@@ -22,122 +22,108 @@ export interface TeamSplitMemberState {
 
 interface TeamSplitFieldsProps {
     members: TeamMember[];
+    myId: string | undefined;
     total: number;
     mode: TeamSplitMode;
     onModeChange: (mode: TeamSplitMode) => void;
     state: Record<string, TeamSplitMemberState>;
     onStateChange: (memberId: string, next: TeamSplitMemberState) => void;
+    /** Parte de cada incluído, já calculada. */
+    shares: Map<string, number>;
+    /** Falta (positivo) ou sobra (negativo) para a divisão fechar. */
+    remainder: number;
+    /** Salvar falhou com a divisão aberta: marca o último campo. */
+    invalid?: boolean;
     disabled?: boolean;
 }
 
-function parseInput(value: string): number {
-    return Number(value.replace(",", ".")) || 0;
-}
-
-/** Quanto falta (positivo) ou sobra (negativo) para a divisão fechar, na unidade do modo. */
-function remainderOf(mode: TeamSplitMode, total: number, values: number[]): number {
-    const sum = values.reduce((acc, value) => acc + value, 0);
-    return Math.round(((mode === "percent" ? 100 : total) - sum) * 100) / 100;
-}
-
-export function TeamSplitFields({ members, total, mode, onModeChange, state, onStateChange, disabled = false }: TeamSplitFieldsProps) {
-    const included = members.filter((member) => state[member.uid]?.included);
-    // Em centavos, como a equipe vê depois de salvar: o resto vai para as maiores frações.
-    const weights = included.map((member) => (mode === "equal" ? 1 : parseInput(state[member.uid]?.value ?? "")));
-    // Porcentagem incompleta: o que falta para 100% fica fora da prévia.
-    const missingPercent = mode === "percent" ? [Math.max(0, 100 - weights.reduce((acc, weight) => acc + weight, 0))] : [];
-    const shares = mode === "fixed" ? weights : splitCents(total, [...weights, ...missingPercent]);
-    const shareOf = (memberId: string): number => shares[included.findIndex((member) => member.uid === memberId)] ?? 0;
-    const remainder = remainderOf(mode, total, included.map((member) => parseInput(state[member.uid]?.value ?? "")));
+export function TeamSplitFields({ members, myId, total, mode, onModeChange, state, onStateChange, shares, remainder, invalid = false, disabled = false }: TeamSplitFieldsProps) {
     const needsValues = mode === "percent" || mode === "fixed";
-    const distributed = needsValues ? Math.min(1, Math.max(0, 1 - remainder / (mode === "percent" ? 100 : total || 1))) : 1;
+    const distributed = Math.min(1, Math.max(0, 1 - remainder / (mode === "percent" ? 100 : total || 1)));
     const unit = (value: number) => (mode === "percent" ? `${value.toLocaleString("pt-BR")}%` : formatReportCurrency(value));
+    const lastIncludedId = [...members].reverse().find((member) => state[member.uid]?.included)?.uid;
+    const tone = remainder < 0 ? { bar: "bg-red-300", text: "text-red-300" } : remainder === 0 ? { bar: "bg-emerald-400", text: "text-emerald-400" } : { bar: "bg-amber-300", text: "text-amber-300" };
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.1] bg-black/35 p-1 sm:grid-cols-4" role="radiogroup" aria-label="De quem é o custo">
-                {SPLIT_MODES.map((item) => (
-                    <button
-                        key={item.mode}
-                        type="button"
-                        role="radio"
-                        aria-checked={mode === item.mode}
-                        disabled={disabled}
-                        onClick={() => onModeChange(item.mode)}
-                        className={`rounded-lg px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                            mode === item.mode ? "bg-emerald-500/20 text-emerald-200" : "text-white/65 hover:bg-white/[0.06]"
-                        }`}
-                    >
-                        {item.label}
-                    </button>
-                ))}
+        <SheetGroup title="Divisão">
+            <div className="flex min-h-[52px] items-center gap-3 px-3.5 py-2">
+                <span className="hidden w-[120px] shrink-0 text-sm text-white/55 sm:block">Modo</span>
+                <div role="radiogroup" aria-label="Modo da divisão" className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
+                    {SPLIT_MODES.map((option) => (
+                        <button key={option.value} type="button" role="radio" aria-checked={mode === option.value} disabled={disabled} onClick={() => onModeChange(option.value)} className={`${SHEET_CHIP_CLASS} ${mode === option.value ? SHEET_CHIP_ACTIVE_CLASS : ""}`}>
+                            {option.label}
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {mode === "team" ? (
-                <p className="rounded-xl border border-dashed border-white/[0.1] px-4 py-6 text-center text-sm text-white/50">
-                    A despesa é da equipe inteira. Ninguém fica devendo para quem pagou.
-                </p>
+                <p className="px-3.5 py-4 text-sm text-white/55">O custo é da equipe inteira. Ninguém fica devendo para quem pagou.</p>
             ) : (
-                <>
-                    <ul className="flex flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-black/35">
-                        {members.map((member) => {
-                            const current = state[member.uid] ?? { included: false, value: "" };
-                            return (
-                                <li key={member.uid} className="flex min-h-[52px] items-center gap-3 border-b border-white/[0.05] px-3 py-2 last:border-b-0">
-                                    <button
-                                        type="button"
-                                        role="checkbox"
-                                        aria-checked={current.included}
-                                        aria-label={`Incluir ${member.displayName} na divisão`}
-                                        disabled={disabled}
-                                        onClick={() => onStateChange(member.uid, { ...current, included: !current.included })}
-                                        className="group flex min-w-0 flex-1 items-center gap-3 text-left outline-none"
-                                    >
-                                        {/* Ponto de seleção antes da foto; o check em cima do rosto fica para os acertos. */}
-                                        <span className={`h-2 w-2 shrink-0 rounded-full transition-colors ${current.included ? "bg-emerald-400" : "bg-white/15"}`} />
-                                        <BeneficiaryAvatar
-                                            beneficiary={{ name: member.displayName, avatarImage: member.photoUrl, avatarColor: "#374151" }}
-                                            className={`h-8 w-8 shrink-0 rounded-full border border-white/[0.12] transition-[filter] ${current.included ? "" : "brightness-[0.35] grayscale"}`}
-                                        />
-                                        <span className={`truncate text-sm transition-colors group-focus-visible:underline ${current.included ? "text-white" : "text-white/40"}`}>{member.displayName}</span>
-                                    </button>
-
-                                    {current.included && needsValues ? (
-                                        <label className="flex w-28 shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-black/40 px-2 py-1.5 focus-within:border-white/[0.3]">
-                                            {mode === "fixed" ? <span className="text-xs text-white/40">R$</span> : null}
-                                            <input
-                                                aria-label={`${mode === "percent" ? "Porcentagem" : "Valor"} de ${member.displayName}`}
-                                                inputMode="decimal"
-                                                disabled={disabled}
-                                                value={current.value}
-                                                placeholder="0"
-                                                onChange={(event) => onStateChange(member.uid, { ...current, value: event.target.value })}
-                                                className="w-full min-w-0 bg-transparent text-right text-sm tabular-nums text-white outline-none placeholder:text-white/30"
-                                            />
-                                            {mode === "percent" ? <span className="text-xs text-white/40">%</span> : null}
-                                        </label>
-                                    ) : null}
-
-                                    <span className={`w-24 shrink-0 text-right text-sm tabular-nums ${current.included ? "text-white/80" : "text-white/25"}`}>
-                                        {current.included ? formatReportCurrency(shareOf(member.uid)) : "Fora"}
+                <ul className="divide-y divide-white/[0.08]">
+                    {members.map((member) => {
+                        const current = state[member.uid] ?? { included: false, value: "" };
+                        const isMe = member.uid === myId;
+                        const flagged = invalid && member.uid === lastIncludedId;
+                        return (
+                            <li key={member.uid} className="flex min-h-12 items-center gap-2.5 px-3.5 py-2 focus-within:bg-white/[0.03]">
+                                <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={current.included}
+                                    aria-label={`Incluir ${member.displayName} na divisão`}
+                                    disabled={disabled}
+                                    onClick={() => onStateChange(member.uid, { ...current, included: !current.included })}
+                                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed"
+                                >
+                                    {/* Ponto de seleção antes da foto; o check em cima do rosto fica para os acertos. */}
+                                    <span className={`h-2 w-2 shrink-0 rounded-full transition-colors ${current.included ? "bg-accent" : "bg-white/15"}`} />
+                                    <BeneficiaryAvatar
+                                        beneficiary={{ name: member.displayName, avatarImage: member.photoUrl, avatarColor: "#374151" }}
+                                        className={`h-7 w-7 shrink-0 rounded-full border border-white/[0.08] transition-[filter] ${current.included ? "" : "brightness-[0.35] grayscale"}`}
+                                    />
+                                    <span className={`truncate text-sm ${current.included ? "text-white" : "text-white/40"}`}>
+                                        <span className="sm:hidden">{isMe ? "Você" : member.displayName.split(" ")[0]}</span>
+                                        <span className="hidden sm:inline">{member.displayName}{isMe ? " (você)" : ""}</span>
                                     </span>
-                                </li>
-                            );
-                        })}
-                    </ul>
+                                </button>
 
-                    {needsValues ? (
-                        <div className="flex flex-col gap-1.5 px-1">
-                            <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                                <div className={`h-full rounded-full transition-[width] ${remainder < 0 ? "bg-red-400/70" : remainder === 0 ? "bg-emerald-400/70" : "bg-amber-300/70"}`} style={{ width: `${distributed * 100}%` }} />
-                            </div>
-                            <span className={`text-xs ${remainder < 0 ? "text-red-200" : remainder === 0 ? "text-emerald-200" : "text-amber-200/90"}`}>
-                                {remainder === 0 ? "Divisão fechada" : remainder > 0 ? `Falta distribuir ${unit(remainder)}` : `Passou ${unit(-remainder)} do total`}
-                            </span>
-                        </div>
-                    ) : null}
-                </>
+                                {current.included && needsValues ? (
+                                    <label className={`flex h-8 w-24 shrink-0 items-center gap-1 rounded-lg border px-2 focus-within:border-accent/60 sm:w-28 ${flagged ? "border-red-300" : "border-white/[0.08]"}`}>
+                                        {mode === "fixed" ? <span className="text-xs text-white/40">R$</span> : null}
+                                        <input
+                                            aria-label={`${mode === "percent" ? "Porcentagem" : "Valor"} de ${member.displayName}`}
+                                            aria-invalid={flagged}
+                                            inputMode="decimal"
+                                            disabled={disabled}
+                                            value={current.value}
+                                            placeholder="0"
+                                            onChange={(event) => onStateChange(member.uid, { ...current, value: event.target.value })}
+                                            className="w-full min-w-0 bg-transparent text-right font-mono text-[13px] text-white outline-none placeholder:text-white/30"
+                                        />
+                                        {mode === "percent" ? <span className="text-xs text-white/40">%</span> : null}
+                                    </label>
+                                ) : null}
+
+                                <span className={`w-24 shrink-0 whitespace-nowrap text-right font-mono text-[13px] ${current.included ? "text-white/55" : "text-white/40"}`}>
+                                    {current.included ? formatReportCurrency(shares.get(member.uid) ?? 0) : "Fora"}
+                                </span>
+                            </li>
+                        );
+                    })}
+                </ul>
             )}
-        </div>
+
+            {needsValues ? (
+                <div className="flex flex-col gap-1.5 px-3.5 py-3">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
+                        <div className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${tone.bar}`} style={{ width: `${distributed * 100}%` }} />
+                    </div>
+                    <span aria-live="polite" className={`text-xs ${tone.text}`}>
+                        {remainder === 0 ? `Divisão fechada${mode === "percent" ? ": 100%" : ""}` : remainder > 0 ? `Falta distribuir ${unit(remainder)}` : `Passou ${unit(-remainder)} do total`}
+                    </span>
+                </div>
+            ) : null}
+        </SheetGroup>
     );
 }

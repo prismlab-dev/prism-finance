@@ -101,7 +101,7 @@ const ACCENT_USES = ["Botão primary (CTA principal, um por tela)", "Hexágono d
 
 export const Destaque: Story = {
     render: () => (
-        <Section title="Destaque" hint="Direção "Assinatura". #3dd6c3 nos temas escuros; #0e8a7c nos claros (contraste sobre branco). Texto teal pequeno usa accent-bright, nunca a base. Use pouco: o app continua sóbrio, o destaque marca o que é ação ou estado atual. Não use para valores: verde/vermelho seguem sendo entrada/saída.">
+        <Section title="Destaque" hint="Direção “Assinatura”. #3dd6c3 nos temas escuros; #0e8a7c nos claros (contraste sobre branco). Texto teal pequeno usa accent-bright, nunca a base. Use pouco: o app continua sóbrio, o destaque marca o que é ação ou estado atual. Não use para valores: verde/vermelho seguem sendo entrada/saída.">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {ACCENT.map(({ token, use }) => (
                     <Swatch key={token} label={use} detail={`--color-${token}`} style={{ background: `var(--color-${token})` }} />

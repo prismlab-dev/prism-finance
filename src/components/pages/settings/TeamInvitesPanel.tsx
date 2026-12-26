@@ -24,7 +24,7 @@ export function TeamInvitesPanel({ invites, roles, isFull, busy, onCreate, onCop
                 <div className="w-36">
                     <TeamRoleSelect label="Papel de quem entrar pelo convite" value={role} roles={roles} disabled={busy} onChange={setRole} />
                 </div>
-                <Button variant="success" size="lg" type="button" onClick={() => onCreate(role)} disabled={busy || isFull}>
+                <Button variant="primary" size="lg" type="button" onClick={() => onCreate(role)} disabled={busy || isFull}>
                     <UserPlus size={16} aria-hidden />
                     Gerar convite
                 </Button>

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { monthPeriod } from "../../context/finance/recurrence/period";
 import {
@@ -20,6 +20,8 @@ import { BudgetFormModal, type BudgetFormDraft } from "../modal/BudgetFormModal"
 import { ConfirmActionModal } from "../modal/ConfirmActionModal";
 import { BudgetCard } from "./budgets/BudgetCard";
 import { BudgetDetailView } from "./budgets/BudgetDetailView";
+import { buildBudgetDistribution } from "./budgets/budgetDistribution";
+import { BudgetsDistributionView } from "./budgets/BudgetsDistributionView";
 import { BudgetsEmptyState } from "./budgets/BudgetsEmptyState";
 import { BudgetsOverviewPanel } from "./budgets/BudgetsOverviewPanel";
 import { BudgetsTotalsCard } from "./budgets/BudgetsTotalsCard";
@@ -31,6 +33,13 @@ import { PlanningPageHeader } from "./planning/PlanningPageHeader";
 import { mergePlanningUpdate } from "./planning/planningTimelineUtils";
 import { formatMonthLabel, getCurrentMonthKey } from "./statement/statementPageShared";
 import { Button } from "../ui/Button";
+import { SegmentedControl } from "../ui/SegmentedControl";
+
+const VIEW_PARAM = "view";
+const VIEW_OPTIONS = [
+    { value: "list", label: "Orçamentos" },
+    { value: "distribution", label: "Distribuição" },
+] as const;
 
 export function BudgetsPage() {
     const planning = useFinancePlanning();
@@ -48,16 +57,27 @@ export function BudgetsPage() {
     // O mês vive na URL: no mobile, abrir um orçamento troca a rota e remonta a página.
     const [searchParams, setSearchParams] = useSearchParams();
     const monthKey = readBudgetMonthParam(searchParams.get(BUDGET_MONTH_PARAM)) ?? getCurrentMonthKey();
-    const setMonthKey = (nextMonthKey: string) => setSearchParams({ [BUDGET_MONTH_PARAM]: nextMonthKey }, { replace: true });
+    const view = searchParams.get(VIEW_PARAM) === "distribution" ? "distribution" : "list";
+    const updateParam = (name: string, value: string) => {
+        const next = new URLSearchParams(searchParams);
+        next.set(name, value);
+        setSearchParams(next, { replace: true });
+    };
+    const setMonthKey = (nextMonthKey: string) => updateParam(BUDGET_MONTH_PARAM, nextMonthKey);
     const budgetPeriod = monthPeriod(monthKey, BUDGET_HISTORY_MONTHS - 1);
     const transactions = useFinanceTransactions(budgetPeriod);
     const creditCardInvoices = useFinanceCreditCardInvoices(budgetPeriod);
     const budgets = planning.budgets;
     const today = getLocalTodayDate();
+    // "Salvar e continuar" mantém o modal aberto: a prévia precisa enxergar o que acabou de ser criado.
+    const budgetsRef = useRef(budgets);
+    useEffect(() => {
+        budgetsRef.current = budgets;
+    }, [budgets]);
 
     const overview = useMemo(() => buildBudgetsOverview({ budgets, categories, groups, transactions, creditCardInvoices, monthKey, today }), [budgets, categories, groups, creditCardInvoices, monthKey, today, transactions]);
     const ruleOptions = useMemo(() => buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }), [beneficiaries, categories, creditCards, groups, tags, wallets]);
-    const { labelOf, visualOf } = useMemo(() => createBudgetRuleResolver(ruleOptions), [ruleOptions]);
+    const { labelOf, visualOfBudget } = useMemo(() => createBudgetRuleResolver(ruleOptions), [ruleOptions]);
     const budgetNameById = useMemo(() => new Map(budgets.map((budget) => [budget.id, getBudgetDisplayName(budget, labelOf)])), [budgets, labelOf]);
 
     // O modal guarda o render em que abriu; a alteração vale por id sobre o planejamento mais recente.
@@ -75,8 +95,6 @@ export function BudgetsPage() {
     };
 
     const openBudgetForm = (editingBudget?: PlanningBudget) => {
-        const otherBudgets = budgets.filter((budget) => budget.id !== editingBudget?.id);
-
         openModal(
             <BudgetFormModal
                 initialBudget={editingBudget}
@@ -84,9 +102,10 @@ export function BudgetsPage() {
                 labelOf={labelOf}
                 monthLabel={formatMonthLabel(monthKey)}
                 budgetNameById={budgetNameById}
-                previewRules={(rules: BudgetRuleSet) => previewBudgetRules(rules, otherBudgets, { categories, groups, transactions, creditCardInvoices, monthKey, today })}
+                previewRules={(rules: BudgetRuleSet) => previewBudgetRules(rules, budgetsRef.current.filter((budget) => budget.id !== editingBudget?.id), { categories, groups, transactions, creditCardInvoices, monthKey, today })}
                 suggestAmount={(rules: BudgetRuleSet) => suggestBudgetAmount(rules, { categories, groups, transactions, creditCardInvoices, monthKey })}
                 onSubmit={(draft) => handleSubmitBudget(editingBudget, draft)}
+                onDelete={editingBudget ? () => confirmDeleteBudget(editingBudget) : undefined}
             />,
         );
     };
@@ -124,7 +143,7 @@ export function BudgetsPage() {
             );
         }
 
-        const { iconName, color } = visualOf(progress.budget.include[0]);
+        const { iconName, color } = visualOfBudget(progress.budget);
 
         return (
             <BudgetDetailView
@@ -144,15 +163,35 @@ export function BudgetsPage() {
 
     return (
         <div className="flex min-h-full flex-col gap-3">
-            <PlanningPageHeader toolbar={<BudgetsToolbar monthKey={monthKey} onMonthChange={setMonthKey} onCreate={() => openBudgetForm()} />} />
+            <PlanningPageHeader
+                toolbar={
+                    <>
+                        <SegmentedControl
+                            options={VIEW_OPTIONS}
+                            value={view}
+                            onChange={(next) => updateParam(VIEW_PARAM, next)}
+                            ariaLabel="Visão dos orçamentos"
+                            variant="compact"
+                            role="tab"
+                            className="mr-auto h-[40px] items-stretch"
+                        />
+                        <BudgetsToolbar monthKey={monthKey} onMonthChange={setMonthKey} onCreate={() => openBudgetForm()} />
+                    </>
+                }
+            />
 
-            {budgets.length === 0 ? (
+            {view === "distribution" ? (
+                <BudgetsDistributionView
+                    distribution={buildBudgetDistribution(overview, groups, budgetNameById, (budget) => visualOfBudget(budget).color ?? "var(--color-accent)")}
+                    onCreate={() => openBudgetForm()}
+                />
+            ) : budgets.length === 0 ? (
                 <BudgetsEmptyState onCreate={() => openBudgetForm()} />
             ) : (
                 <div className="flex flex-col-reverse gap-4 lg:flex-row lg:items-start">
                     <section className="grid min-w-0 flex-1 content-start gap-4 sm:grid-cols-2">
                         {overview.progresses.map((progress, index) => {
-                            const { iconName, color } = visualOf(progress.budget.include[0]);
+                            const { iconName, color } = visualOfBudget(progress.budget);
 
                             return (
                                 <BudgetCard

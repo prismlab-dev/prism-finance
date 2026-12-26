@@ -171,11 +171,12 @@ export function useFinanceTransactions(period?: OccurrencePeriod) {
     const beneficiaries = useFinanceBeneficiaries();
     const tags = useFinanceTags();
     const { startDate, endDate: resolvedEndDate } = period ?? monthPeriod();
+    const userId = useFinanceSession().user?.uid;
     return useMemo(() => {
         const projected = projectOccurrences({ groups, transactions: stored, transactionTags: links, creditCards: cards, creditCardInvoices: invoices, period: { startDate, endDate: resolvedEndDate } });
         const forecasts = projected.transactions.filter((transaction) => transaction.isProjected);
-        return storedList.concat(toTransactionList(forecasts, groups, categories, beneficiaries, tags, projected.transactionTags));
-    }, [storedList, groups, stored, links, cards, invoices, categories, beneficiaries, tags, startDate, resolvedEndDate]);
+        return storedList.concat(toTransactionList(forecasts, groups, categories, beneficiaries, tags, projected.transactionTags, userId));
+    }, [storedList, groups, stored, links, cards, invoices, categories, beneficiaries, tags, startDate, resolvedEndDate, userId]);
 }
 
 export function useFinancePlanning() {

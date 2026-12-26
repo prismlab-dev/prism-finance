@@ -1,3 +1,4 @@
+import type { PlanningBudget } from "../../../context/FinanceContext";
 import { BUDGET_STATUS_STYLES } from "./budgetStatusStyles";
 import type { BudgetProgress } from "./budgetUtils";
 
@@ -6,7 +7,7 @@ function toPercentOfScale(value: number, scale: number): string {
 }
 
 /** Barra realizado + previsto; acima do teto a escala cresce e o teto vira um marcador. */
-export function BudgetProgressBar({ progress, className = "h-2" }: { progress: BudgetProgress; className?: string }) {
+export function BudgetProgressBar({ progress, className = "h-2" }: { progress: Pick<BudgetProgress, "spent" | "projected" | "status"> & { budget: Pick<PlanningBudget, "amount" | "alertPercent"> }; className?: string }) {
     const { budget, spent, projected, status } = progress;
     const styles = BUDGET_STATUS_STYLES[status];
     const scale = Math.max(budget.amount, projected);

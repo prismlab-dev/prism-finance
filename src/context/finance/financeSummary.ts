@@ -1,7 +1,7 @@
 import type { FinanceSnapshot, StoredTransaction, TransactionGroup, Wallet } from "./domainTypes";
 import { isInvoicePaymentTransaction } from "./invoicePaymentNote";
 import { resolveTransactionCreditCardId, resolveTransactionSourceWalletId } from "./transactionResolution";
-import { isTeamSettlement } from "./teamExpense";
+import { ownAmount } from "./teamExpense";
 import { roundToCents } from "../../lib/primitives";
 
 function shouldIncludeWalletInMainTotals(walletById: Map<string, Wallet>, walletId: string | null | undefined): boolean {
@@ -16,7 +16,7 @@ function shouldIncludeWalletInMainTotals(walletById: Map<string, Wallet>, wallet
  * Receitas e despesas que movimentam caixa. Compras no cartão entram via pagamento da fatura,
  * por isso ficam fora; carteiras fora dos totais principais também.
  */
-export function calculateFinanceSummary(wallets: Wallet[], transactionGroups: TransactionGroup[], transactions: StoredTransaction[]): Pick<FinanceSnapshot, "despesas" | "receitas"> {
+export function calculateFinanceSummary(wallets: Wallet[], transactionGroups: TransactionGroup[], transactions: StoredTransaction[], userId?: string): Pick<FinanceSnapshot, "despesas" | "receitas"> {
     const walletById = new Map(wallets.map((wallet) => [wallet.id, wallet]));
     const groupById = new Map(transactionGroups?.map((group) => [group.id, group]));
 
@@ -42,12 +42,11 @@ export function calculateFinanceSummary(wallets: Wallet[], transactionGroups: Tr
                 return acc;
             }
 
+            const counted = ownAmount(group.teamExpense, transaction.amount, userId) ?? roundToCents(Math.abs(transaction.amount));
             if (group.type === "income") {
-                // Acerto de equipe devolve dinheiro adiantado: entra no saldo, não é renda.
-                if (isTeamSettlement(group)) return acc;
-                acc.receitas += Math.abs(transaction.amount);
+                acc.receitas += counted;
             } else if (group.type === "expense" && !resolveTransactionCreditCardId(transaction, group) && !transaction.invoiceId) {
-                acc.despesas += Math.abs(transaction.amount);
+                acc.despesas += counted;
             }
 
             return acc;

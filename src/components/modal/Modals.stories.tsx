@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
+import { TeamContext } from "../../context/team/TeamContext";
 import { SAMPLE_BUDGET_NAME_BY_ID, SAMPLE_MONTH_LABEL, SAMPLE_RULE_OPTIONS, SAMPLE_RULE_RESOLVER, previewSampleRules, suggestSampleAmount } from "../../stories/mocks/sampleBudgets";
 import { SAMPLE_SNAPSHOT, SAMPLE_TRANSACTIONS } from "../../stories/mocks/sampleFinance";
 import { AddBeneficiary } from "./AddBeneficiary";
@@ -15,6 +16,7 @@ import { AddWallet } from "./AddWallet";
 import { AddWishItem } from "./AddWishItem";
 import { BalanceModal } from "./BalanceModal";
 import { BudgetFormModal } from "./BudgetFormModal";
+import { BulkDeleteConfirm } from "./bulkEdit/BulkDeleteConfirm";
 import { BulkTransactionEditModal } from "./BulkTransactionEditModal";
 import { CardPaymentsChoice } from "./CardPaymentsChoice";
 import { CreditCardModal } from "./CreditCardModal";
@@ -57,12 +59,33 @@ export const NovaDespesa: Story = { name: "AddSpending", render: () => <AddSpend
 export const NovaReceita: Story = { name: "AddIncome", render: () => <AddIncome /> };
 export const NovaTransacao: Story = { name: "AddTransactionModal", render: () => <AddTransactionModal type="spending" /> };
 export const NovaTransferencia: Story = { name: "AddTransferModal", render: () => <AddTransferModal /> };
+const sampleTransfer = { ...SAMPLE_TRANSACTIONS[2], id: "tx-transfer-sample", type: "transfer" as const, value: 350, inWallet: SAMPLE_SNAPSHOT.wallets[0].id, destinationWalletId: SAMPLE_SNAPSHOT.wallets[1].id, description: "Guardar na reserva" };
+export const EdicaoDeTransferencia: Story = { name: "EditTransaction — transferência", render: () => <EditTransaction transaction={sampleTransfer} /> };
+const sampleMember = { uid: "member-ana", displayName: "Ana Souza", email: null, photoUrl: null, role: "member" as const, joinedAt: "2026-01-10T12:00:00Z" };
+const sampleTeam = { team: { id: "team-sample", name: "Estúdio", avatarImage: null, maxMembers: 5, currentUserRole: "owner" as const, members: [sampleMember], invites: [] }, loading: false, refreshTeam: async () => {} };
+const teamTransferStory = (source: string, destination: string) => () => (
+    <TeamContext.Provider value={sampleTeam}>
+        <AddTransferModal prefill={{ initialAmount: 240, initialSourceWalletId: source, initialDestinationWalletId: destination }} />
+    </TeamContext.Provider>
+);
+export const RepasseParaMembro: Story = { name: "AddTransferModal — repasse para membro", render: teamTransferStory(SAMPLE_SNAPSHOT.wallets[0].id, "team:member-ana") };
+export const ReembolsoDeMembro: Story = { name: "AddTransferModal — reembolso de membro", render: teamTransferStory("team:member-ana", SAMPLE_SNAPSHOT.wallets[0].id) };
+export const TransferenciaPendente: Story = { name: "AddTransferModal — preenchida e pendente", render: () => <AddTransferModal prefill={{ initialAmount: 1500, initialSourceWalletId: SAMPLE_SNAPSHOT.wallets[0].id, initialDestinationWalletId: SAMPLE_SNAPSHOT.wallets[1].id, initialDescription: "Reserva da viagem", initialStatus: "pending" }} /> };
+export const EntradaDaEquipe: Story = { name: "AddTransferModal — dividir com a equipe", render: teamTransferStory("team:", SAMPLE_SNAPSHOT.wallets[0].id) };
 export const NovoGastoNoCartao: Story = { name: "AddCardSpending", render: () => <AddCardSpending /> };
 export const EditarTransacao: Story = { name: "EditTransaction", render: () => <EditTransaction transaction={SAMPLE_TRANSACTIONS[3]} /> };
 export const SerieDaTransacao: Story = { name: "TransactionSeriesModal", render: () => <TransactionSeriesModal transaction={installment} /> };
 export const EdicaoEmMassa: Story = {
     name: "BulkTransactionEditModal",
     render: () => <BulkTransactionEditModal transactions={SAMPLE_TRANSACTIONS.slice(0, 4)} context="wallet" onApplied={fn()} />,
+};
+export const EdicaoEmMassaNaFatura: Story = {
+    name: "BulkTransactionEditModal (fatura)",
+    render: () => <BulkTransactionEditModal transactions={SAMPLE_TRANSACTIONS.filter((item) => item.invoiceId).slice(0, 5)} context="invoice" onApplied={fn()} />,
+};
+export const ExclusaoEmMassa: Story = {
+    name: "BulkDeleteConfirm",
+    render: () => <BulkDeleteConfirm transactions={SAMPLE_TRANSACTIONS.slice(0, 8)} groups={[]} partialSeries={[installment]} onCancel={fn()} onDeleted={fn()} />,
 };
 export const PagarFatura: Story = { name: "PayCreditCardInvoiceModal", render: () => <PayCreditCardInvoiceModal invoice={invoice} creditCard={card} /> };
 export const PagarFaturaSemCarteira: Story = { name: "PayCreditCardInvoiceModal — sem carteira", render: () => <PayCreditCardInvoiceModal invoice={invoice} creditCard={card} defaultSettleWithoutWallet /> };
@@ -99,6 +122,7 @@ export const EditarOrcamento: Story = {
     render: () => (
         <BudgetFormModal
             initialBudget={s.planning.budgets[0]}
+            onDelete={fn()}
             ruleOptions={SAMPLE_RULE_OPTIONS}
             labelOf={SAMPLE_RULE_RESOLVER.labelOf}
             monthLabel={SAMPLE_MONTH_LABEL}
@@ -110,8 +134,41 @@ export const EditarOrcamento: Story = {
     ),
 };
 
+export const OrcamentoComIcone: Story = {
+    name: "BudgetFormModal — ícone escolhido",
+    render: () => (
+        <BudgetFormModal
+            initialBudget={{ ...s.planning.budgets[0], icon: "ferris-wheel" }}
+            ruleOptions={SAMPLE_RULE_OPTIONS}
+            labelOf={SAMPLE_RULE_RESOLVER.labelOf}
+            monthLabel={SAMPLE_MONTH_LABEL}
+            budgetNameById={SAMPLE_BUDGET_NAME_BY_ID}
+            previewRules={previewSampleRules}
+            suggestAmount={suggestSampleAmount}
+            onSubmit={fn()}
+        />
+    ),
+};
+
+export const OrcamentoFalhaAoSalvar: Story = {
+    name: "BudgetFormModal — erro ao salvar",
+    render: () => (
+        <BudgetFormModal
+            initialBudget={s.planning.budgets[0]}
+            ruleOptions={SAMPLE_RULE_OPTIONS}
+            labelOf={SAMPLE_RULE_RESOLVER.labelOf}
+            monthLabel={SAMPLE_MONTH_LABEL}
+            budgetNameById={SAMPLE_BUDGET_NAME_BY_ID}
+            previewRules={previewSampleRules}
+            suggestAmount={suggestSampleAmount}
+            onSubmit={() => Promise.reject(new Error("Sem conexão. Nada foi salvo."))}
+        />
+    ),
+};
+
 export const SimularReceita: Story = { name: "PlanningSimulationModal — receita", render: () => <PlanningSimulationModal tone="income" monthKey="2026-12" onSubmit={fn()} /> };
 export const SimularDespesa: Story = { name: "PlanningSimulationModal — despesa", render: () => <PlanningSimulationModal tone="expense" monthKey="2026-12" onSubmit={fn()} /> };
+export const EditarParcelada: Story = { name: "PlanningSimulationModal — editar parcelada", render: () => <PlanningSimulationModal title="Editar projeção" tone="expense" monthKey="2026-12" initialValues={{ description: "Notebook", amount: 4800, monthKey: "2026-12", tone: "expense", installmentCount: 10 }} onSubmit={fn()} /> };
 export const CampoDeMes: Story = { name: "PlanningMonthField", render: () => <div className="w-64"><PlanningMonthField value="2026-12" onChange={fn()} /></div> };
 export const MoverCobranca: Story = {
     name: "PlanningInvoiceMonthModal",

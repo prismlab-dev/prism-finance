@@ -138,7 +138,7 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
     const confirmDebt = async (debt: PersonDebt) => {
         const transaction = transactions.find((item) => item.id === debt.transactionId);
         const teamExpense = transactionGroups.find((group) => group.id === transaction?.groupId)?.teamExpense;
-        if (!transaction || !teamExpense || teamExpense.kind === "settlement") throw new Error("Abra a transação para confirmar esta parte.");
+        if (!transaction || !teamExpense || !("shares" in teamExpense)) throw new Error("Abra a transação para confirmar esta parte.");
         const paidAt = new Date().toISOString();
         await updateTransaction({
             transaction,
@@ -173,6 +173,7 @@ export function TeamOverviewActivity({ team }: { team: TeamSummary }) {
                                 initialBeneficiaryId: beneficiary?.id ?? teamBeneficiaryId(team.id),
                                 initialDate: getLocalTodayDate(),
                                 initialStatus: "paid",
+                                teamExpense: { kind: "repayment", teamId: team.id },
                             }}
                         />,
                     )

@@ -9,7 +9,7 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
     /** Obrigatório: botão só com ícone precisa de nome acessível. */
     "aria-label": string;
     /**
-     * `outline` = borda sempre visível (fechar modal); `ghost` = borda só no hover (navegação de mês);
+     * `outline` = borda sempre visível (fechar modal); `ghost` = fundo só no hover (navegação de mês);
      * `bare` = sem borda, só fundo no hover (ações em linha); `danger` = como `bare`, mas vermelho no hover.
      */
     variant?: IconButtonVariant;
@@ -20,13 +20,13 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 const BASE_CLASS =
-    "inline-flex shrink-0 items-center justify-center border transition-colors disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60";
+    "inline-flex shrink-0 items-center justify-center border transition-[background-color,color,transform] active:scale-[0.94] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/60";
 
 const VARIANT_CLASS: Record<IconButtonVariant, string> = {
-    outline: "border-white/[0.12] bg-white/[0.03] text-white/70 hover:border-white/[0.22] hover:bg-white/[0.06] hover:text-white",
-    ghost: "border-transparent text-white/80 hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white",
+    outline: "border-white/[0.12] bg-transparent text-white/70 hover:bg-white/[0.08] hover:text-white",
+    ghost: "border-transparent text-white/60 hover:bg-white/[0.06] hover:text-white",
     bare: "border-transparent text-white/45 hover:bg-white/[0.06] hover:text-white",
-    danger: "border-transparent text-white/45 hover:bg-red-500/10 hover:text-red-200",
+    danger: "border-transparent text-white/45 hover:bg-red-500/[0.12] hover:text-red-300",
 };
 
 const SIZE_CLASS: Record<IconButtonSize, string> = {

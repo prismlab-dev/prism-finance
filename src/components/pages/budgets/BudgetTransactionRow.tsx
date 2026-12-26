@@ -21,7 +21,7 @@ const FALLBACK_COLOR = "#737373";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /** "25 nov" */
-function formatDayMonth(date: string): string {
+export function formatDayMonth(date: string): string {
     return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1] ?? ""}`;
 }
 

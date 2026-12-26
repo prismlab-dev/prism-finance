@@ -243,7 +243,7 @@ export function CreditCardInvoiceCsvImportCard() {
                         </div>
 
                         <div className="flex flex-wrap gap-2">
-                            <Button variant="success" size="lg" type="button" onClick={handleConfirmImport} disabled={!canImport}>
+                            <Button variant="primary" size="lg" type="button" onClick={handleConfirmImport} disabled={!canImport}>
                                 <FileUp size={16} aria-hidden />
                                 {isImporting ? "Importando..." : "Importar faturas"}
                             </Button>

@@ -1,9 +1,9 @@
-import { ArrowUpRight, Check, FileText, X } from "lucide-react";
+import { ArrowUpRight, FileText } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import type { TeamShareClaim } from "../../../context/teamTypes";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
-import { HoverTooltip } from "../../common/HoverTooltip";
+import { Button } from "../../ui/Button";
 import { openTeamShareProof, teamShareProofUrl } from "../../../supabase/team";
 import { formatTransactionDate } from "../../transactions/transactionView";
 import { formatReportCurrency } from "../planning/planningReportFormatting";
@@ -20,8 +20,8 @@ interface TeamShareClaimReviewProps {
 }
 
 /**
- * Aviso de pagamento visto por quem criou a despesa: um painel ao lado do modal
- * da despesa (abaixo da lista no mobile), sem fechar o formulário.
+ * Aviso de pagamento visto por quem criou a despesa: no topo do "Como vai ficar"
+ * (abaixo da linha do membro no mobile), sem fechar o formulário.
  */
 export function TeamShareClaimReview({ claim, name, photoUrl, amount, onClose, onConfirm, onReject, className = "" }: TeamShareClaimReviewProps) {
     const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function TeamShareClaimReview({ claim, name, photoUrl, amount, onClose, o
             animate={{ opacity: 1, y: 0, rotate: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
         >
-            <div className="rounded-xl border border-white/[0.09] border-t-amber-300/40 bg-surface px-5 pb-4 pt-4 shadow-[0_26px_70px_-38px_rgba(0,0,0,0.95)]">
+            <div className="rounded-xl border border-white/[0.08] border-t-amber-300/40 bg-surface p-3.5">
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                         <BeneficiaryAvatar beneficiary={{ name, avatarImage: photoUrl, avatarColor: "#374151" }} className="h-9 w-9 shrink-0 rounded-full border border-white/[0.12]" />
@@ -46,18 +46,15 @@ export function TeamShareClaimReview({ claim, name, photoUrl, amount, onClose, o
                             <span className="block text-xs text-white/40">em {formatTransactionDate(claim.createdAt.slice(0, 10), "dd/MM/yyyy")}</span>
                         </p>
                     </div>
-                    <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/50 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30">
-                        <X size={16} />
+                    <button type="button" onClick={onClose} className="shrink-0 rounded-md text-xs text-white/55 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30">
+                        Fechar
                     </button>
                 </div>
 
 
                 {claim.note ? (
                     // Balão de conversa: o texto é do membro, não do app.
-                    <figure className="mt-4">
-                        <figcaption className="mb-1 ml-1 text-xs text-white/45">Mensagem de {firstName}</figcaption>
-                        <blockquote className="whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-white/[0.07] px-3.5 py-2.5 text-sm leading-6 text-white/85">{claim.note}</blockquote>
-                    </figure>
+                    <blockquote aria-label={`Mensagem de ${firstName}`} className="mt-3 whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-white/[0.07] px-3 py-2.5 text-[13px] leading-5 text-white/85">{claim.note}</blockquote>
                 ) : (
                     <p className="mt-3 text-sm text-white/40">{firstName} não deixou mensagem.</p>
                 )}
@@ -68,30 +65,21 @@ export function TeamShareClaimReview({ claim, name, photoUrl, amount, onClose, o
 
                 {error ? <p role="alert" className="mt-3 text-xs text-red-200">{error}</p> : null}
 
-                <div className="mt-4 flex gap-2">
+                <div className="mt-3 flex gap-2">
                     {onReject ? (
-                        <HoverTooltip focusable={false} content="Recusar aviso" className="inline-flex">
-                            <button
-                                type="button"
-                                onClick={onReject}
-                                aria-label={`Recusar aviso de ${firstName}`}
-                                className="inline-flex h-10 w-12 items-center justify-center rounded-xl border border-white/[0.12] text-white/70 transition-[color,background-color,border-color,transform] hover:border-red-300/35 hover:bg-red-500/10 hover:text-red-100 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300/40"
-                            >
-                                <X size={17} strokeWidth={2.5} />
-                            </button>
-                        </HoverTooltip>
+                        <Button variant="ghost" shape="rounded" onClick={onReject} aria-label={`Recusar aviso de ${firstName}`} className="h-10 border-white/[0.08]! text-red-300!">
+                            Recusar
+                        </Button>
                     ) : null}
                     {onConfirm ? (
-                        <HoverTooltip focusable={false} content="Confirmar que recebi" className="inline-flex flex-1">
-                            <button
-                                type="button"
-                                onClick={onConfirm}
-                                aria-label={`Confirmar que recebi ${formatReportCurrency(amount)} de ${firstName}`}
-                                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-emerald-400 text-emerald-950 transition-[background-color,transform] hover:bg-emerald-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                            >
-                                <Check size={18} strokeWidth={3} />
-                            </button>
-                        </HoverTooltip>
+                        <button
+                            type="button"
+                            onClick={onConfirm}
+                            aria-label={`Confirmar que recebi ${formatReportCurrency(amount)} de ${firstName}`}
+                            className="inline-flex h-10 flex-1 items-center justify-center rounded-xl bg-emerald-400 text-xs font-semibold text-emerald-950 transition-[background-color,transform] hover:bg-emerald-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200/70"
+                        >
+                            Confirmar recebimento
+                        </button>
                     ) : null}
                 </div>
             </div>
@@ -122,12 +110,14 @@ function ProofAttachment({ path, name, onError }: { path: string; name: string; 
                 type="button"
                 onClick={open}
                 aria-label={`Abrir comprovante ${name}`}
-                className="group relative mt-4 block h-36 w-full overflow-hidden rounded-xl bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+                className="group mt-3 block w-full overflow-hidden rounded-lg bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
             >
-                {previewUrl ? <img src={previewUrl} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" /> : null}
-                <span className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-6 text-xs text-white/85">
-                    <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-                    <ArrowUpRight size={14} className="shrink-0 opacity-70 group-hover:opacity-100" />
+                <span className="block h-28 overflow-hidden">
+                    {previewUrl ? <img src={previewUrl} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" /> : null}
+                </span>
+                <span className="flex items-center gap-1.5 border-t border-white/[0.08] px-2.5 py-2 text-xs text-white/55 group-hover:text-white">
+                    <span className="min-w-0 truncate text-left">{name}</span>
+                    <ArrowUpRight size={13} className="shrink-0" />
                 </span>
             </button>
         );

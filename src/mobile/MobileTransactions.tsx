@@ -1,3 +1,4 @@
+import { countedValue } from "../context/finance/teamExpense";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -93,7 +94,7 @@ export function MobileTransactions() {
         const search = query.trim() ? normalizeComparisonText(query) : "";
         // Card purchases live on the Faturas page, like on desktop.
         const visible = transactions
-            .filter((item) => item.type === tab && item.paymentMethod !== "credit_card" && item.status !== "cancelled" && item.status !== "skipped")
+            .filter((item) => (tab === "transfer" ? item.type === "transfer" || item.systemKind === "team_repayment" || item.isTeamIncome : item.type === tab && item.systemKind !== "team_repayment") && item.paymentMethod !== "credit_card" && item.status !== "cancelled" && item.status !== "skipped")
             .filter((item) => getTransactionMonthKey(item.date) === month)
             .filter((item) => walletIds.length === 0 || walletIds.includes(item.inWallet) || walletIds.includes(item.destinationWalletId ?? ""))
             .filter(
@@ -104,7 +105,7 @@ export function MobileTransactions() {
             .sort((a, b) => compareTransactions(a, b, "date-desc"));
         const pendingItems = visible.filter((item) => item.status === "pending").reverse();
         const doneItems = visible.filter((item) => item.status === "paid");
-        const sum = (items: Transaction[]) => items.reduce((total, item) => total + item.value, 0);
+        const sum = (items: Transaction[]) => items.reduce((total, item) => total + countedValue(item), 0);
         return { pending: pendingItems, done: doneItems, pendingTotal: sum(pendingItems), doneTotal: sum(doneItems) };
     }, [transactions, wallets, tab, month, query, walletIds]);
 

@@ -1,101 +1,48 @@
-import { PlanningDetailsAside } from "./planning/PlanningDetailsAside";
+import { MonthPickerControl } from "../common/MonthPickerControl";
+import { PlanningMonthBoard } from "./planning/PlanningMonthBoard";
 import { PlanningPageHeader } from "./planning/PlanningPageHeader";
-import { PlanningTimelinePanel } from "./planning/PlanningTimelinePanel";
 import { PlanningTimelineToolbar } from "./planning/PlanningTimelineToolbar";
 import { usePlanningPage } from "./planning/usePlanningPage";
+import { formatMonthLabel, getCurrentMonthKey, shiftMonth } from "./statement/statementPageShared";
 
 export function PlanningPage() {
-    const {
-        compareMode,
-        horizontalMode,
-        timelineMonthCount,
-        wallets,
-        creditCards,
-        timelineSelectedWalletIds,
-        timelineSelectedCreditCardIds,
-        handleTimelineCompareModeChange,
-        handleTimelineCreditCardIdsChange,
-        handleTimelineHorizontalModeChange,
-        handleTimelineWalletIdsChange,
-        handleTimelineMonthCountChange,
-        projection,
-        selectedMonth,
-        selectedPanel,
-        handleSelectPanel,
-        currentMonth,
-        openSimulationModal,
-        handleDeleteExpense,
-        handleDeleteIncome,
-        openExpenseEditModal,
-        openIncomeEditModal,
-        openWishlistItemOnWishlistPage,
-        openTransactionOnTransactionsPage,
-        openInvoiceOnStatementPage,
-        openInvoiceMonthModal,
-        setInvoiceMonthOverride,
-        handleToggleSimulatedExpense,
-        handleToggleIncome,
-        handleToggleSimulatedIncome,
-        handleToggleInheritedExpense,
-        handleToggleGoalProjection,
-        selectedMonthBudgetItems,
-        handleToggleBudgetSimulation,
-    } = usePlanningPage();
+    const planning = usePlanningPage();
 
     return (
         <div className="flex flex-col min-h-full gap-3">
-            <PlanningPageHeader
+            <PlanningMonthBoard
+                planning={planning}
                 toolbar={
+                    <PlanningPageHeader
+                        toolbar={
+                    <>
+                    {planning.selectedMonth ? (
+                        <div className="mr-auto min-w-56 flex-1 sm:flex-none">
+                            <MonthPickerControl
+                                selectedMonth={planning.selectedMonth.monthKey}
+                                onMonthChange={planning.handleSelectMonth}
+                                formatMonthLabel={formatMonthLabel}
+                                shiftMonth={shiftMonth}
+                                shortcutMonth={getCurrentMonthKey()}
+                                shortcutLabel="Ir para o mês atual"
+                            />
+                        </div>
+                    ) : null}
                     <PlanningTimelineToolbar
-                        compareMode={compareMode}
-                        horizontalMode={horizontalMode}
-                        timelineMonthCount={timelineMonthCount}
-                        wallets={wallets}
-                        creditCards={creditCards}
-                        selectedWalletIds={timelineSelectedWalletIds}
-                        selectedCreditCardIds={timelineSelectedCreditCardIds}
-                        onCompareModeChange={handleTimelineCompareModeChange}
-                        onSelectedCreditCardIdsChange={handleTimelineCreditCardIdsChange}
-                        onHorizontalModeChange={handleTimelineHorizontalModeChange}
-                        onSelectedWalletIdsChange={handleTimelineWalletIdsChange}
-                        onTimelineMonthCountChange={handleTimelineMonthCountChange}
+                        timelineMonthCount={planning.timelineMonthCount}
+                        wallets={planning.wallets}
+                        creditCards={planning.creditCards}
+                        selectedWalletIds={planning.timelineSelectedWalletIds}
+                        selectedCreditCardIds={planning.timelineSelectedCreditCardIds}
+                        onSelectedCreditCardIdsChange={planning.handleTimelineCreditCardIdsChange}
+                        onSelectedWalletIdsChange={planning.handleTimelineWalletIdsChange}
+                        onTimelineMonthCountChange={planning.handleTimelineMonthCountChange}
+                    />
+                    </>
+                        }
                     />
                 }
             />
-
-            <div className="flex max-h-[calc(100vh-11rem)] flex-1 flex-col gap-2 xl:flex-row overflow-clip">
-                <PlanningTimelinePanel
-                    months={projection.months}
-                    selectedMonthKey={selectedMonth?.monthKey ?? null}
-                    selectedPanel={selectedPanel}
-                    compareMode={compareMode}
-                    horizontalMode={horizontalMode}
-                    onSelectPanel={handleSelectPanel}
-                />
-
-                <PlanningDetailsAside
-                    selectedMonth={selectedMonth}
-                    fallbackMonth={currentMonth}
-                    selectedPanel={selectedPanel}
-                    onAddIncome={(month) => openSimulationModal(month, "income")}
-                    onDeleteExpense={handleDeleteExpense}
-                    onDeleteIncome={handleDeleteIncome}
-                    onEditExpense={openExpenseEditModal}
-                    onEditIncome={openIncomeEditModal}
-                    onEditWishlistItem={openWishlistItemOnWishlistPage}
-                    onOpenTransaction={openTransactionOnTransactionsPage}
-                    onOpenInvoice={openInvoiceOnStatementPage}
-                    onMoveInvoice={openInvoiceMonthModal}
-                    onRestoreInvoiceMonth={(invoiceId) => setInvoiceMonthOverride(invoiceId, null)}
-                    onToggleExpense={handleToggleSimulatedExpense}
-                    onToggleIncome={handleToggleIncome}
-                    onToggleSimulatedIncome={handleToggleSimulatedIncome}
-                    onToggleInheritedExpense={handleToggleInheritedExpense}
-                    onToggleGoalProjection={handleToggleGoalProjection}
-                    budgetItems={selectedMonthBudgetItems}
-                    onToggleBudget={handleToggleBudgetSimulation}
-                />
-            </div>
         </div>
     );
 }

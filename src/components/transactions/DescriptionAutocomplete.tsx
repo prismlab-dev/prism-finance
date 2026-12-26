@@ -20,6 +20,8 @@ interface DescriptionAutocompleteProps {
     transactions: Transaction[];
     type: TransactionType;
     value: string;
+    /** Sem moldura nem ícone, para caber numa linha do modal de transação. */
+    bare?: boolean;
 }
 
 export function DescriptionAutocomplete({
@@ -28,6 +30,7 @@ export function DescriptionAutocomplete({
     excludeTransactionId,
     onChange,
     onSuggestionSelect,
+    bare = false,
     transactions,
     type,
     value,
@@ -119,8 +122,8 @@ export function DescriptionAutocomplete({
     };
 
     return (
-        <label ref={wrapperRef} className={`${FIELD_ICON_CONTROL_CLASS} relative flex min-h-[50px] items-center gap-2`} htmlFor={inputId}>
-            <TransactionFieldIcon icon={TextAlignStart} />
+        <label ref={wrapperRef} className={`${bare ? "min-h-12" : `${FIELD_ICON_CONTROL_CLASS} min-h-[50px]`} relative flex items-center gap-2`} htmlFor={inputId}>
+            {bare ? null : <TransactionFieldIcon icon={TextAlignStart} />}
             <input
                 ref={inputRef}
                 id={inputId}

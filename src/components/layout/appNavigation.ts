@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BarChart3, CreditCard, FileText, Goal, Home, LayoutGrid, PiggyBank, Tag, TrendingUp, UserRound, Users, Wallet, WalletCards } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BarChart3, CreditCard, FileText, Goal, Home, LayoutGrid, PieChart, Tag, TrendingUp, UserRound, Users, Wallet, WalletCards } from "lucide-react";
 import type { NavSubitem } from "./NavSubitems";
 import { type AppPage, getPathForPage } from "../../context/PageContext";
 
@@ -44,7 +44,7 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
     {
         label: "Orçamentos",
         page: "budgets",
-        icon: createElement(PiggyBank, { size: 20 }),
+        icon: createElement(PieChart, { size: 20 }),
         description: "Tetos de gastos por categoria e por recorrência.",
     },
     {

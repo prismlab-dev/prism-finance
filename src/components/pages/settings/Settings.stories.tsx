@@ -11,6 +11,8 @@ import { CsvTransactionImportCard } from "./CsvTransactionImportCard";
 import { DataSettingsTab } from "./DataSettingsTab";
 import { FamilySettingsTab } from "./FamilySettingsTab";
 import { HomeLayoutEditor } from "./HomeLayoutEditor";
+import { PluggyImportCard } from "./PluggyImportCard";
+import { PluggyAccountList } from "./pluggy/PluggyAccountList";
 import { SettingsFeedback, SettingsSection } from "./SettingsSection";
 import { SettingsSidebarButton } from "./SettingsSidebarButton";
 import { AccountIdentityHeader } from "./account/AccountIdentityHeader";
@@ -67,6 +69,8 @@ export const ConferenciaDoExtrato: Story = {
 };
 export const ImportacoesRecentes: Story = { name: "StatementImportHistory", render: () => <StatementImportHistory reloadKey={0} /> };
 export const ImportarFaturaCsv: Story = { name: "CreditCardInvoiceCsvImportCard", render: () => <CreditCardInvoiceCsvImportCard /> };
+export const OpenFinance: Story = { name: "PluggyImportCard", render: () => <PluggyImportCard /> };
+export const ContasOpenFinance: Story = { name: "PluggyAccountList", render: () => <PluggyAccountList accounts={[{ id: "a1", type: "BANK", bank: "Inter", name: "Conta Corrente", number: "0934", balance: 4812.37 }, { id: "a2", type: "CREDIT", bank: "Nubank", name: "Ultravioleta", number: "4821", balance: 2318.77 }]} /> };
 export const EditorDoInicio: Story = { name: "HomeLayoutEditor", render: () => <HomeLayoutEditor /> };
 
 export const PreviaDeTema: Story = {

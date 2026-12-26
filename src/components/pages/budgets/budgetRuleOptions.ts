@@ -135,17 +135,25 @@ export interface BudgetRuleResolver {
     labelOf: BudgetRuleLabelResolver;
     /** Ícone/cor da regra para exibir o orçamento; regra de texto e alvos removidos usam ícones neutros. */
     visualOf: (rule: PlanningBudgetRule | undefined) => Pick<BudgetRuleValueOption, "iconName" | "color">;
+    /** Como o orçamento aparece: o ícone escolhido, ou o da primeira regra. */
+    visualOfBudget: (budget: Pick<PlanningBudget, "include" | "icon">) => Pick<BudgetRuleValueOption, "iconName" | "color">;
 }
 
 export function createBudgetRuleResolver(options: BudgetRuleOptions): BudgetRuleResolver {
     const optionById = new Map(Object.values(options).flatMap((list) => list.map((option) => [option.id, option] as const)));
     const optionOf = (rule: PlanningBudgetRule) => optionById.get(getBudgetRuleKey(rule));
 
+    const visualOf: BudgetRuleResolver["visualOf"] = (rule) => {
+        const option = rule ? optionOf(rule) : undefined;
+        return { iconName: option?.iconName ?? (rule?.kind === "text" ? "type" : "piggy-bank"), color: option?.color ?? null };
+    };
+
     return {
         labelOf: (rule) => (rule.kind === "text" ? `“${rule.text}”` : (optionOf(rule)?.label ?? `${BUDGET_RULE_KIND_BY_ID[rule.kind].label} removida`)),
-        visualOf: (rule) => {
-            const option = rule ? optionOf(rule) : undefined;
-            return { iconName: option?.iconName ?? (rule?.kind === "text" ? "type" : "piggy-bank"), color: option?.color ?? null };
+        visualOf,
+        visualOfBudget: (budget) => {
+            const visual = visualOf(budget.include[0]);
+            return budget.icon ? { ...visual, iconName: budget.icon } : visual;
         },
     };
 }

@@ -14,7 +14,7 @@ import type {
 import { toTransactionType } from "./enumNormalization";
 import { toCategoryTypeFromGroupType } from "./helpers";
 import { parseInvoicePaymentNote } from "./invoicePaymentNote";
-import { isTeamSettlement } from "./teamExpense";
+import { invoiceOwnRatios, isTeamSettlement, ownAmount } from "./teamExpense";
 import {
     resolveTransactionBeneficiaryId,
     resolveTransactionCategoryId,
@@ -78,6 +78,7 @@ export function toTransactionList(
     beneficiaries: Beneficiary[],
     tags: Tag[],
     transactionTags: TransactionTag[],
+    userId?: string,
 ): TransactionListItem[] {
     const groupsById = new Map(transactionGroups?.map((group) => [group.id, group]));
     const categoriesById = new Map(categories.map((category) => [category.id, category]));
@@ -85,7 +86,7 @@ export function toTransactionList(
     const tagsById = new Map(tags.map((tag) => [tag.id, tag]));
     const tagIdsByTransactionId = groupTagIdsByTransaction(transactionTags);
 
-    return transactions.map((transaction) => {
+    const items = transactions.map((transaction) => {
         const group = groupsById.get(transaction.groupId);
         const groupType = group?.type ?? "expense";
         const resolvedCategoryId = resolveTransactionCategoryId(transaction, group);
@@ -122,7 +123,9 @@ export function toTransactionList(
             invoiceId: transaction.invoiceId,
             paymentMethod: resolvedCreditCardId ? "credit_card" : "wallet",
             creditCardId: resolvedCreditCardId,
-            systemKind: paymentForInvoiceId ? "invoice_payment" : isTeamSettlement(group) ? "team_settlement" : null,
+            systemKind: paymentForInvoiceId ? "invoice_payment" : isTeamSettlement(group) ? "team_settlement" : group?.teamExpense?.kind === "repayment" ? "team_repayment" : null,
+            isTeamIncome: group?.teamExpense?.kind === "income",
+            ownValue: ownAmount(group?.teamExpense, roundToCents(transaction.amount), userId),
             paymentForInvoiceId,
             goalId: transaction.goalId ?? null,
             isNonCashSettlement: Boolean(paymentForInvoiceId && !sourceWalletId),
@@ -139,5 +142,12 @@ export function toTransactionList(
             beneficiary: beneficiary?.name ?? group?.beneficiaryName ?? DEFAULT_BENEFICIARY_NAME,
             tags: resolvedTags,
         };
+    });
+
+    // O pagamento da fatura conta inteiro; guarda quanto dele é dos outros para informar.
+    const ratios = invoiceOwnRatios(items);
+    return items.map((item) => {
+        const ratio = item.paymentForInvoiceId ? ratios.get(item.paymentForInvoiceId) : undefined;
+        return ratio === undefined ? item : { ...item, othersShare: roundToCents(Math.abs(item.value) * (1 - ratio)) };
     });
 }

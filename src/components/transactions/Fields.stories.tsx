@@ -6,6 +6,7 @@ import { SAMPLE_SNAPSHOT, SAMPLE_TRANSACTIONS } from "../../stories/mocks/sample
 import { AnchoredOverlay } from "./AnchoredOverlay";
 import { CardCommitmentField } from "./CardCommitmentField";
 import { DateField } from "./DateField";
+import { getLocalDateFromOffset } from "../../lib/localDate";
 import { DayOfMonthField } from "./DayOfMonthField";
 import { DescriptionAutocomplete } from "./DescriptionAutocomplete";
 import { IconTextField } from "./IconTextField";
@@ -47,6 +48,30 @@ export const Data: Story = {
     render: () => {
         const [value, setValue] = useState("2026-11-23");
         return <div className="w-72"><DateField value={value} onChange={setValue} /></div>;
+    },
+};
+
+export const DataAteHoje: Story = {
+    name: "DateField · só até hoje",
+    render: () => {
+        const [value, setValue] = useState(getLocalDateFromOffset(-8));
+        return <div className="w-72"><DateField value={value} onChange={setValue} max={getLocalDateFromOffset(0)} /></div>;
+    },
+};
+
+export const DataIntervalo: Story = {
+    name: "DateField · mínimo e máximo",
+    render: () => {
+        const [value, setValue] = useState(getLocalDateFromOffset(-3));
+        return <div className="w-72"><DateField value={value} onChange={setValue} min={getLocalDateFromOffset(-12)} max={getLocalDateFromOffset(-2)} /></div>;
+    },
+};
+
+export const DataOpcional: Story = {
+    name: "DateField · opcional (Limpar)",
+    render: () => {
+        const [value, setValue] = useState("");
+        return <div className="w-72"><DateField label="De" value={value} onChange={setValue} shortcuts={[]} required={false} /></div>;
     },
 };
 

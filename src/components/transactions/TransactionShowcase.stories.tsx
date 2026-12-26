@@ -62,3 +62,8 @@ export const SoltoNoModal: Story = {
 export const Modal: Story = {
     render: () => <ShareTransactionModal transaction={spending} sourceLabel="Conta corrente" />,
 };
+
+export const ModalDaEquipe: Story = {
+    name: "Modal da equipe",
+    render: () => <ShareTransactionModal transaction={spending} sourceLabel="" team={TEAM} owner={{ kind: "team", name: "Time Produto", image: null }} />,
+};

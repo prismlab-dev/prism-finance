@@ -3,6 +3,8 @@ export interface StatementImportRow {
     date: string;
     amount: number;
     description: string;
+    /** Categoria escolhida; ausente usa a padrão. */
+    category_id?: string;
 }
 
 /**

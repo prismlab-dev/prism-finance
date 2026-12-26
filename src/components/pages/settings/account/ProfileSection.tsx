@@ -176,7 +176,7 @@ export function ProfileSection({ user, userName, userPhotoUrl }: ProfileSectionP
 
                 <SettingsFeedback feedback={feedback} />
 
-                <Button variant="success" size="lg" type="submit" disabled={loading || !hasChanges}>
+                <Button variant="primary" size="lg" type="submit" disabled={loading || !hasChanges}>
                     {loading ? "Salvando..." : "Salvar perfil"}
                 </Button>
             </form>

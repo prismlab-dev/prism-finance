@@ -1,18 +1,21 @@
-import { CircleDollarSign } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CreditCard, Wallet } from "../../../context/FinanceContext";
-import { useFinanceActions, useFinanceCreditCards, useFinanceWallets } from "../../../context/FinanceContext";
+import { useFinanceActions, useFinanceCategories, useFinanceCreditCards, useFinanceWallets } from "../../../context/FinanceContext";
 import type { GoalPayment } from "../../../context/finance/goals/goalCompletion";
 import { useFinanceFavoriteWallet } from "../../../context/finance/hooks";
 import { useModal } from "../../../context/ModalContext";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../../lib/currencyMask";
-import { ModalBody, ModalCancelButton, ModalError, ModalFooter, ModalHeader, ModalPanel, ModalPrimaryButton } from "../../modal/ModalChrome";
+import { BalanceModal } from "../../modal/BalanceModal";
 import { ModalStructure } from "../../modal/ModalStructure";
+import { PreviewFigure, REGISTRY_MODAL_WIDTH, RegistryModal, useRegistrySubmit } from "../../modal/RegistryModal";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "../../transactions/SingleSelectCombobox";
-import { TransactionFieldIcon } from "../../transactions/TransactionFieldIcon";
 import { WalletOptionContent } from "../../transactions/TransactionFormParts";
-import { FIELD_EMBEDDED_INPUT_CLASS, FIELD_ICON_CONTROL_CLASS } from "../../transactions/transactionForm.constants";
+import { SHEET_TRIGGER_CLASS, SheetAmount, SheetGroup, SheetRow } from "../../transactions/TransactionSheet";
+import { CardLimitImpact, WalletImpact } from "../../transactions/TransactionSummaryPanel";
+import { Alert } from "../../ui/Alert";
+import { Button } from "../../ui/Button";
 import { formatCurrency } from "../planning/planningTimelineUtils";
+import { GoalPreviewItem } from "./GoalPreview";
 import type { GoalView } from "./useGoalsPage";
 
 type PaymentOption = ComboboxOptionBase & ({ wallet: Wallet; card?: undefined } | { card: CreditCard; wallet?: undefined });
@@ -21,17 +24,17 @@ export function GoalCompleteModal({ view }: { view: GoalView }) {
     const { goal, balance } = view;
     const wallets = useFinanceWallets();
     const cards = useFinanceCreditCards();
+    const categories = useFinanceCategories();
+    const { openModal } = useModal();
     const favoriteWalletId = useFinanceFavoriteWallet();
     const { completeGoal } = useFinanceActions();
-    const { closeModal } = useModal();
+    const { submitting, error, run } = useRegistrySubmit(() => undefined);
     const activeWallets = useMemo(() => wallets.filter((wallet) => wallet.isActive), [wallets]);
     const [amountDigits, setAmountDigits] = useState(String(Math.round(goal.value * 100)));
     // Começa pela carteira que mais guarda a meta; sem nada guardado, a favorita.
     const holder = [...view.wallets].sort((a, b) => b.balance - a.balance)[0]?.walletId;
     const initialWallet = activeWallets.find((wallet) => wallet.id === holder) ?? activeWallets.find((wallet) => wallet.id === favoriteWalletId) ?? activeWallets[0];
     const [paymentId, setPaymentId] = useState(initialWallet ? `wallet:${initialWallet.id}` : "");
-    const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
     const paymentOptions = useMemo<PaymentOption[]>(
         () => [
@@ -47,58 +50,68 @@ export function GoalCompleteModal({ view }: { view: GoalView }) {
         : selectedPayment?.card
           ? { kind: "creditCard", creditCardId: selectedPayment.card.id }
           : null;
+    const categoryName = categories.find((category) => category.id === goal.categoryId)?.name ?? "Outros";
 
-    const handleSubmit = async () => {
-        if (!payment || paidAmount <= 0 || submitting) return;
-        setSubmitting(true);
-        setError(null);
-        try {
-            await completeGoal(goal.id, paidAmount, payment);
-            closeModal();
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Não foi possível concluir a meta.");
-            setSubmitting(false);
-        }
+    const handleSubmit = () => {
+        if (!payment || paidAmount <= 0) return;
+        void run(() => completeGoal(goal.id, paidAmount, payment));
     };
 
     return (
-        <ModalStructure height="auto" width="520px">
-            <ModalPanel>
-                <ModalHeader title={`Concluir "${goal.description}"`} disabled={submitting} />
-                <ModalBody className="flex flex-col gap-2">
-                    <p className="text-sm text-white/55">
-                        Registra a compra e move a meta para o histórico. {balance > 0 ? `Os ${formatCurrency(balance)} guardados voltam a ficar livres nas carteiras.` : null}
-                    </p>
-                    <label className={`${FIELD_ICON_CONTROL_CLASS} flex min-h-[50px] items-center gap-2`}>
-                        <TransactionFieldIcon icon={CircleDollarSign} />
-                        <input
-                            aria-label="Valor pago"
-                            type="text"
-                            inputMode="numeric"
-                            value={formatCurrencyFromDigits(amountDigits)}
-                            onChange={(event) => setAmountDigits(extractCurrencyDigits(event.target.value))}
-                            className={`${FIELD_EMBEDDED_INPUT_CLASS} tabular-nums`}
-                            placeholder="R$ 0,00"
+        <ModalStructure height="auto" width={REGISTRY_MODAL_WIDTH}>
+            <RegistryModal
+                title={`Concluir · ${goal.description || "Sem nome"}`}
+                error={error}
+                submitting={submitting}
+                submitLabel="Concluir meta"
+                submitDisabled={!payment || paidAmount <= 0}
+                onSubmit={handleSubmit}
+                preview={
+                    <>
+                        <GoalPreviewItem goal={goal} title={goal.description || "Sem nome"} sub="vai para o histórico" value={formatCurrency(paidAmount)} />
+                        <WalletImpact wallet={selectedPayment?.wallet} delta={-paidAmount} />
+                        <CardLimitImpact card={selectedPayment?.card ?? null} delta={paidAmount} />
+                        {selectedPayment?.card && selectedPayment.card.limit > 0 ? (
+                            <div className="-mt-2.5 flex justify-between gap-2 text-[11px] text-white/40">
+                                <span>em uso</span>
+                                <span>limite {formatCurrency(selectedPayment.card.limit)}</span>
+                            </div>
+                        ) : null}
+                        {balance > 0 ? <PreviewFigure label="Voltam a ficar livres" value={formatCurrency(balance)} sub="o que a meta guardava nas carteiras" /> : null}
+                    </>
+                }
+            >
+                <div className="shrink-0">
+                    <SheetAmount label="Valor pago" autoFocus value={amountDigits ? formatCurrencyFromDigits(amountDigits) : ""} onChange={(value) => setAmountDigits(extractCurrencyDigits(value))} disabled={submitting} />
+                </div>
+                {paymentOptions.length === 0 ? (
+                    <Alert tone="info">
+                        Nenhuma carteira ou cartão ativo. Crie um para registrar a compra.{" "}
+                        <Button variant="ghost" size="sm" onClick={() => openModal(<BalanceModal />)}>Nova carteira</Button>
+                    </Alert>
+                ) : null}
+                <SheetGroup title="Pagamento">
+                    <SheetRow label="Pago com">
+                        <SingleSelectCombobox
+                            hideLabel
+                            label="Forma de pagamento"
+                            value={paymentId}
+                            placeholder="Carteira ou cartão"
+                            emptyMessage="Nenhuma carteira ou cartão."
+                            options={paymentOptions}
+                            onChange={setPaymentId}
+                            triggerClassName={SHEET_TRIGGER_CLASS}
+                            disabled={submitting}
+                            renderOptionContent={(option) => (option.wallet ? <WalletOptionContent option={{ label: option.label, wallet: option.wallet }} /> : <span className="truncate">{option.label}</span>)}
                         />
-                    </label>
-                    <SingleSelectCombobox
-                        label="Forma de pagamento"
-                        value={paymentId}
-                        placeholder="Selecione a carteira ou o cartão"
-                        emptyMessage="Nenhuma carteira ou cartão."
-                        options={paymentOptions}
-                        onChange={setPaymentId}
-                        renderOptionContent={(option) => (option.wallet ? <WalletOptionContent option={{ label: option.label, wallet: option.wallet }} /> : <span className="truncate">{option.label}</span>)}
-                    />
-                    {error ? <ModalError>{error}</ModalError> : null}
-                </ModalBody>
-                <ModalFooter>
-                    <ModalCancelButton disabled={submitting} />
-                    <ModalPrimaryButton onClick={() => void handleSubmit()} disabled={!payment || paidAmount <= 0 || submitting}>
-                        {submitting ? "Concluindo..." : "Concluir meta"}
-                    </ModalPrimaryButton>
-                </ModalFooter>
-            </ModalPanel>
+                    </SheetRow>
+                    {payment ? (
+                        <SheetRow label="Lançamento" meta={payment.kind === "creditCard" ? "pendente" : undefined}>
+                            <span className="flex min-h-12 items-center text-sm text-white/55">{payment.kind === "creditCard" ? "Compra no cartão, hoje" : `Despesa em ${categoryName}, hoje`}</span>
+                        </SheetRow>
+                    ) : null}
+                </SheetGroup>
+            </RegistryModal>
         </ModalStructure>
     );
 }

@@ -1,5 +1,5 @@
 import { createElement, useMemo, type ReactNode } from "react";
-import { CreditCard, FileText, PiggyBank, Settings, Tag, TrendingUp, UserRound, Wallet } from "lucide-react";
+import { CreditCard, FileText, PieChart, Settings, Tag, TrendingUp, UserRound, Wallet } from "lucide-react";
 import {
     useFinanceBeneficiaries,
     useFinanceCategories,
@@ -119,7 +119,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
 
         const { labelOf } = createBudgetRuleResolver(buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }));
         for (const budget of planning.budgets) {
-            items.push({ id: `budget:${budget.id}`, group: "Orçamentos", label: getBudgetDisplayName(budget, labelOf), hint: "Orçamento", keywords: "orçamento teto limite", icon: icon(PiggyBank), amount: { value: budget.amount, tone: "neutral" }, target: { page: "budgets", path: `/budgets/${budget.id}` } });
+            items.push({ id: `budget:${budget.id}`, group: "Orçamentos", label: getBudgetDisplayName(budget, labelOf), hint: "Orçamento", keywords: "orçamento teto limite", icon: icon(PieChart), amount: { value: budget.amount, tone: "neutral" }, target: { page: "budgets", path: `/budgets/${budget.id}` } });
         }
 
         const projections = [

@@ -102,7 +102,7 @@ export function PasswordSection({ user, supportsPassword }: PasswordSectionProps
 
                     <SettingsFeedback feedback={feedback} />
 
-                    <Button variant="success" size="lg" type="submit" disabled={loading}>
+                    <Button variant="primary" size="lg" type="submit" disabled={loading}>
                         {loading ? "Alterando..." : "Alterar senha"}
                     </Button>
                 </form>

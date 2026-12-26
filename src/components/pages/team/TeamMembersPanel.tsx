@@ -149,7 +149,7 @@ export function TeamMembersPanel({ team }: { team: TeamSummary }) {
                 <p className="mt-2 text-xs text-white/40">{isFull ? "A equipe está cheia." : `${team.maxMembers - team.members.length} vagas livres`}</p>
                 {isManager ? (
                     <Button
-                        variant="success"
+                        variant="primary"
                         size="lg"
                         type="button"
                         className="mt-4 w-full"

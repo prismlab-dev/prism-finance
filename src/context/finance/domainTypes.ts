@@ -8,7 +8,7 @@ export type TransactionGroupType = "income" | "expense" | "transfer";
 export type TransactionMode = "single" | "installment" | "recurring";
 export type TransactionStatus = "pending" | "paid" | "cancelled" | "skipped";
 export type PaymentMethod = "wallet" | "credit_card";
-export type TransactionSystemKind = "invoice_payment" | "team_settlement";
+export type TransactionSystemKind = "invoice_payment" | "team_settlement" | "team_repayment";
 export type TransactionSeriesScope = "single" | "this_and_next" | "all";
 export type InvoiceStatus = "open" | "paid";
 export type WalletType = "checking" | "savings" | "cash" | "investment";
@@ -38,6 +38,12 @@ export interface TransactionEntity {
     paymentMethod: PaymentMethod;
     creditCardId: string | null;
     systemKind: TransactionSystemKind | null;
+    /** Parte que conta como receita/despesa quando difere de `value`; use countedValue(). */
+    ownValue?: number;
+    /** Pagamento de fatura: quanto dele é parte de outros membros (conta inteiro, só informa). */
+    othersShare?: number;
+    /** Receita da equipe: aparece também na aba de transferências, como "equipe → carteira". */
+    isTeamIncome?: boolean;
     paymentForInvoiceId?: string | null;
     goalId?: string | null;
     isNonCashSettlement?: boolean;
@@ -322,6 +328,8 @@ export interface PlanningBudget {
     amount: number;
     /** Percentual do teto (1–100) a partir do qual o orçamento entra em alerta. */
     alertPercent: number;
+    /** Nome do ícone escolhido; ausente segue a primeira regra. */
+    icon?: string;
     createdAt: string;
 }
 
@@ -339,6 +347,8 @@ export interface PlanningState {
     disabledIncomeIds: string[];
     disabledSimulatedExpenseIds: string[];
     disabledSimulatedIncomeIds: string[];
+    /** Tabelas do Planejamento ignoradas, como `${monthKey}:${tabela}`. */
+    ignoredPlanningTables: string[];
     /** Linhas de meta nas projeções com o padrão invertido: "previsto" vem desligado, "guardado" vem ligado. */
     toggledGoalProjectionIds: string[];
     /** Orçamentos cujo teto entra na projeção, como `${monthKey}:${budgetId}`. */

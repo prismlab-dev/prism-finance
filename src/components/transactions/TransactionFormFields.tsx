@@ -1,21 +1,21 @@
 import { useMemo } from "react";
-import { ArrowRight, Layers3, LayoutGrid, Pencil, ReceiptText, Tags } from "lucide-react";
+import { ArrowRight, Layers3, ReceiptText } from "lucide-react";
 import { useFinanceTransactions, type Beneficiary, type Category, type Tag, type Transaction, type TransactionSeriesScope, type Wallet } from "../../context/FinanceContext";
 import { CategoryPathLabel } from "../common/CategoryPathLabel";
 import { DateField } from "./DateField";
 import { DescriptionAutocomplete } from "./DescriptionAutocomplete";
 import { InstallmentAmountHint } from "./InstallmentAmountHint";
-import type { InstallmentPlan } from "./installmentPreview";
-import { InstallmentPreviewPanel } from "./InstallmentPreviewPanel";
-import { IconTextField } from "./IconTextField";
 import { MultiSelectCombobox } from "./MultiSelectCombobox";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "./SingleSelectCombobox";
-import { TransactionDetailsField } from "./TransactionDetailsField";
-import { TransactionFieldIcon } from "./TransactionFieldIcon";
-import { BeneficiaryOptionContent, CategoryOptionContent, StatusField, TagOptionContent, WalletOptionContent } from "./TransactionFormParts";
+import { TransactionDetailsRows } from "./TransactionDetailsRows";
+import { BeneficiaryOptionContent, CategoryOptionContent, TagOptionContent, WalletOptionContent } from "./TransactionFormParts";
 import { TransactionModeField } from "./TransactionModeField";
-import type { TransactionFormTab } from "./TransactionFormTabs";
-import { FIELD_ICON_TRIGGER_CLASS } from "./transactionForm.constants";
+import { SHEET_CHIP_CLASS, SHEET_TRIGGER_CLASS, SheetAmount, SheetGroup, SheetRow, SheetToggleChip, type SheetToggleOption } from "./TransactionSheet";
+
+const STATUS_CHIP_OPTIONS: [SheetToggleOption<"paid" | "pending">, SheetToggleOption<"paid" | "pending">] = [
+    { value: "paid", label: "Pago", dotClassName: "bg-emerald-400" },
+    { value: "pending", label: "Pendente", dotClassName: "bg-amber-300" },
+];
 import type { TransactionDetailsController } from "./useTransactionDetails";
 import type { TransactionFormState } from "./useTransactionForm";
 
@@ -36,26 +36,15 @@ function EditScopeOptionContent({ option }: { option: EditScopeOption }) {
     return <div className="flex items-center gap-2"><span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.04] text-white/80"><Icon size={14} /></span><span className="truncate">{option.label}</span></div>;
 }
 
-function ReadOnlyField({ label, children, showFallbackIcon = false }: { label: string; children: React.ReactNode; showFallbackIcon?: boolean }) {
-    return (
-        <div aria-label={label} className="flex min-h-[50px] items-center gap-2 rounded-xl border border-white/[0.1] bg-black/35 px-3 py-2.5 text-sm text-white/75">
-            {showFallbackIcon ? <TransactionFieldIcon icon={LayoutGrid} /> : null}
-            <div className="min-w-0 flex-1">{children}</div>
-        </div>
-    );
-}
-
 interface TransactionFormFieldsProps {
-    activeTab: TransactionFormTab;
-    form: TransactionFormState;
+        form: TransactionFormState;
     transaction?: Transaction | null;
     details: TransactionDetailsController;
-    installmentPlan: InstallmentPlan | null;
     disabled: boolean;
     detailsDisabled?: boolean;
 }
 
-export function TransactionFormFields({ activeTab, form, transaction, details, installmentPlan, disabled, detailsDisabled = disabled }: TransactionFormFieldsProps) {
+export function TransactionFormFields({ form, transaction, details, disabled, detailsDisabled = disabled }: TransactionFormFieldsProps) {
     const transactions = useFinanceTransactions();
     const walletOptions = useMemo<WalletOption[]>(() => form.wallets.map((wallet) => ({ id: wallet.id, label: wallet.name, searchText: wallet.name, wallet })), [form.wallets]);
     const categoryOptions = useMemo<CategoryOption[]>(() => {
@@ -87,49 +76,56 @@ export function TransactionFormFields({ activeTab, form, transaction, details, i
         form.setSubCategoryId(categoryOption.level === 1 ? categoryOption.categoryId : "");
     };
 
-    if (activeTab === "advanced") {
-        return (
-            <section className="flex flex-col gap-3">
-                <div className="grid gap-3 md:grid-cols-2">
-                    <MultiSelectCombobox hideLabel leadingIcon={<TransactionFieldIcon icon={Tags} />} triggerClassName={FIELD_ICON_TRIGGER_CLASS} label="Tags" values={form.selectedTagIds} placeholder="Nenhuma tag selecionada" emptyMessage="Nenhuma tag cadastrada." options={tagOptions} onChange={form.setSelectedTagIds} renderOptionContent={(option) => <TagOptionContent option={option} />} />
-                    <TransactionModeField recurrenceCountInput={form.recurrenceCountInput} onRecurrenceCountChange={form.setRecurrenceCountInput} mode={form.transactionMode} installmentCountInput={form.installmentCountInput} onModeChange={form.setTransactionMode} onInstallmentCountChange={form.setInstallmentCountInput} hideInstallmentCount={form.isInstallmentEdit} disabled={form.isInvoicePaymentEdit || form.isTransfer || form.isInstallmentEdit || disabled} />
-                </div>
-                {installmentPlan ? <InstallmentPreviewPanel plan={installmentPlan} className="max-h-96 min-[1280px]:hidden" /> : null}
-                {form.isSeriesEdit ? null : (
-                    <>
-                        <div className="h-px bg-white/[0.06]" />
-                        <TransactionDetailsField details={details} disabled={detailsDisabled} />
-                    </>
-                )}
-            </section>
-        );
-    }
+    const walletField = form.isInvoicePaymentEdit ? (
+        <span className="text-sm text-white/75">{transaction?.isNonCashSettlement ? "Sem carteira" : walletOptions.find((option) => option.id === form.walletId)?.label ?? "Carteira removida"}</span>
+    ) : (
+        <SingleSelectCombobox hideLabel label="Carteira" triggerClassName={SHEET_TRIGGER_CLASS} value={form.walletId} placeholder="Selecione uma carteira" emptyMessage="Nenhuma carteira encontrada." options={walletOptions} onChange={form.setWalletId} renderOptionContent={(option) => <WalletOptionContent option={option} />} disabled={disabled} />
+    );
 
     return (
-        <section className="flex flex-col gap-3">
-            <input className="rounded-xl border border-white/[0.1] bg-black/35 px-3 py-2 text-2xl text-white outline-none transition-colors placeholder:text-white/35 focus:border-white/[0.24] disabled:cursor-not-allowed disabled:opacity-65" inputMode="numeric" placeholder="R$ 0,00" value={form.amountInput} onChange={(event) => form.setAmountInput(event.target.value)} disabled={form.isInvoicePaymentEdit || disabled} />
-            {transaction && form.isInstallmentEdit && !form.series && form.transactionMode === "installment" && <InstallmentAmountHint transactionId={transaction.id} amountInput={form.amountInput} scope={form.editScope} />}
-            {form.isSeriesEdit ? <DateField hideLabel value={form.date} onChange={form.setDate} onOffset={form.setDateOffset} disabled={disabled} /> : <div className="grid grid-cols-1 gap-2 md:grid-cols-2"><StatusField status={form.status} onChange={form.setStatus} disabled={form.isInvoicePaymentEdit || disabled} /><DateField hideLabel value={form.date} onChange={form.setDate} onOffset={form.setDateOffset} disabled={disabled} /></div>}
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {form.isInvoicePaymentEdit ? <ReadOnlyField label="Carteira">{transaction?.isNonCashSettlement ? <span>Sem carteira</span> : walletOptions.find((option) => option.id === form.walletId) ? <WalletOptionContent option={walletOptions.find((option) => option.id === form.walletId)!} /> : <span>Carteira removida</span>}</ReadOnlyField> : <SingleSelectCombobox hideLabel label="Carteira" value={form.walletId} placeholder="Selecione uma carteira" emptyMessage="Nenhuma carteira encontrada." options={walletOptions} onChange={form.setWalletId} renderOptionContent={(option) => <WalletOptionContent option={option} />} disabled={disabled} />}
-                <SingleSelectCombobox hideLabel label="Beneficiário" value={form.beneficiaryId} placeholder="Selecione um beneficiário" emptyMessage="Nenhum beneficiário encontrado." options={beneficiaryOptions} onChange={form.setBeneficiaryId} renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />} disabled={disabled} />
-            </div>
-            {form.isInvoicePaymentEdit ? <ReadOnlyField label="Categoria" showFallbackIcon>{transaction ? <CategoryPathLabel category={transaction.category} /> : "Sem categoria"}</ReadOnlyField> : <SingleSelectCombobox hideLabel label="Categoria" value={selectedCategoryOptionId} placeholder="Selecione uma categoria" emptyMessage="Nenhuma categoria disponível." options={categoryOptions} onChange={handleCategorySelect} renderOptionContent={(option) => <CategoryOptionContent option={option} />} disabled={disabled} />}
-            {form.isInvoicePaymentEdit ? (
-                <IconTextField ariaLabel="Descrição" placeholder="Descrição da transação" value={form.description} onChange={form.setDescription} disabled={disabled} maxLength={160} />
-            ) : (
-                <DescriptionAutocomplete
-                    value={form.description}
-                    onChange={form.setDescription}
-                    onSuggestionSelect={handleDescriptionSuggestionSelect}
-                    transactions={transactions}
-                    type={form.resolvedType}
-                    allowedCategoryIds={descriptionSuggestionCategoryIds}
-                    excludeTransactionId={transaction?.id}
-                    disabled={disabled}
-                />
-            )}
-            {form.isEditing && form.isSeriesTransaction && !form.isInstallmentEdit && !form.isInvoicePaymentEdit ? <SingleSelectCombobox disableSearch compactTrigger label="Aplicar edição em" hideLabel leadingIcon={<Pencil size={14} className="shrink-0 text-white/55" />} value={form.editScope} placeholder="Selecione um escopo" emptyMessage="Nenhum escopo encontrado." options={EDIT_SCOPE_OPTIONS} onChange={(value) => form.setEditScope(value === "all" || value === "this_and_next" ? value : "single")} renderOptionContent={(option) => <EditScopeOptionContent option={option} />} renderSelectedContent={(option) => <span className="truncate">{option.label}</span>} disabled={disabled} /> : null}
-        </section>
+        <div className="flex flex-col gap-4">
+            <section>
+                <SheetAmount value={form.amountInput} onChange={form.setAmountInput} disabled={form.isInvoicePaymentEdit || disabled} />
+                {transaction && form.isInstallmentEdit && !form.series && form.transactionMode === "installment" && <InstallmentAmountHint transactionId={transaction.id} amountInput={form.amountInput} scope={form.editScope} />}
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                    {form.isSeriesEdit ? null : <SheetToggleChip label="Status" options={STATUS_CHIP_OPTIONS} value={form.status === "pending" ? "pending" : "paid"} onChange={form.setStatus} disabled={form.isInvoicePaymentEdit || disabled} />}
+                    <DateField hideLabel chip triggerClassName={SHEET_CHIP_CLASS} value={form.date} onChange={form.setDate} onOffset={form.setDateOffset} disabled={disabled} />
+                    <TransactionModeField chipClassName={SHEET_CHIP_CLASS} recurrenceCountInput={form.recurrenceCountInput} onRecurrenceCountChange={form.setRecurrenceCountInput} mode={form.transactionMode} installmentCountInput={form.installmentCountInput} onModeChange={form.setTransactionMode} onInstallmentCountChange={form.setInstallmentCountInput} hideInstallmentCount={form.isInstallmentEdit} disabled={form.isInvoicePaymentEdit || form.isTransfer || form.isInstallmentEdit || disabled} />
+                </div>
+            </section>
+
+            <SheetGroup title="O quê">
+                <SheetRow label="Descrição">
+                    {form.isInvoicePaymentEdit ? (
+                        <input aria-label="Descrição" className="min-h-12 w-full bg-transparent text-sm text-white outline-none placeholder:text-white/35" placeholder="Descrição da transação" value={form.description} onChange={(event) => form.setDescription(event.target.value)} disabled={disabled} maxLength={160} />
+                    ) : (
+                        <DescriptionAutocomplete bare value={form.description} onChange={form.setDescription} onSuggestionSelect={handleDescriptionSuggestionSelect} transactions={transactions} type={form.resolvedType} allowedCategoryIds={descriptionSuggestionCategoryIds} excludeTransactionId={transaction?.id} disabled={disabled} />
+                    )}
+                </SheetRow>
+                <SheetRow label="Categoria">
+                    {form.isInvoicePaymentEdit ? <span className="text-sm text-white/75">{transaction ? <CategoryPathLabel category={transaction.category} /> : "Sem categoria"}</span> : <SingleSelectCombobox hideLabel label="Categoria" triggerClassName={SHEET_TRIGGER_CLASS} value={selectedCategoryOptionId} placeholder="Selecione uma categoria" emptyMessage="Nenhuma categoria disponível." options={categoryOptions} onChange={handleCategorySelect} renderOptionContent={(option) => <CategoryOptionContent option={option} />} disabled={disabled} />}
+                </SheetRow>
+                <SheetRow label="Beneficiário">
+                    <SingleSelectCombobox hideLabel label="Beneficiário" triggerClassName={SHEET_TRIGGER_CLASS} value={form.beneficiaryId} placeholder="Selecione um beneficiário" emptyMessage="Nenhum beneficiário encontrado." options={beneficiaryOptions} onChange={form.setBeneficiaryId} renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />} disabled={disabled} />
+                </SheetRow>
+            </SheetGroup>
+
+            <SheetGroup title={form.resolvedType === "income" ? "Para onde vai" : "De onde sai"}>
+                <SheetRow label="Carteira">{walletField}</SheetRow>
+                {form.isEditing && form.isSeriesTransaction && !form.isInstallmentEdit && !form.isInvoicePaymentEdit ? (
+                    <SheetRow label="Aplicar em">
+                        <SingleSelectCombobox disableSearch hideLabel label="Aplicar edição em" triggerClassName={SHEET_TRIGGER_CLASS} value={form.editScope} placeholder="Selecione um escopo" emptyMessage="Nenhum escopo encontrado." options={EDIT_SCOPE_OPTIONS} onChange={(value) => form.setEditScope(value === "all" || value === "this_and_next" ? value : "single")} renderOptionContent={(option) => <EditScopeOptionContent option={option} />} renderSelectedContent={(option) => <span className="truncate">{option.label}</span>} disabled={disabled} />
+                    </SheetRow>
+                ) : null}
+            </SheetGroup>
+
+
+            <SheetGroup title="Mais">
+                <SheetRow label="Tags">
+                    <MultiSelectCombobox hideLabel triggerClassName={SHEET_TRIGGER_CLASS} label="Tags" values={form.selectedTagIds} placeholder="Nenhuma tag" emptyMessage="Nenhuma tag cadastrada." options={tagOptions} onChange={form.setSelectedTagIds} renderOptionContent={(option) => <TagOptionContent option={option} />} />
+                </SheetRow>
+                {form.isSeriesEdit ? null : <TransactionDetailsRows details={details} disabled={detailsDisabled} />}
+            </SheetGroup>
+        </div>
     );
 }

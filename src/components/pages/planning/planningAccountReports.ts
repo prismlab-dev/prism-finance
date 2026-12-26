@@ -1,7 +1,7 @@
 import type { Beneficiary, CreditCard, CreditCardInvoice, LedgerEntry, ReportPeriod, Transaction, Wallet } from "../../../context/FinanceContext";
 import { addMonths, format, parse } from "date-fns";
 import { parseAppDate } from "../../../lib/localDate";
-import { buildReportsDataset, formatMonthLabel, getInvoiceMonthKey, isScopedCardPurchase, roundToCents, type MonthReport } from "./planningReportsUtils";
+import { buildReportsDataset, formatMonthLabel, getInvoiceMonthKey, getInvoicePaidDates, isScopedCardPurchase, roundToCents, type MonthReport } from "./planningReportsUtils";
 
 export interface AccountReportRow {
     id: string;
@@ -151,12 +151,13 @@ export function buildCardSummary(invoices: CreditCardInvoice[], creditCards: Cre
 export function buildUpcomingInstallments(transactions: Transaction[], invoices: CreditCardInvoice[], creditCardIds: string[], today: string): UpcomingInstallmentMonth[] {
     const selected = new Set(creditCardIds);
     const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+    const paidDates = getInvoicePaidDates(transactions, invoicesById);
     const currentMonth = today.slice(0, 7);
     const months = new Map<string, UpcomingInstallmentMonth>();
 
     transactions.forEach((transaction) => {
         if (transaction.installmentNumber === null || !isScopedCardPurchase(transaction, selected)) return;
-        const monthKey = getInvoiceMonthKey(transaction, invoicesById);
+        const monthKey = getInvoiceMonthKey(transaction, invoicesById, paidDates);
         if (monthKey <= currentMonth) return;
         const month = months.get(monthKey) ?? { monthKey, amount: 0, count: 0 };
         month.amount = roundToCents(month.amount + transaction.value);
@@ -171,9 +172,10 @@ export function getTopPurchases(transactions: Transaction[], invoices: CreditCar
     const selected = new Set(creditCardIds);
     const monthKeys = new Set(monthReports.map((report) => report.monthKey));
     const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+    const paidDates = getInvoicePaidDates(transactions, invoicesById);
 
     return transactions
-        .filter((transaction) => isScopedCardPurchase(transaction, selected) && monthKeys.has(getInvoiceMonthKey(transaction, invoicesById)))
+        .filter((transaction) => isScopedCardPurchase(transaction, selected) && monthKeys.has(getInvoiceMonthKey(transaction, invoicesById, paidDates)))
         .sort((left, right) => right.value - left.value)
         .slice(0, limit);
 }

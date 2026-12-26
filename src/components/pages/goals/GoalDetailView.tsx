@@ -265,7 +265,7 @@ export function GoalDetailView({
                 <Undo2 size={15} />
               </IconButton>
             ) : null}
-            <Button variant="success" onClick={onSave} className="flex-1">
+            <Button variant="primary" onClick={onSave} className="flex-1">
               <Plus size={14} /> Adicionar
             </Button>
           </div>

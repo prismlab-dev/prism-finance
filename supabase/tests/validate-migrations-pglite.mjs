@@ -112,6 +112,10 @@ const migrationNames = [
     "055_goal_start_month.sql",
     "056_keep_preferences_when_absent.sql",
     "057_statement_import.sql",
+    "058_pluggy_connections.sql",
+    "061_statement_import_category.sql",
+    "059_sync_error_reports.sql",
+    "060_team_repayment.sql",
 ];
 
 let legacyRecurrences;

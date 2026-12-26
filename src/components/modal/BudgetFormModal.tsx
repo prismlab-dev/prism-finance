@@ -1,21 +1,22 @@
-import { Sparkles } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { PlanningBudget, PlanningBudgetRule } from "../../context/FinanceContext";
 import { DEFAULT_BUDGET_ALERT_PERCENT, getBudgetRuleKey } from "../../context/finance/planningBudgets";
-import { useModal } from "../../context/ModalContext";
 import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../lib/currencyMask";
+import { BudgetIconField } from "../pages/budgets/BudgetIconField";
 import { BudgetRuleField } from "../pages/budgets/BudgetRuleField";
-import { type BudgetRuleLabelResolver, type BudgetRuleOptions, getBudgetDisplayName } from "../pages/budgets/budgetRuleOptions";
+import { createBudgetRuleResolver, type BudgetRuleLabelResolver, type BudgetRuleOptions, getBudgetDisplayName } from "../pages/budgets/budgetRuleOptions";
 import type { BudgetRuleSet } from "../pages/budgets/budgetRules";
-import { BudgetRulesPreviewPanel } from "../pages/budgets/BudgetRulesPreviewPanel";
+import { BudgetFormPreview } from "../pages/budgets/BudgetFormPreview";
 import type { BudgetRulesPreview } from "../pages/budgets/budgetUtils";
 import { formatReportCurrency } from "../pages/planning/planningReportFormatting";
-import { IconTextField } from "../transactions/IconTextField";
-import { ModalBody, ModalCancelButton, ModalError, ModalFooter, ModalHeader, ModalPanel, ModalPrimaryButton } from "./ModalChrome";
+import { useSaveAndContinue } from "../transactions/SaveAndContinue";
+import { SheetGroup, SheetRow } from "../transactions/TransactionSheet";
+import { ModalFooterAction } from "./ModalChrome";
 import { ModalStructure } from "./ModalStructure";
-import { Surface } from "../ui/Surface";
+import { NameInput, REGISTRY_MODAL_WIDTH, RegistryModal, type SaveMode, useRegistrySubmit } from "./RegistryModal";
 
-export type BudgetFormDraft = Pick<PlanningBudget, "name" | "include" | "exclude" | "amount" | "alertPercent">;
+export type BudgetFormDraft = Pick<PlanningBudget, "name" | "include" | "exclude" | "amount" | "alertPercent" | "icon">;
 
 interface BudgetFormModalProps {
     initialBudget?: PlanningBudget;
@@ -27,6 +28,8 @@ interface BudgetFormModalProps {
     previewRules: (rules: BudgetRuleSet) => BudgetRulesPreview;
     suggestAmount: (rules: BudgetRuleSet) => number | null;
     onSubmit: (draft: BudgetFormDraft) => Promise<void> | void;
+    /** Só na edição: pede a confirmação de exclusão. */
+    onDelete?: () => void;
 }
 
 function formatAmountInput(amount: number): string {
@@ -38,27 +41,43 @@ function withoutRule(rules: PlanningBudgetRule[], rule: PlanningBudgetRule): Pla
     return rules.filter((item) => getBudgetRuleKey(item) !== key);
 }
 
-export function BudgetFormModal({ initialBudget, ruleOptions, labelOf, monthLabel, budgetNameById, previewRules, suggestAmount, onSubmit }: BudgetFormModalProps) {
-    const { closeModal } = useModal();
+export function BudgetFormModal(props: BudgetFormModalProps) {
+    const { formKey, justSaved, markSaved } = useSaveAndContinue();
+    return (
+        <ModalStructure height="auto" width={REGISTRY_MODAL_WIDTH}>
+            <BudgetForm key={formKey} {...props} justSaved={justSaved} onSavedAndContinue={markSaved} />
+        </ModalStructure>
+    );
+}
+
+function BudgetForm({ initialBudget, ruleOptions, labelOf, monthLabel, budgetNameById, previewRules, suggestAmount, onSubmit, onDelete, justSaved, onSavedAndContinue }: BudgetFormModalProps & { justSaved: boolean; onSavedAndContinue: () => void }) {
+    const { submitting, error, setError, run } = useRegistrySubmit(onSavedAndContinue);
     const [name, setName] = useState(initialBudget?.name ?? "");
     const [include, setInclude] = useState<PlanningBudgetRule[]>(initialBudget?.include ?? []);
     const [exclude, setExclude] = useState<PlanningBudgetRule[]>(initialBudget?.exclude ?? []);
     const [amountInput, setAmountInput] = useState(initialBudget ? formatAmountInput(initialBudget.amount) : "R$ 0,00");
     const [alertPercent, setAlertPercent] = useState(initialBudget?.alertPercent ?? DEFAULT_BUDGET_ALERT_PERCENT);
-    const [error, setError] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
+
+    const [icon, setIcon] = useState(initialBudget?.icon);
 
     const rules = useMemo(() => ({ include, exclude }), [exclude, include]);
     const preview = useMemo(() => previewRules(rules), [previewRules, rules]);
     const suggestion = useMemo(() => (include.length > 0 ? suggestAmount(rules) : null), [include.length, rules, suggestAmount]);
-    const namePlaceholder = include.length > 0 ? getBudgetDisplayName({ name: "", include }, labelOf) : "Ex.: Contas da casa";
+    const { visualOf, visualOfBudget } = useMemo(() => createBudgetRuleResolver(ruleOptions), [ruleOptions]);
+    const amount = parseCurrencyDigitsToNumber(extractCurrencyDigits(amountInput));
+    const fallbackName = include.length > 0 ? getBudgetDisplayName({ name: "", include }, labelOf) : "";
 
-    const handleSubmit = async () => {
-        if (submitting) {
-            return;
-        }
+    const visual = visualOfBudget({ include, icon });
+    const missingRules = Boolean(error) && include.length === 0;
+    const missingAmount = Boolean(error) && !missingRules && amount <= 0;
+    const suggestionButton =
+        suggestion !== null ? (
+            <button type="button" onClick={() => setAmountInput(formatAmountInput(suggestion))} className="text-accent-bright transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:text-white/45 sm:hover:text-accent-bright">
+                usar média: {formatReportCurrency(suggestion)}
+            </button>
+        ) : null;
 
-        const amount = parseCurrencyDigitsToNumber(extractCurrencyDigits(amountInput));
+    const save = (mode: SaveMode = "close") => {
         if (include.length === 0) {
             setError("Adicione pelo menos uma regra de despesas que entram.");
             return;
@@ -69,115 +88,81 @@ export function BudgetFormModal({ initialBudget, ruleOptions, labelOf, monthLabe
             return;
         }
 
-        setSubmitting(true);
-        setError(null);
-
-        try {
-            await onSubmit({
-                name: name.trim(),
-                include,
-                exclude,
-                amount,
-                alertPercent,
-            });
-            closeModal();
-        } catch (submitError) {
-            setError(submitError instanceof Error ? submitError.message : "Não foi possível salvar o orçamento.");
-            setSubmitting(false);
-        }
+        void run(async () => onSubmit({ name: name.trim(), include, exclude, amount, alertPercent, icon }), mode);
     };
 
     return (
-        <ModalStructure
-            height="auto"
-            width="760px"
-            aside={
-                include.length > 0 ? (
-                    // ponytail: só cabe fora do modal a partir de 2xl (760 + 2×356px); abaixo disso a prévia fica dentro.
-                    <Surface className="hidden 2xl:block">
-                        <BudgetRulesPreviewPanel preview={preview} monthLabel={monthLabel} budgetNameById={budgetNameById} />
-                    </Surface>
+        <RegistryModal
+            title={initialBudget ? "Editando orçamento" : "Novo orçamento"}
+            error={error}
+            submitting={submitting}
+            justSaved={justSaved}
+            submitLabel={initialBudget ? "Salvar alterações" : "Criar orçamento"}
+            onSubmit={() => save()}
+            onContinue={initialBudget ? undefined : () => save("continue")}
+            footer={
+                onDelete ? (
+                    <ModalFooterAction tone="danger" onClick={onDelete} disabled={submitting}>
+                        <Trash2 size={15} /> Excluir orçamento
+                    </ModalFooterAction>
                 ) : null
             }
+            preview={
+                <BudgetFormPreview
+                    name={name.trim() || fallbackName || "Novo orçamento"}
+                    visual={visual}
+                    amount={amount}
+                    alertPercent={alertPercent}
+                    preview={include.length > 0 ? preview : null}
+                    monthLabel={monthLabel}
+                    budgetNameById={budgetNameById}
+                />
+            }
         >
-            <ModalPanel className="max-h-[90vh] text-left">
-                <ModalHeader title={initialBudget ? "Editando orçamento" : "Novo orçamento"} disabled={submitting} />
+            <NameInput label="Nome do orçamento" placeholder={fallbackName || "Ex.: Contas da casa"} value={name} onChange={setName} maxLength={60} />
 
-                <ModalBody className="flex flex-col gap-3">
-                    <section className="grid gap-4 rounded-xl border border-white/[0.1] bg-black/35 p-4 md:grid-cols-[1.1fr_1fr]">
-                        <label className="flex flex-col gap-1.5">
-                            <span className="text-sm text-white/60">Teto mensal</span>
+            <BudgetRuleField
+                include={include}
+                exclude={exclude}
+                options={ruleOptions}
+                labelOf={labelOf}
+                invalid={missingRules}
+                onAdd={(tone, rule) => (tone === "include" ? setInclude : setExclude)((current) => [...current, rule])}
+                onRemove={(tone, rule) => (tone === "include" ? setInclude : setExclude)((current) => withoutRule(current, rule))}
+            />
+
+            <div className="shrink-0">
+                <SheetGroup title="Limite">
+                    <div className={missingAmount ? "rounded-t-xl shadow-[inset_2px_0_0_#fca5a5]" : undefined}>
+                        <SheetRow label="Teto mensal" meta={missingAmount ? <span className="text-red-300">Informe o teto</span> : suggestionButton}>
                             <input
-                                className="w-full bg-transparent text-4xl font-semibold tracking-tight tabular-nums text-white outline-none placeholder:text-white/30"
+                                aria-label="Teto mensal"
+                                aria-invalid={missingAmount}
+                                className="min-h-12 w-full bg-transparent font-mono text-sm tabular-nums text-white caret-accent outline-none"
                                 inputMode="numeric"
                                 value={amountInput}
                                 onChange={(event) => setAmountInput(formatCurrencyFromDigits(extractCurrencyDigits(event.target.value)))}
+                                onFocus={(event) => event.currentTarget.select()}
                             />
-                            {suggestion !== null ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setAmountInput(formatAmountInput(suggestion))}
-                                    className="-ml-1.5 inline-flex items-center gap-1.5 self-start rounded-lg px-1.5 py-1 text-xs text-sky-200/90 transition-colors hover:bg-sky-500/10"
-                                >
-                                    <Sparkles size={12} />
-                                    Usar a média dos últimos 3 meses: {formatReportCurrency(suggestion)}
-                                </button>
-                            ) : (
-                                <span className="text-xs text-white/40">Adicione regras para ver uma sugestão de valor.</span>
-                            )}
-                        </label>
-
-                        <label className="flex flex-col justify-between gap-2">
-                            <span className="flex items-baseline justify-between gap-2 text-sm text-white/60">
-                                Avisar ao atingir
-                                <span className="text-base font-medium tabular-nums text-amber-200">{alertPercent}%</span>
-                            </span>
-                            <input
-                                type="range"
-                                min={50}
-                                max={100}
-                                step={5}
-                                value={alertPercent}
-                                onChange={(event) => setAlertPercent(Number(event.target.value))}
-                                className="w-full accent-amber-400"
-                            />
-                            <span className="flex justify-between text-[11px] tabular-nums text-white/35">
-                                <span>50%</span>
-                                <span>100%</span>
-                            </span>
-                        </label>
-                    </section>
-
-                    <div className="flex flex-col gap-1">
-                        <IconTextField ariaLabel="Nome do orçamento" value={name} onChange={setName} placeholder={namePlaceholder} maxLength={60} />
-                        <span className="pl-1 text-[11px] text-white/40">Opcional. Sem nome, usamos a primeira regra.</span>
+                        </SheetRow>
                     </div>
+                    <SheetRow label="Avisar em" meta={amount > 0 ? `${alertPercent}% · ${formatReportCurrency((amount * alertPercent) / 100)}` : `${alertPercent}%`}>
+                        <input
+                            aria-label="Avisar ao atingir"
+                            aria-valuetext={`${alertPercent}%`}
+                            type="range"
+                            min={50}
+                            max={100}
+                            step={5}
+                            value={alertPercent}
+                            onChange={(event) => setAlertPercent(Number(event.target.value))}
+                            className="block w-full accent-accent"
+                        />
+                    </SheetRow>
+                </SheetGroup>
+            </div>
 
-                    <BudgetRuleField
-                        include={include}
-                        exclude={exclude}
-                        options={ruleOptions}
-                        labelOf={labelOf}
-                        onAdd={(tone, rule) => (tone === "include" ? setInclude : setExclude)((current) => [...current, rule])}
-                        onRemove={(tone, rule) => (tone === "include" ? setInclude : setExclude)((current) => withoutRule(current, rule))}
-                    />
-
-                    {include.length > 0 ? (
-                        <div className="2xl:hidden">
-                            <BudgetRulesPreviewPanel preview={preview} monthLabel={monthLabel} budgetNameById={budgetNameById} />
-                        </div>
-                    ) : null}
-                </ModalBody>
-
-                {error ? <ModalError>{error}</ModalError> : null}
-
-                <ModalFooter>
-                    <ModalCancelButton disabled={submitting} />
-                    <ModalPrimaryButton onClick={() => void handleSubmit()} disabled={submitting}>
-                        {submitting ? "Salvando..." : initialBudget ? "Salvar alterações" : "Criar orçamento"}
-                    </ModalPrimaryButton>
-                </ModalFooter>
-            </ModalPanel>
-        </ModalStructure>
+            <BudgetIconField value={icon} ruleIconName={visualOf(include[0]).iconName} color={visual.color} onChange={setIcon} />
+        </RegistryModal>
     );
 }

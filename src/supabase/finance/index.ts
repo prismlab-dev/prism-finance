@@ -8,3 +8,4 @@ export { applySupabaseFinanceChangesPage, loadSupabaseFinanceChanges, loadSupaba
 export type { SupabaseFinanceChangesPage, SupabaseIncrementalLoadResult } from "./financeIncrementalService";
 export { importStatement, listStatementImports, previewStatementImport, undoStatementImport } from "./statementImportService";
 export { drainAttachmentDeletionQueue } from "./attachmentCleanupService";
+export { sendSyncErrorReport } from "./syncErrorReportService";

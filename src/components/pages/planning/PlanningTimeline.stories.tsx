@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Gift } from "lucide-react";
 import { useState } from "react";
 import { fn } from "storybook/test";
 import { SAMPLE_PLANNING_SUMMARY, SAMPLE_TODAY_DATE } from "../../../stories/mocks/sampleReports";
@@ -7,23 +6,18 @@ import { SAMPLE_SNAPSHOT } from "../../../stories/mocks/sampleFinance";
 import { CreditCardOptionContent } from "./CreditCardOptionContent";
 import { PlanningAlertsPanel } from "./PlanningAlertsPanel";
 import { PlanningControlGroup } from "./PlanningControlGroup";
-import { PlanningDetailsAside } from "./PlanningDetailsAside";
-import { PlanningDetailsHeader } from "./PlanningDetailsHeader";
-import { PlanningDetailsSection } from "./PlanningDetailsSection";
 import { PlanningFiltersPanel } from "./PlanningFiltersPanel";
-import { PlanningListRow } from "./PlanningListRow";
-import { PlanningMonthCard } from "./PlanningMonthCard";
+import { PlanningMonthBoard } from "./PlanningMonthBoard";
+import { PlanningMonthList } from "./PlanningMonthList";
+import { PlanningMonthSummary } from "./PlanningMonthSummary";
 import { PlanningPageHeader } from "./PlanningPageHeader";
 import { PlanningProjectionContextMenu } from "./PlanningProjectionContextMenu";
 import { PlanningSimulatorPanel } from "./PlanningSimulatorPanel";
 import { PlanningSummaryCards } from "./PlanningSummaryCards";
-import { PlanningTimelinePanel } from "./PlanningTimelinePanel";
-import { PlanningTimelineSection } from "./PlanningTimelineSection";
-import { PlanningTimelineTable } from "./PlanningTimelineTable";
+import { PlanningTable } from "./PlanningTable";
 import { PlanningTimelineToolbar, WalletOptionContent } from "./PlanningTimelineToolbar";
 import { PlanningToggleRow } from "./PlanningToggleRow";
 import { buildPlanningProjectionContextActions } from "./planningProjectionContextActions";
-import type { PlanningPanel } from "./planningTimelineTypes";
 import { usePlanningPage } from "./usePlanningPage";
 
 // Linha do tempo do planejamento. As peças com dados usam o mesmo hook da página (`usePlanningPage`) sobre os dados fictícios.
@@ -43,91 +37,56 @@ export const Cabecalho: Story = { name: "PlanningPageHeader", render: () => <Pla
 export const BarraDeFerramentas: Story = {
     name: "PlanningTimelineToolbar",
     render: () => {
-        const [compare, setCompare] = useState(false);
-        const [horizontal, setHorizontal] = useState(false);
         const [months, setMonths] = useState(9);
         const [walletIds, setWalletIds] = useState(s.wallets.map((wallet) => wallet.id));
         const [cardIds, setCardIds] = useState(s.creditCards.map((card) => card.id));
         return (
-            <PlanningTimelineToolbar compareMode={compare} horizontalMode={horizontal} timelineMonthCount={months} wallets={s.wallets} creditCards={s.creditCards}
-                selectedWalletIds={walletIds} selectedCreditCardIds={cardIds} onCompareModeChange={setCompare} onHorizontalModeChange={setHorizontal}
+            <PlanningTimelineToolbar timelineMonthCount={months} wallets={s.wallets} creditCards={s.creditCards}
+                selectedWalletIds={walletIds} selectedCreditCardIds={cardIds}
                 onSelectedWalletIdsChange={setWalletIds} onSelectedCreditCardIdsChange={setCardIds} onTimelineMonthCountChange={setMonths} />
         );
     },
 };
 
-export const LinhaDoTempo: Story = {
-    name: "PlanningTimelinePanel",
+export const MesAberto: Story = {
+    name: "PlanningMonthBoard",
+    render: () => <Harness>{(page) => <PlanningMonthBoard planning={page} />}</Harness>,
+};
+export const ListaDeMeses: Story = {
+    name: "PlanningMonthList",
     render: () => (
-        <Harness>{(page) => (
-            <div className="h-[560px]"><PlanningTimelinePanel months={page.projection.months} selectedMonthKey={page.selectedMonth?.monthKey ?? null} selectedPanel={page.selectedPanel} compareMode={false} horizontalMode={false} onSelectPanel={page.handleSelectPanel} /></div>
-        )}</Harness>
-    ),
-};
-export const LinhaDoTempoHorizontal: Story = {
-    name: "PlanningTimelinePanel — horizontal e comparação",
-    render: () => (
-        <Harness>{(page) => (
-            <div className="h-[560px]"><PlanningTimelinePanel months={page.projection.months} selectedMonthKey={page.selectedMonth?.monthKey ?? null} selectedPanel={page.selectedPanel} compareMode horizontalMode onSelectPanel={page.handleSelectPanel} /></div>
-        )}</Harness>
-    ),
-};
-export const Tabela: Story = {
-    name: "PlanningTimelineTable",
-    render: () => (
-        <Harness>{(page) => <PlanningTimelineTable months={page.projection.months} selectedMonthKey={page.selectedMonth?.monthKey ?? null} selectedPanel={page.selectedPanel} compareMode={false} onSelectPanel={page.handleSelectPanel} />}</Harness>
-    ),
-};
-export const CartaoDoMes: Story = {
-    name: "PlanningMonthCard",
-    render: () => (
-        <Harness>{(page) => page.currentMonth ? <div className="w-80"><PlanningMonthCard month={page.currentMonth} index={0} compareMode={false} isSelected selectedPanel="projections" onSelectPanel={fn()} /></div> : null}</Harness>
-    ),
-};
-export const SecaoDaLinha: Story = {
-    name: "PlanningTimelineSection",
-    render: () => <div className="w-80"><PlanningTimelineSection title="Receitas" active onSelect={fn()} countLabel="3 itens" icon={<Gift size={14} />} total={7800} totalLabel="Total" visibleItemCount={3} /></div>,
-};
-
-export const Detalhes: Story = {
-    name: "PlanningDetailsAside",
-    render: () => (
-        <Harness>{(page) => (
-            <div className="h-[640px] w-[420px]">
-                <PlanningDetailsAside selectedMonth={page.selectedMonth} fallbackMonth={page.currentMonth} selectedPanel={page.selectedPanel as PlanningPanel}
-                    wishlistSelectionByWishItemId={page.wishlistSelectionByWishItemId} onAddIncome={fn()} onDeleteExpense={fn()} onDeleteIncome={fn()} onEditExpense={fn()} onEditIncome={fn()}
-                    onEditWishlistItem={fn()} onOpenTransaction={fn()} onOpenInvoice={fn()} onMoveInvoice={fn()} onRestoreInvoiceMonth={fn()} onToggleExpense={fn()} onToggleIncome={fn()}
-                    onToggleSimulatedIncome={fn()} onToggleInheritedExpense={fn()} onToggleGoalProjection={fn()} />
-            </div>
-        )}</Harness>
-    ),
-};
-export const DetalhesCabecalho: Story = {
-    name: "PlanningDetailsHeader",
-    render: () => (
-        <Harness>{(page) => <div className="w-[420px]"><PlanningDetailsHeader title="Receitas" monthLabel={page.currentMonth?.monthLabel ?? ""} panel="income" month={page.currentMonth} onAddIncome={fn()} /></div>}</Harness>
-    ),
-};
-export const DetalhesSecao: Story = {
-    name: "PlanningDetailsSection",
-    render: () => <div className="w-80"><PlanningDetailsSection title="Despesas herdadas" tone="expense"><p className="text-sm text-white/70">Itens da seção</p></PlanningDetailsSection></div>,
-};
-export const LinhaDeLista: Story = {
-    name: "PlanningListRow",
-    render: () => (
-        <div className="w-80 space-y-1">
-            <PlanningListRow label="Salário" amount={7800} iconName="briefcase" iconTone="income" onClick={fn()} />
-            <PlanningListRow label="Aluguel" amount={-2100} iconName="house" iconTone="expense" onClick={fn()} />
-            <PlanningListRow label="Notebook (desejo)" amount={-2800} iconName={null} iconTone="wishlist" customIcon={Gift} active={false} />
+        <div className="w-[300px]">
+            <PlanningMonthList
+                selectedMonthKey="2027-01"
+                onSelect={fn()}
+                months={[
+                    { monthKey: "2026-12", name: "Dezembro", year: "2026", start: 8420, balance: 920, end: 9340 },
+                    { monthKey: "2027-01", name: "Janeiro", year: "2027", start: 9340, balance: -10574, end: -1234 },
+                    { monthKey: "2027-02", name: "Fevereiro", year: "2027", start: 1234567, balance: -1234567, end: 1234567 },
+                ]}
+            />
         </div>
     ),
 };
+export const ResumoDoMes: Story = {
+    name: "PlanningMonthSummary",
+    render: () => <PlanningMonthSummary start={3550} income={17220} outflow={20210} end={560} tables={[]} />,
+};
+export const TabelaDoMes: Story = {
+    name: "PlanningTable",
+    render: () => (
+        <Harness>{(page) => page.board?.expense ? <div className="w-80"><PlanningTable table={page.board.expense} onToggleTable={fn()} onToggleRow={fn()} onRowMenu={fn()} onAdd={fn()} /></div> : null}</Harness>
+    ),
+};
+const ROW = { canToggle: true, active: true, iconName: "shopping-cart", tone: "expense" } as const;
+
 export const LinhaComChave: Story = {
     name: "PlanningToggleRow",
     render: () => (
         <div className="w-80 space-y-1">
-            <PlanningToggleRow active amount={7800} label="Salário" iconTone="income" iconName="briefcase" toggleId="a" onToggle={fn()} />
-            <PlanningToggleRow active={false} amount={-320} label="Streaming" iconTone="expense" iconName="music" toggleId="b" onToggle={fn()} />
+            <PlanningToggleRow onToggle={fn()} row={{ ...ROW, label: "Freelance para a agência Horizonte Criativo", meta: "dia 20", amount: 2400, tone: "income", iconName: "briefcase" }} />
+            <PlanningToggleRow onToggle={fn()} row={{ ...ROW, label: "Mercado", budgetUse: { spent: 1100, cap: 2500 }, amount: 1400, color: "#fcd34d", badge: { iconName: "shopping-cart", color: "#fcd34d", count: 14, title: "14 despesas" } }} />
+            <PlanningToggleRow onToggle={fn()} row={{ ...ROW, active: false, label: "Academia", meta: "dia 8", amount: 150, badge: { iconName: "shopping-cart", color: "#93c5fd", title: "Orçamento Lazer" } }} />
         </div>
     ),
 };

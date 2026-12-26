@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { isTeamSplitEntry } from "../../../context/finance/teamExpense";
+import { TeamShareAmount } from "./TeamShareAmount";
+import { countedValue, isTeamSplitEntry } from "../../../context/finance/teamExpense";
 import { ChevronDown, ChevronsUpDown, ChevronUp, CircleSlash, Link, Repeat2, Users } from "lucide-react";
 import { type Beneficiary, type Transaction, type Wallet, useFinanceActions, useFinanceBeneficiaries, useFinanceSession, useFinanceTransactionGroups } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
@@ -412,7 +413,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                     <span className="text-xs text-white/40">
                         {transactions.length} {transactions.length === 1 ? "transação" : "transações"}
                         <span className="mx-1.5 text-white/20">|</span>
-                        <span className="font-medium text-white/75">R$ {formatCurrencyBRL(transactions.reduce((sum, transaction) => sum + transaction.value, 0))}</span>
+                        <span className="font-medium text-white/75">R$ {formatCurrencyBRL(transactions.reduce((sum, transaction) => sum + (activeTab === "transfer" ? transaction.value : countedValue(transaction)), 0))}</span>
                     </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -487,7 +488,9 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                 const seriesIndicator = resolveTransactionSeriesIndicator(transaction, group);
                                 const wallet = resolveTransactionWallet(wallets, transaction.inWallet);
                                 const destinationWallet = transaction.destinationWalletId ? resolveTransactionWallet(wallets, transaction.destinationWalletId) : null;
-                                const typeMeta = getTransactionTypeMeta(transaction.type);
+                                // Na aba de transferências, a entrada da equipe aparece como "equipe → carteira".
+                                const isRepayment = transaction.systemKind === "team_repayment" || (activeTab === "transfer" && Boolean(transaction.isTeamIncome));
+                                const typeMeta = getTransactionTypeMeta(isRepayment ? "transfer" : transaction.type);
                                 const categoryDisplay = getTransactionCategoryDisplay(transaction.category);
                                 const CategoryIcon = getCategoryIconComponent(categoryDisplay.icon, categoryDisplay.type);
                                 const categoryColor = categoryDisplay.color ?? "#9CA3AF";
@@ -579,8 +582,10 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                             ),
                                                     category: showCategory && (
                                                 <td className={DATA_CELL_MUTED_CLASS}>
-                                                    {transaction.type === "transfer" ? (
+                                                    {transaction.type === "transfer" || (isRepayment && transaction.type === "spending") ? (
                                                         <WalletTableCell wallet={wallet} />
+                                                    ) : isRepayment ? (
+                                                        <span className="truncate">{beneficiary?.name ?? "Equipe"}</span>
                                                     ) : (
                                                         <div className="flex min-w-0 max-w-full items-center gap-2">
                                                             <span
@@ -620,7 +625,9 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                             ),
                                                     beneficiary: showBeneficiary && (
                                                 <td className={DATA_CELL_MUTED_CLASS}>
-                                                    {transaction.type === "transfer" ? (
+                                                    {isRepayment && transaction.type === "income" ? (
+                                                        <WalletTableCell wallet={wallet} />
+                                                    ) : transaction.type === "transfer" ? (
                                                         destinationWallet ? (
                                                             <WalletTableCell wallet={destinationWallet} />
                                                         ) : (
@@ -644,7 +651,11 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                     value: showValue && (
                                                 <td className={`${DATA_CELL_CLASS} text-right font-semibold ${typeMeta.amountColorClass}`}>
                                                     <span className="mr-1 text-xs font-normal opacity-50">R$</span>
-                                                    {formatCurrencyBRL(transaction.value)}
+                                                    {transaction.othersShare || (transaction.ownValue !== undefined && !isRepayment && transaction.ownValue !== transaction.value) ? (
+                                                        <TeamShareAmount transaction={transaction} teamExpense={group?.teamExpense} />
+                                                    ) : (
+                                                        formatCurrencyBRL(transaction.value)
+                                                    )}
                                                 </td>
                                             ),
                                                 } satisfies Record<TableColumnKey, ReactNode>)[column]}

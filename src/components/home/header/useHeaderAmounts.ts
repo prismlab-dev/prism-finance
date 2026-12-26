@@ -1,3 +1,4 @@
+import { countedValue } from "../../../context/finance/teamExpense";
 import { format } from "date-fns";
 import { useMemo } from "react";
 import {
@@ -65,12 +66,12 @@ export function useHeaderAmounts(): HeaderAmounts {
                 }
 
                 if (transaction.type === "income" && transaction.systemKind !== "team_settlement") {
-                    acc.receitas += transaction.value;
+                    acc.receitas += countedValue(transaction);
                     return acc;
                 }
 
                 if (transaction.type === "spending" && transaction.paymentMethod !== "credit_card") {
-                    acc.despesas += transaction.value;
+                    acc.despesas += countedValue(transaction);
                 }
 
                 return acc;

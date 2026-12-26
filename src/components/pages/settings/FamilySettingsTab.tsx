@@ -199,7 +199,7 @@ export function FamilySettingsTab() {
                                     placeholder={`Família de ${userName}`}
                                     disabled={!canCreateOrJoin || isCreatingFamily}
                                 />
-                                <Button variant="success" size="lg" type="button" onClick={() => void handleCreateFamily()} disabled={!canCreateOrJoin || isCreatingFamily}>
+                                <Button variant="primary" size="lg" type="button" onClick={() => void handleCreateFamily()} disabled={!canCreateOrJoin || isCreatingFamily}>
                                     <Users size={16} aria-hidden />
                                     {isCreatingFamily ? "Criando..." : "Criar família"}
                                 </Button>
@@ -273,7 +273,7 @@ export function FamilySettingsTab() {
                         {isAdmin ? (
                             <SettingsSection title="Convites" description="Gere um código e envie para quem você quer adicionar. Cada código vale para uma pessoa.">
                                 <div className="space-y-3">
-                                    <Button variant="success" size="lg" type="button" onClick={() => void handleGenerateInvite()} disabled={isGeneratingInvite || activeMembers.length >= family.maxMembers}>
+                                    <Button variant="primary" size="lg" type="button" onClick={() => void handleGenerateInvite()} disabled={isGeneratingInvite || activeMembers.length >= family.maxMembers}>
                                         <UserPlus size={16} aria-hidden />
                                         {isGeneratingInvite ? "Gerando..." : "Gerar convite"}
                                     </Button>

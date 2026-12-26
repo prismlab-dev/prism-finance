@@ -104,7 +104,7 @@ export function SignInMethodsSection({ email, identities, loading, redirectError
                                     {pending === "unlink" ? "Desvinculando..." : "Desvincular"}
                                 </Button>
                             ) : (
-                                <Button variant="success" size="lg" type="button" onClick={() => void handleLinkGoogle()} disabled={pending !== null}>
+                                <Button variant="primary" size="lg" type="button" onClick={() => void handleLinkGoogle()} disabled={pending !== null}>
                                     {pending === "link" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : null}
                                     {pending === "link" ? "Abrindo Google..." : "Vincular Google"}
                                 </Button>

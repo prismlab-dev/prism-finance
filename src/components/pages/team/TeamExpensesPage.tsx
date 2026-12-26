@@ -19,6 +19,7 @@ import { TeamExpensesList } from "./TeamExpensesList";
 import { TeamSpendingSummary, type TeamTransactionsTab } from "./TeamSpendingSummary";
 import { TeamExpensesTableSkeleton } from "./TeamSkeletons";
 import { useTeamExpenses } from "./useTeamExpenses";
+import { Button } from "../../ui/Button";
 
 export function TeamExpensesPage({ team }: { team: TeamSummary }) {
     const { user } = useFinanceSession();
@@ -209,13 +210,13 @@ export function TeamExpensesPage({ team }: { team: TeamSummary }) {
                 <div className="flex w-full flex-col gap-2 lg:w-64 lg:shrink-0">
                     <TeamSpendingSummary entries={monthExpenses} activeTab={activeTab} onTabChange={setActiveTab} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} nameOf={nameOf} />
                     {canEdit ? (
-                        <button
-                            type="button"
+                        <Button
+                            variant="primary"
                             onClick={() => openModal(<TeamExpenseFormModal team={team} onSaved={onSaved} kind={isIncome ? "income" : "expense"} />)}
-                            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-emerald-100 transition-all hover:border-emerald-300/45 hover:bg-emerald-500/20"
+                            className="w-full"
                         >
                             <Plus size={14} /> {isIncome ? "Adicionar receita" : "Adicionar despesa"}
-                        </button>
+                        </Button>
                     ) : null}
                 </div>
             </div>

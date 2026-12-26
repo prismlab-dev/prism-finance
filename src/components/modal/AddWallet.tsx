@@ -1,22 +1,18 @@
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
-import { CircleDollarSign, ImageUp, Link2, RotateCcw, Sigma, Trash2, Wallet as WalletIcon } from "lucide-react";
+import { useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { type Wallet, useFinanceActions, useFinanceFavoriteWallet, useFinanceWallets } from "../../context/FinanceContext";
 import { useModal } from "../../context/ModalContext";
-import { extractCurrencyDigits, formatCurrencyFromDigits, formatAmountInputFromValue, parseAmountInput } from "../../lib/currencyMask";
+import { extractCurrencyDigits, formatAmountInputFromValue, formatCurrencyFromDigits, parseAmountInput } from "../../lib/currencyMask";
 import { DEFAULT_WALLET_COLOR, DEFAULT_WALLET_ICON, isDefaultWalletIcon, normalizeWalletColor, normalizeWalletIcon } from "../../lib/walletVisual";
-import { ToggleSwitch } from "../common/ToggleSwitch";
+import { ColorPicker } from "../common/ColorPicker";
 import { WalletAvatar } from "../common/WalletAvatar";
-import { ConfirmActionModal } from "./ConfirmActionModal";
-import { IconTextField } from "../transactions/IconTextField";
-import { TransactionFieldIcon } from "../transactions/TransactionFieldIcon";
-import { FIELD_ICON_CONTROL_CLASS } from "../transactions/transactionForm.constants";
-import { ModalBody, ModalCancelButton, ModalError, ModalFooter, ModalFooterAction, ModalHeader, ModalPanel, ModalPrimaryButton } from "./ModalChrome";
-import { Button } from "../ui/Button";
-import { ColorField } from "../common/ColorField";
-import { optimizeImageFile, normalizeHttpImageUrl } from "../../lib/imageUpload";
+import { useSaveAndContinue } from "../transactions/SaveAndContinue";
+import { SheetGroup, SheetRow, SheetToggleChip } from "../transactions/TransactionSheet";
+import { formatCurrencyBRL } from "../transactions/transactionView";
 import { Alert } from "../ui/Alert";
-
+import { ConfirmActionModal } from "./ConfirmActionModal";
+import { ImageRow } from "./ImageRow";
+import { ArchiveActions, NameInput, PreviewFigure, PreviewItem, RegistryModal, useRegistrySubmit } from "./RegistryModal";
 
 interface AddWalletProps {
     mode?: "create" | "edit";
@@ -24,318 +20,127 @@ interface AddWalletProps {
     initialWallet?: Wallet;
 }
 
-export function AddWallet({ mode = "create", walletId, initialWallet }: AddWalletProps) {
+export function AddWallet(props: AddWalletProps) {
+    const { formKey, justSaved, markSaved } = useSaveAndContinue();
+    return <WalletForm key={formKey} {...props} justSaved={justSaved} onSavedAndContinue={markSaved} />;
+}
+
+function WalletForm({ mode = "create", walletId, initialWallet, justSaved, onSavedAndContinue }: AddWalletProps & { justSaved: boolean; onSavedAndContinue: () => void }) {
     const wallets = useFinanceWallets();
     const favoriteWalletId = useFinanceFavoriteWallet();
     const { addWallet, deleteWallet, permanentlyDeleteWallet, setWalletActive } = useFinanceActions();
-    const { closeModal, openModal } = useModal();
+    const { openModal } = useModal();
+    const { submitting, error, run } = useRegistrySubmit(onSavedAndContinue);
+    const editing = mode === "edit" ? (initialWallet ?? wallets.find((wallet) => wallet.id === walletId) ?? null) : null;
 
-    const editingWallet = useMemo(() => {
-        if (mode !== "edit") {
-            return null;
-        }
-        if (initialWallet) {
-            return initialWallet;
-        }
-        if (!walletId) {
-            return null;
-        }
-        return wallets.find((wallet) => wallet.id === walletId) ?? null;
-    }, [initialWallet, mode, walletId, wallets]);
+    const [name, setName] = useState(editing?.name ?? "");
+    const [balanceInput, setBalanceInput] = useState(editing ? formatAmountInputFromValue(editing.initialBalance) : "");
+    const [color, setColor] = useState(normalizeWalletColor(editing?.color ?? DEFAULT_WALLET_COLOR));
+    const [image, setImage] = useState(() => {
+        const icon = editing ? normalizeWalletIcon(editing.icon) : DEFAULT_WALLET_ICON;
+        return isDefaultWalletIcon(icon) ? null : icon;
+    });
+    const [included, setIncluded] = useState(editing?.includeInMainTotals ?? true);
+    const [uploading, setUploading] = useState(false);
 
-    const [name, setName] = useState("");
-    const [initialBalanceInput, setInitialBalanceInput] = useState("");
-    const [walletColor, setWalletColor] = useState(DEFAULT_WALLET_COLOR);
-    const [customIcon, setCustomIcon] = useState<string | null>(null);
-    const [iconUrlInput, setIconUrlInput] = useState("");
-    const [includeInMainTotals, setIncludeInMainTotals] = useState(true);
-    const [uploadError, setUploadError] = useState("");
-    const [submitError, setSubmitError] = useState("");
-    const [isProcessingUpload, setIsProcessingUpload] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
-
-    useEffect(() => {
-        if (mode === "edit") {
-            if (!editingWallet) {
-                return;
-            }
-
-            const normalizedIcon = normalizeWalletIcon(editingWallet.icon);
-            const usingDefaultIcon = isDefaultWalletIcon(normalizedIcon);
-
-            setName(editingWallet.name);
-            setInitialBalanceInput(formatAmountInputFromValue(editingWallet.initialBalance));
-            setWalletColor(normalizeWalletColor(editingWallet.color));
-            setCustomIcon(usingDefaultIcon ? null : normalizedIcon);
-            setIconUrlInput(!usingDefaultIcon && /^https?:\/\//i.test(normalizedIcon) ? normalizedIcon : "");
-            setIncludeInMainTotals(editingWallet.includeInMainTotals);
-            setUploadError("");
-            setSubmitError("");
-            return;
-        }
-
-        setName("");
-        setInitialBalanceInput("");
-        setWalletColor(DEFAULT_WALLET_COLOR);
-        setCustomIcon(null);
-        setIconUrlInput("");
-        setIncludeInMainTotals(true);
-        setUploadError("");
-        setSubmitError("");
-    }, [editingWallet, mode]);
-
-    const isEditMode = mode === "edit" && Boolean(editingWallet);
-    const isFavoriteWallet = editingWallet?.id === favoriteWalletId;
-    const canSubmit = mode !== "edit" || Boolean(editingWallet);
     const normalizedName = name.trim();
-    const resolvedColor = normalizeWalletColor(walletColor);
-    const resolvedIcon = customIcon ?? DEFAULT_WALLET_ICON;
+    const icon = image ?? DEFAULT_WALLET_ICON;
+    const isFavorite = editing?.id === favoriteWalletId;
+    const isActive = editing?.isActive ?? true;
 
-    const previewWallet = useMemo<Pick<Wallet, "icon" | "name" | "color">>(
-        () => ({
-            icon: resolvedIcon,
-            name: normalizedName || "Carteira",
-            color: resolvedColor,
-        }),
-        [normalizedName, resolvedColor, resolvedIcon],
-    );
+    const initial = balanceInput.trim() ? parseAmountInput(balanceInput) : 0;
+    const balance = editing ? editing.balance + initial - editing.initialBalance : initial;
+    const total = wallets.filter((wallet) => wallet.isActive && wallet.includeInMainTotals).reduce((sum, wallet) => sum + wallet.balance, 0);
+    const nextTotal = total - (editing && isActive && editing.includeInMainTotals ? editing.balance : 0) + (isActive && included ? balance : 0);
 
-    const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file) {
-            return;
-        }
-
-        setUploadError("");
-        setSubmitError("");
-        setIsProcessingUpload(true);
-
-        try {
-            const optimized = await optimizeImageFile(file);
-            setCustomIcon(optimized);
-            setIconUrlInput("");
-        } catch (error) {
-            setUploadError(error instanceof Error ? error.message : "Falha ao processar imagem.");
-        } finally {
-            setIsProcessingUpload(false);
-        }
-    };
-
-    const applyImageUrl = () => {
-        const normalizedUrl = normalizeHttpImageUrl(iconUrlInput);
-        if (!normalizedUrl) {
-            setUploadError("Informe uma URL valida iniciando com http(s)://");
-            return;
-        }
-
-        setUploadError("");
-        setSubmitError("");
-        setCustomIcon(normalizedUrl);
-    };
-
-    const clearCustomIcon = () => {
-        setCustomIcon(null);
-        setIconUrlInput("");
-        setUploadError("");
-        setSubmitError("");
-    };
-
-    const runAction = async (action: () => Promise<boolean>) => {
-        if (submitting) {
-            return;
-        }
-
-        setSubmitting(true);
-
-        try {
-            const success = await action();
-            if (success) {
-                closeModal();
-                return;
-            }
-        } catch (error) {
-            console.error("Failed to submit wallet modal:", error);
-        }
-
-        setSubmitting(false);
-    };
-
-    const handleSubmit = () =>
-        runAction(async () => {
-            if (!canSubmit || isProcessingUpload) {
-                return false;
-            }
-
-            if (!normalizedName) {
-                setSubmitError("Informe o nome da carteira.");
-                return false;
-            }
-
-            if (!initialBalanceInput.trim()) {
-                setSubmitError("Informe o saldo inicial da carteira.");
-                return false;
-            }
-
-            const initialBalance = parseAmountInput(initialBalanceInput);
-            if (!Number.isFinite(initialBalance)) {
-                setSubmitError("Saldo inicial invalido.");
-                return false;
-            }
-
-            if (initialBalance < 0) {
-                setSubmitError("Saldo inicial nao pode ser negativo.");
-                return false;
-            }
-
-            setSubmitError("");
-
-            const targetWallet = editingWallet;
-            await addWallet({
-                id: targetWallet?.id ?? uuidv4(),
-                name: normalizedName,
-                icon: resolvedIcon,
-                type: targetWallet?.type ?? "checking",
-                balance: initialBalance,
-                initialBalance,
-                currency: targetWallet?.currency ?? "BRL",
-                color: resolvedColor,
-                isActive: targetWallet?.isActive ?? true,
-                includeInMainTotals,
-                createdAt: targetWallet?.createdAt ?? new Date().toISOString(),
-            });
-
-            return true;
+    const save = async () => {
+        if (!balanceInput.trim()) throw new Error("Informe o saldo inicial da carteira.");
+        if (!Number.isFinite(initial) || initial < 0) throw new Error("Saldo inicial inválido.");
+        await addWallet({
+            id: editing?.id ?? uuidv4(),
+            name: normalizedName,
+            icon,
+            type: editing?.type ?? "checking",
+            balance: initial,
+            initialBalance: initial,
+            currency: editing?.currency ?? "BRL",
+            color,
+            isActive,
+            includeInMainTotals: included,
+            createdAt: editing?.createdAt ?? new Date().toISOString(),
         });
+    };
 
-    const handleDelete = () =>
-        runAction(async () => {
-            if (!editingWallet || isFavoriteWallet) {
-                return false;
-            }
-
-            await deleteWallet(editingWallet.id);
-            return true;
-        });
-
-    const handleReactivate = () =>
-        runAction(async () => {
-            if (!editingWallet || editingWallet.isActive) {
-                return false;
-            }
-
-            await setWalletActive(editingWallet.id, true);
-            return true;
-        });
-
-    const openPermanentDeleteModal = () => {
-        if (!editingWallet || editingWallet.isActive || isFavoriteWallet) {
-            return;
-        }
-
+    const confirmDelete = () => {
+        if (!editing || editing.isActive || isFavorite) return;
         openModal(
             <ConfirmActionModal
                 title="Excluir carteira em definitivo?"
-                description={`A carteira "${editingWallet.name}" sera removida permanentemente.`}
+                description={`A carteira "${editing.name}" será removida permanentemente.`}
                 consequences={[
-                    "Transacoes e transferencias ligadas a esta carteira serao removidas em definitivo.",
-                    "Compras no cartao e faturas pagas serao mantidas; os pagamentos passam a constar sem carteira.",
-                    "Cartoes vinculados serao mantidos, sem carteira associada.",
+                    "Transações e transferências ligadas a esta carteira serão removidas em definitivo.",
+                    "Compras no cartão e faturas pagas serão mantidas; os pagamentos passam a constar sem carteira.",
+                    "Cartões vinculados serão mantidos, sem carteira associada.",
                 ]}
                 confirmLabel="Excluir em definitivo"
-                onConfirm={() => permanentlyDeleteWallet(editingWallet.id)}
+                onConfirm={() => permanentlyDeleteWallet(editing.id)}
             />,
         );
     };
 
     return (
-        <ModalPanel>
-            <ModalHeader title={isEditMode ? "Editando carteira" : "Nova carteira"} disabled={submitting} />
-            <form
-                className="flex min-h-0 flex-1 flex-col"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    void handleSubmit();
-                }}
-            >
-                <ModalBody className="flex flex-col gap-2">
-                    {mode === "edit" && !editingWallet && <Alert tone="warning">Carteira não encontrada.</Alert>}
-
-                    <div className="flex items-stretch gap-2">
-                        <label
-                            className={`group relative flex shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-black/35 p-2 transition-colors ${isProcessingUpload ? "cursor-wait opacity-60" : "cursor-pointer hover:border-white/[0.24]"}`}
-                            title="Enviar ícone (opcional)"
-                        >
-                            <WalletAvatar wallet={previewWallet} className="h-[72px] w-[72px] rounded-xl border border-white/[0.12]" iconSize={30} iconStrokeWidth={1.7} />
-                            <span className="absolute bottom-1.5 right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-white/[0.16] bg-surface text-white/70 group-hover:text-white">
-                                <ImageUp size={12} />
-                            </span>
-                            <input id="wallet-file-upload" type="file" accept="image/*" onChange={handleFileUpload} className="sr-only" disabled={isProcessingUpload} aria-label="Enviar ícone" />
-                        </label>
-
-                        <div className="flex min-w-0 flex-1 flex-col gap-2">
-                            <IconTextField ariaLabel="Nome da carteira" value={name} onChange={setName} placeholder="Nome da carteira. Ex.: Banco X" icon={WalletIcon} maxLength={70} />
-                            <IconTextField ariaLabel="Saldo inicial" value={initialBalanceInput} onChange={(value) => setInitialBalanceInput(formatCurrencyFromDigits(extractCurrencyDigits(value)))} placeholder="Saldo inicial" icon={CircleDollarSign} id="wallet-balance" inputMode="numeric" tabular />
-                        </div>
-                    </div>
-
-                    <IconTextField
-                        ariaLabel="URL da imagem"
-                        value={iconUrlInput}
-                        onChange={setIconUrlInput}
-                        placeholder="Ou cole a URL de uma imagem"
-                        icon={Link2}
-                        id="wallet-url-input"
-                        trailing={
-                            <>
-                                <Button variant="secondary" size="sm" className="uppercase tracking-[0.06em]" type="button" onClick={applyImageUrl} disabled={!iconUrlInput.trim()}>
-                                    Usar
-                                </Button>
-                                <Button variant="secondary" size="sm" className="uppercase tracking-[0.06em]" type="button" onClick={clearCustomIcon}>
-                                    Ícone padrão
-                                </Button>
-                            </>
-                        }
+        <RegistryModal
+            title={editing ? "Editando carteira" : "Nova carteira"}
+            error={error}
+            submitting={submitting}
+            justSaved={justSaved}
+            submitDisabled={!normalizedName || uploading || (mode === "edit" && !editing)}
+            onSubmit={() => void run(save)}
+            onContinue={mode === "edit" ? undefined : () => void run(save, "continue")}
+            footer={editing && !isFavorite ? <ArchiveActions active={editing.isActive} disabled={submitting} onToggle={() => void run(() => (editing.isActive ? deleteWallet(editing.id) : setWalletActive(editing.id, true)))} onDelete={confirmDelete} /> : null}
+            preview={
+                <>
+                    <PreviewItem
+                        mark={<WalletAvatar wallet={{ icon, name: normalizedName || "Carteira", color }} className="h-8 w-8 shrink-0 rounded-lg border border-white/10" iconSize={16} />}
+                        title={normalizedName || "Nova carteira"}
+                        sub={isActive ? "carteira" : "arquivada"}
+                        value={`R$ ${formatCurrencyBRL(balance)}`}
                     />
-
-                    <ColorField ariaLabel="Cor da carteira" value={walletColor} onChange={setWalletColor} placeholder={DEFAULT_WALLET_COLOR} />
-
-                    <div className={`${FIELD_ICON_CONTROL_CLASS} flex min-h-[50px] items-center justify-between gap-3`}>
-                        <span className="flex items-center gap-2 text-sm text-white/80">
-                            <TransactionFieldIcon icon={Sigma} />
-                            Contabilizar no saldo atual
-                        </span>
-                        <ToggleSwitch checked={includeInMainTotals} onChange={setIncludeInMainTotals} label="Contabilizar no saldo atual" />
-                    </div>
-
-                    {uploadError && <p className="pl-1 text-sm text-amber-200">{uploadError}</p>}
-                </ModalBody>
-
-                {submitError ? <ModalError>{submitError}</ModalError> : null}
-
-                <ModalFooter
-                    start={
-                        isEditMode && editingWallet && !isFavoriteWallet ? (
-                            <>
-                                <ModalFooterAction onClick={() => (editingWallet.isActive ? void handleDelete() : void handleReactivate())} disabled={submitting}>
-                                    {editingWallet.isActive ? <Trash2 size={15} /> : <RotateCcw size={15} />}
-                                    {editingWallet.isActive ? "Arquivar" : "Reativar"}
-                                </ModalFooterAction>
-                                {!editingWallet.isActive ? (
-                                    <ModalFooterAction tone="danger" onClick={openPermanentDeleteModal} disabled={submitting}>
-                                        <Trash2 size={15} /> Excluir em definitivo
-                                    </ModalFooterAction>
-                                ) : null}
-                            </>
-                        ) : null
-                    }
-                >
-                    <ModalCancelButton disabled={submitting} />
-                    <ModalPrimaryButton type="submit" disabled={!canSubmit || isProcessingUpload || submitting}>
-                        {submitting ? "Salvando..." : isEditMode ? "Salvar" : "Criar carteira"}
-                    </ModalPrimaryButton>
-                </ModalFooter>
-            </form>
-        </ModalPanel>
+                    <PreviewFigure label="Saldo total" value={`R$ ${formatCurrencyBRL(nextTotal)}`} sub={nextTotal !== total ? `era R$ ${formatCurrencyBRL(total)}` : included && isActive ? undefined : "esta carteira não entra na soma"} />
+                </>
+            }
+        >
+            {mode === "edit" && !editing ? <Alert tone="warning">Carteira não encontrada.</Alert> : null}
+            <NameInput label="Nome da carteira" value={name} onChange={setName} />
+            <div className="flex shrink-0 flex-wrap gap-2">
+                <SheetToggleChip
+                    label="Saldo atual"
+                    value={included ? "in" : "out"}
+                    onChange={(value) => setIncluded(value === "in")}
+                    options={[
+                        { value: "in", label: "Entra no saldo atual", dotClassName: "bg-emerald-400" },
+                        { value: "out", label: "Fora do saldo atual", dotClassName: "bg-white/30" },
+                    ]}
+                />
+            </div>
+            <SheetGroup title="Saldo">
+                <SheetRow label="Saldo inicial">
+                    <input
+                        aria-label="Saldo inicial"
+                        inputMode="numeric"
+                        value={balanceInput}
+                        onChange={(event) => setBalanceInput(formatCurrencyFromDigits(extractCurrencyDigits(event.target.value)))}
+                        placeholder="R$ 0,00"
+                        className="field-embedded-input h-12 w-full border-0 bg-transparent p-0 text-sm tabular-nums text-white outline-none placeholder:text-white/35"
+                    />
+                </SheetRow>
+            </SheetGroup>
+            <SheetGroup title="Aparência">
+                <SheetRow label="Cor">
+                    <ColorPicker ariaLabel="Cor da carteira" value={color} onChange={setColor} />
+                </SheetRow>
+                <ImageRow label="Ícone" image={image} emptyText="Padrão da carteira" onChange={setImage} onBusyChange={setUploading} disabled={submitting} />
+            </SheetGroup>
+        </RegistryModal>
     );
 }

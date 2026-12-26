@@ -11,6 +11,7 @@ import type {
     WishItem,
 } from "../../../context/FinanceContext";
 import { splitAmountAcrossInstallments } from "../../../context/finance/helpers";
+import { countedValue, invoiceOwnRatios } from "../../../context/finance/teamExpense";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { parseAppDate } from "../../../lib/localDate";
 import { transactionSettlementDate } from "../../../lib/transactionSettlementDate";
@@ -18,7 +19,6 @@ import {
     DEFAULT_TIMELINE_MONTHS,
     PLANNING_MAX_HORIZON_MONTHS,
     TIMELINE_MONTH_OPTIONS,
-    type BalanceTone,
     type InheritedExpenseItem,
     type MonthReality,
     type SimulatedExpenseItem,
@@ -32,6 +32,7 @@ import { firstSavingMonth, monthlyNeeded } from "../../../context/finance/goals/
 import { isIncludedStatus } from "./planningPageShared";
 import { getCurrentMonthKey, monthKeyToDate, shiftMonth } from "../../../lib/monthKey";
 import { roundToCents, capitalizeLabel } from "../../../lib/primitives";
+import { countedInheritedItems, getIgnoredTables, isSimulatedExpenseDisabled, type PlanningTableId } from "./planningTables";
 export { roundToCents } from "../../../lib/primitives";
 
 const MONTH_KEY_FORMAT = "yyyy-MM";
@@ -56,6 +57,12 @@ function getMonthOffset(fromMonthKey: string, toMonthKey: string): number | null
 }
 
 /** Mês pedido por link dentro do horizonte; antes do atual ou inválido → null, além do horizonte → último mês dele. */
+/** Mês que a lista sabe mostrar: de `pastMonths` atrás até o horizonte máximo. */
+export function clampPlanningMonthKey(monthKey: string, currentMonthKey: string, pastMonths: number): string {
+    const first = shiftMonth(currentMonthKey, -pastMonths);
+    return monthKey < first ? first : (resolvePlanningMonthKey(monthKey, currentMonthKey) ?? monthKey);
+}
+
 export function resolvePlanningMonthKey(monthKey: string, currentMonthKey: string): string | null {
     const offset = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) ? getMonthOffset(currentMonthKey, monthKey) : null;
     if (offset === null || offset < 0) return null;
@@ -119,51 +126,6 @@ function sumAmounts<T extends { amount: number }>(items: T[]): number {
     return roundToCents(items.reduce((sum, item) => sum + item.amount, 0));
 }
 
-export function getAmountClassName(tone: "income" | "expense" | "simulation", amount: number): string {
-    if (tone === "income") {
-        return amount < 0 ? "text-red-200" : "text-emerald-200";
-    }
-
-    if (tone === "expense") {
-        return "text-red-200";
-    }
-
-    return "text-orange-200";
-}
-
-export function getProjectionNetClassName(amount: number): string {
-    if (amount > 0) {
-        return "text-emerald-200";
-    }
-
-    if (amount < 0) {
-        return "text-red-200";
-    }
-
-    return "text-white/60";
-}
-
-export function getProjectionBgClassName(amount: number): string {
-        if (amount > 0) {
-        return "bg-emerald-400/10";
-    }
-
-    if (amount < 0) {
-        return "bg-red-400/10";
-    }
-
-    return "bg-white/10";
-}
-
-export function getNextTimelineMonthCount(currentCount: number): number {
-    const currentIndex = TIMELINE_MONTH_OPTIONS.findIndex((option) => option === currentCount);
-    if (currentIndex === -1) {
-        return DEFAULT_TIMELINE_MONTHS;
-    }
-
-    return TIMELINE_MONTH_OPTIONS[(currentIndex + 1) % TIMELINE_MONTH_OPTIONS.length];
-}
-
 function pushPlanningItemByMonth<T extends { monthKey: string }>(map: Map<string, T[]>, item: T) {
     const items = map.get(item.monthKey) ?? [];
     items.push(item);
@@ -179,8 +141,9 @@ function getMonthReality(params: {
     disabledInheritedExpenseIds: Set<string>;
     disabledIncomeIds: Set<string>;
     invoiceMonthOverrides: Record<string, string>;
+    ignoredTables: Set<PlanningTableId>;
 }): MonthReality {
-    const { monthKey, wallets, creditCards, creditCardInvoices, transactions, disabledInheritedExpenseIds, disabledIncomeIds, invoiceMonthOverrides } = params;
+    const { monthKey, wallets, creditCards, creditCardInvoices, transactions, disabledInheritedExpenseIds, disabledIncomeIds, invoiceMonthOverrides, ignoredTables } = params;
     const activeWalletIds = new Set(wallets.filter((wallet) => wallet.isActive).map((wallet) => wallet.id));
     const activeCardIds = new Set(creditCards.filter((card) => card.isActive).map((card) => card.id));
     const cardNameById = new Map(creditCards.map((card) => [card.id, card.name]));
@@ -189,8 +152,19 @@ function getMonthReality(params: {
     let walletSpendings = 0;
     const incomeItems: MonthReality["incomeItems"] = [];
     const inheritedItems: MonthReality["inheritedItems"] = [];
+    const internalTransferItems: MonthReality["internalTransferItems"] = [];
 
-    for (const transaction of transactions) {
+    // A fatura sai inteira; a parte dos outros volta como transferência de entrada.
+    const addTeamReimbursement = (id: string, label: string, amount: number, isExpenseDisabled: boolean) => {
+        if (amount < 0.01) return;
+        income += amount;
+        incomeItems.push({ id, source: "transfer", label, amount: roundToCents(amount), iconName: TRANSFER_ICON_NAME, isDisabled: isExpenseDisabled || disabledIncomeIds.has(id) });
+    };
+
+    for (const entry of transactions) {
+        // Só a minha parte; repasse e reembolso de equipe ficam de fora.
+        if (entry.ownValue === 0) continue;
+        const transaction = entry.ownValue === undefined ? entry : { ...entry, value: entry.ownValue };
         const cashDate = transaction.status === "paid" ? transactionSettlementDate(transaction) : parseAppDate(transaction.date);
         if (transaction.isNonCashSettlement || !isIncludedStatus(transaction.status) || !cashDate || format(cashDate, MONTH_KEY_FORMAT) !== monthKey) {
             continue;
@@ -204,6 +178,7 @@ function getMonthReality(params: {
                     source: "transaction",
                     transactionId: transaction.id,
                     label: getTransactionDisplayName(transaction),
+                    day: cashDate.getDate(),
                     amount: roundToCents(transaction.value),
                     iconName: transaction.category.icon,
                     isDisabled: disabledIncomeIds.has(`income-transaction:${transaction.id}`),
@@ -213,6 +188,20 @@ function getMonthReality(params: {
         }
 
         if (transaction.type === "transfer") {
+            if (transaction.destinationWalletId !== null && activeWalletIds.has(transaction.inWallet) && activeWalletIds.has(transaction.destinationWalletId)) {
+                internalTransferItems.push({
+                    id: `transfer-internal:${transaction.id}`,
+                    source: "transfer",
+                    transactionId: transaction.id,
+                    label: getTransactionDisplayName(transaction),
+                    day: cashDate.getDate(),
+                    amount: roundToCents(transaction.value),
+                    iconName: TRANSFER_ICON_NAME,
+                    isDisabled: false,
+                });
+                continue;
+            }
+
             if (transaction.destinationWalletId !== null && activeWalletIds.has(transaction.destinationWalletId)) {
                 income += transaction.value;
                 incomeItems.push({
@@ -220,6 +209,7 @@ function getMonthReality(params: {
                     source: "transfer",
                     transactionId: transaction.id,
                     label: getTransactionDisplayName(transaction),
+                    day: cashDate.getDate(),
                     amount: roundToCents(transaction.value),
                     iconName: TRANSFER_ICON_NAME,
                     isDisabled: disabledIncomeIds.has(`income-transfer:${transaction.id}`),
@@ -233,6 +223,7 @@ function getMonthReality(params: {
                     source: "transfer",
                     transactionId: transaction.id,
                     label: getTransactionDisplayName(transaction),
+                    day: cashDate.getDate(),
                     amount: roundToCents(transaction.value),
                     iconName: TRANSFER_ICON_NAME,
                     isDisabled: disabledInheritedExpenseIds.has(`transfer:${transaction.id}`),
@@ -248,14 +239,19 @@ function getMonthReality(params: {
                 source: "transaction",
                 transactionId: transaction.id,
                 label: getTransactionDisplayName(transaction),
+                day: cashDate.getDate(),
                 amount: roundToCents(transaction.value),
                 iconName: transaction.category.icon,
                 isDisabled: disabledInheritedExpenseIds.has(`transaction:${transaction.id}`),
             });
+            if (transaction.paymentForInvoiceId) {
+                addTeamReimbursement(`income-team:${transaction.id}`, `Reembolso da equipe (${getTransactionDisplayName(transaction)})`, transaction.othersShare ?? 0, ignoredTables.has("expense") || disabledInheritedExpenseIds.has(`transaction:${transaction.id}`));
+            }
         }
     }
 
     let invoiceSpendings = 0;
+    const ownRatios = invoiceOwnRatios(transactions);
     const movedInvoiceItems: InheritedExpenseItem[] = [];
     for (const invoice of creditCardInvoices) {
         const dueMonthKey = getMonthKeyFromDateValue(invoice.dueDate);
@@ -287,11 +283,13 @@ function getMonthReality(params: {
         }
 
         invoiceSpendings += openAmount;
+        addTeamReimbursement(`income-team:${invoice.id}`, `Reembolso da equipe (${cardLabel})`, Math.max(0, invoice.totalAmount - invoice.paidAmount) * (1 - (ownRatios.get(invoice.id) ?? 1)), ignoredTables.has("invoice") || disabledInheritedExpenseIds.has(`invoice:${invoice.id}`));
         inheritedItems.push({
             id: `invoice:${invoice.id}`,
             source: "invoice",
             invoiceId: invoice.id,
             dueMonthKey,
+            day: parseAppDate(invoice.dueDate)?.getDate(),
             label: `${cardLabel}${chargeMonthKey !== dueMonthKey ? ` (de ${formatMonthLabel(dueMonthKey, "MMM/yy")})` : ""}`,
             amount: openAmount,
             iconName: null,
@@ -308,14 +306,14 @@ function getMonthReality(params: {
     });
 
     const inheritedExpenses = roundToCents(walletSpendings + invoiceSpendings);
-    const disabledIncome = roundToCents(incomeItems.filter((item) => item.isDisabled).reduce((sum, item) => sum + item.amount, 0));
-    const disabledInheritedExpenses = roundToCents(inheritedItems.filter((item) => item.isDisabled).reduce((sum, item) => sum + item.amount, 0));
+    const countedIncomeItems = incomeItems.filter((item) => !item.isDisabled && !ignoredTables.has(item.source === "transfer" ? "transfers" : "income"));
+    const disabledInheritedExpenses = sumAmounts(countedInheritedItems(inheritedItems, ignoredTables).filter((item) => item.isDisabled));
 
     return {
         originalIncome: roundToCents(income),
-        activeIncome: roundToCents(income - disabledIncome),
+        activeIncome: sumAmounts(countedIncomeItems),
         originalIncomeCount: incomeItems.length,
-        activeIncomeCount: incomeItems.filter((item) => !item.isDisabled).length,
+        activeIncomeCount: countedIncomeItems.length,
         incomeItems,
         walletSpendings: roundToCents(walletSpendings),
         invoiceSpendings: roundToCents(invoiceSpendings),
@@ -323,20 +321,9 @@ function getMonthReality(params: {
         activeInheritedExpenses: roundToCents(inheritedExpenses - disabledInheritedExpenses),
         disabledInheritedExpenses,
         inheritedItems,
+        internalTransferItems,
         movedInvoiceItems,
     };
-}
-
-export function getBalanceTone(value: number, income: number): BalanceTone {
-    if (value < 0) {
-        return "negative";
-    }
-
-    if (value <= Math.max(300, income * 0.1)) {
-        return "tight";
-    }
-
-    return "positive";
 }
 
 export function buildTimelineProjection(params: {
@@ -410,6 +397,7 @@ export function buildTimelineProjection(params: {
             }
 
             const openingMonthBalance = currentAccumulated;
+            const ignoredTables = getIgnoredTables(params.planning.ignoredPlanningTables ?? [], monthKey);
             const reality = getMonthReality({
                 monthKey,
                 wallets: params.wallets,
@@ -419,15 +407,16 @@ export function buildTimelineProjection(params: {
                 disabledInheritedExpenseIds,
                 disabledIncomeIds,
                 invoiceMonthOverrides: params.planning.invoiceMonthOverrides ?? {},
+                ignoredTables,
             });
             const simulatedExpenseItems: SimulatedExpenseItem[] = (simulatedExpensesByMonth.get(monthKey) ?? []).map((expense) => ({
                 ...expense,
-                isDisabled: disabledSimulatedExpenseIds.has(expense.id),
+                isDisabled: isSimulatedExpenseDisabled(disabledSimulatedExpenseIds, expense.id, monthKey),
             }));
             const goalItems = goalItemsByMonth.get(monthKey) ?? [];
             const budgetExpenseItems = (params.budgetItemsByMonth?.get(monthKey) ?? []).map((item) => ({
                 ...item,
-                amount: remainingBudgetAmount(item.amount, params.budgetSpendingByMonth?.get(monthKey)?.get(item.budgetId) ?? [], reality.inheritedItems),
+                amount: remainingBudgetAmount(item.amount, params.budgetSpendingByMonth?.get(monthKey)?.get(item.budgetId) ?? [], countedInheritedItems(reality.inheritedItems, ignoredTables)),
             }));
             const simulatedIncomeItems: SimulatedIncomeItem[] = (simulatedIncomesByMonth.get(monthKey) ?? []).map((income) => ({
                 id: income.id,
@@ -454,8 +443,13 @@ export function buildTimelineProjection(params: {
                 }
             }
 
-            const simulatedIncome = roundToCents(sumAmounts(simulatedIncomeItems.filter((item) => !item.isDisabled)));
-            const simulatedExpenses = roundToCents(sumAmounts(simulatedExpenseItems.filter((item) => !item.isDisabled)) + sumAmounts(goalItems.filter((item) => !item.isDisabled)) + sumAmounts(budgetExpenseItems));
+            const countsSimulations = !ignoredTables.has("simulations");
+            const simulatedIncome = countsSimulations ? sumAmounts(simulatedIncomeItems.filter((item) => !item.isDisabled)) : 0;
+            const simulatedExpenses = roundToCents(
+                (countsSimulations ? sumAmounts(simulatedExpenseItems.filter((item) => !item.isDisabled)) : 0) +
+                    (ignoredTables.has("goals") ? 0 : sumAmounts(goalItems.filter((item) => !item.isDisabled))) +
+                    (ignoredTables.has("budgets") ? 0 : sumAmounts(budgetExpenseItems)),
+            );
             const currentIncome = roundToCents(reality.activeIncome + simulatedIncome);
             const originalMonthBalance = roundToCents(reality.originalIncome - reality.inheritedExpenses);
             const currentMonthBalance = roundToCents(currentIncome - reality.activeInheritedExpenses - simulatedExpenses);
@@ -465,6 +459,7 @@ export function buildTimelineProjection(params: {
 
             return {
                 ...reality,
+                ignoredTables,
                 monthKey,
                 monthLabel: formatMonthLabel(monthKey),
                 shortMonthLabel: formatMonthLabel(monthKey, "MMMM"),
@@ -549,12 +544,17 @@ export function buildGoalProjectionItems(params: {
  * Planejamento (a própria despesa, ou a fatura do cartão em que ela caiu). Nunca negativo.
  */
 export function remainingBudgetAmount(cap: number, spending: Transaction[], inheritedItems: InheritedExpenseItem[]): number {
+    return roundToCents(Math.max(0, cap - countedBudgetSpent(spending, inheritedItems)));
+}
+
+/** Quanto do orçamento já está na conta do mês por outras linhas do Planejamento. */
+export function countedBudgetSpent(spending: Transaction[], inheritedItems: InheritedExpenseItem[]): number {
     const activeTransactionIds = new Set(inheritedItems.filter((item) => !item.isDisabled && item.transactionId).map((item) => item.transactionId));
     const activeInvoiceIds = new Set(inheritedItems.filter((item) => !item.isDisabled && item.invoiceId).map((item) => item.invoiceId));
     const spent = spending
         .filter((transaction) => activeTransactionIds.has(transaction.id) || (!!transaction.invoiceId && activeInvoiceIds.has(transaction.invoiceId)))
-        .reduce((sum, transaction) => sum + transaction.value, 0);
-    return roundToCents(Math.max(0, cap - spent));
+        .reduce((sum, transaction) => sum + countedValue(transaction), 0);
+    return roundToCents(spent);
 }
 
 /** Metas que o Planejamento considera: ativas e não concluídas. */
@@ -572,6 +572,7 @@ export function mergePlanningUpdate(planning: PlanningState, update: Partial<Pla
         disabledIncomeIds: update.disabledIncomeIds ?? planning.disabledIncomeIds ?? [],
         disabledSimulatedExpenseIds: update.disabledSimulatedExpenseIds ?? planning.disabledSimulatedExpenseIds ?? [],
         disabledSimulatedIncomeIds: update.disabledSimulatedIncomeIds ?? planning.disabledSimulatedIncomeIds ?? [],
+        ignoredPlanningTables: update.ignoredPlanningTables ?? planning.ignoredPlanningTables ?? [],
         toggledGoalProjectionIds: update.toggledGoalProjectionIds ?? planning.toggledGoalProjectionIds ?? [],
         simulatedBudgetMonths: update.simulatedBudgetMonths ?? planning.simulatedBudgetMonths ?? [],
         invoiceMonthOverrides: update.invoiceMonthOverrides ?? planning.invoiceMonthOverrides ?? {},

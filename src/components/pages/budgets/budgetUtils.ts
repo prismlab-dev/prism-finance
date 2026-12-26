@@ -1,3 +1,4 @@
+import { countedValue } from "../../../context/finance/teamExpense";
 import type { Category, CreditCardInvoice, PlanningBudget, Transaction, TransactionGroup } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue, parseCreditCardInvoiceId } from "../../../context/financeTypes";
 import { shiftMonth } from "../statement/statementPageShared";
@@ -75,6 +76,8 @@ export interface BudgetsOverview {
     income: number;
     exceededCount: number;
     attentionCount: number;
+    /** Cada despesa distinta do mês; `alsoInBudgetIds` traz todos os orçamentos em que ela entra. */
+    monthEntries: BudgetTransactionEntry[];
 }
 
 export interface BudgetComputationInput {
@@ -92,7 +95,7 @@ export interface BudgetComputationInput {
 const STATUS_SEVERITY: Record<BudgetStatus, number> = { exceeded: 3, at_risk: 2, warning: 1, ok: 0 };
 
 function sumValues(transactions: Transaction[]): number {
-    return roundToCents(transactions.reduce((sum, transaction) => sum + transaction.value, 0));
+    return roundToCents(transactions.reduce((sum, transaction) => sum + countedValue(transaction), 0));
 }
 
 export function isBudgetSpending(transaction: Transaction): boolean {
@@ -140,7 +143,7 @@ function getDaysLeftInMonth(monthKey: string, today: string): number | null {
     return lastDay - Number(today.slice(8, 10)) + 1;
 }
 
-function resolveStatus(spent: number, projected: number, budget: PlanningBudget): BudgetStatus {
+export function resolveStatus(spent: number, projected: number, budget: Pick<PlanningBudget, "amount" | "alertPercent">): BudgetStatus {
     if (spent > budget.amount) return "exceeded";
     if (projected > budget.amount) return "at_risk";
     const spentCents = Math.round(spent * 100);
@@ -217,6 +220,7 @@ export function buildBudgetsOverview({ budgets, categories, groups, transactions
     const isPosted = (transaction: Transaction) => !isForecast(transaction, invoices);
 
     return {
+        monthEntries: toMonthEntries(monthSpending, monthKey, invoices, (transaction) => budgetIdsByTransactionId.get(transaction.id) ?? []),
         progresses,
         budgeted: roundToCents(budgets.reduce((sum, budget) => sum + budget.amount, 0)),
         spent: sumValues(monthSpending.filter((transaction) => isBudgeted(transaction) && isPosted(transaction))),

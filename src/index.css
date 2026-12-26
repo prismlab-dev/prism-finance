@@ -14,11 +14,16 @@
     --color-raised: #161618;
 
     /* Destaque do Silus (direção "Assinatura"): marca, CTA principal, ícone do item ativo, switch, foco e seleção.
-       accent = preenchimento, accent-bright = texto/ícone teal pequeno, accent-deep = hover/pressionado, accent-fg = texto sobre o destaque. */
+       accent = preenchimento, accent-bright = texto/ícone teal pequeno, accent-deep = hover/pressionado, accent-fg = texto sobre o destaque.
+       primary = botão principal (Gelo): claro nos temas escuros, grafite nos claros. */
     --color-accent: #3dd6c3;
     --color-accent-bright: #7eeadb;
     --color-accent-deep: #1f9f90;
     --color-accent-fg: #04211d;
+    --color-primary: #e4e7ec;
+    --color-primary-hover: #f1f3f6;
+    --color-primary-active: #cfd4db;
+    --color-primary-fg: #0f1115;
 }
 
 ::selection {
@@ -386,4 +391,9 @@ body::-webkit-scrollbar-thumb {
 @keyframes fade-out {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+
+@keyframes proof-upload {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
 }
