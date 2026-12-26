@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { fixtureCard, fixtureSnapshot } from "../context/finance/financeTestFixtures";
+import { createTransactionSnapshot } from "../context/finance/transactionCreation/createTransactionSnapshot";
 import { buildPluggyDrafts, extractPluggyItemIds, pluggyBankName, suggestPluggyTarget, toPluggyStatementRows, type PluggyAccount, type PluggyTransaction } from "./pluggyImport";
 
 const bank: PluggyAccount = { id: "a", type: "BANK", name: "Conta", number: "1", balance: 0 };
@@ -19,6 +21,13 @@ describe("buildPluggyDrafts", () => {
     it("no cartão importa só compras", () => {
         const drafts = buildPluggyDrafts(card, [item("a", { amount: 50, status: "PENDING" }), item("pagamento", { type: "CREDIT", amount: -50 })], "c1", new Set());
         expect(drafts).toMatchObject([{ id: "a", value: -50, paymentMethod: "credit_card", creditCardId: "c1" }]);
+    });
+
+    it("a compra de cartão passa pela criação do app e entra na fatura", () => {
+        const [draft] = buildPluggyDrafts(card, [item("a", { amount: 50 })], fixtureCard.id, new Set());
+        const created = createTransactionSnapshot(fixtureSnapshot([], []), draft, { userId: "u" });
+        expect(created.transactions[0]).toMatchObject({ status: "pending", commitment: "posted" });
+        expect(created.creditCardInvoices[0].totalAmount).toBe(50);
     });
 });
 
