@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useFinance } from "../../../../context/FinanceContext";
 import { getLocalDateFromOffset } from "../../../../lib/localDate";
 import { buildPluggyDrafts, type PluggyAccount } from "../../../../lib/pluggyImport";
-import { findExistingOnCard, suggestCategoryId } from "../../../../lib/pluggyReview";
+import { findExistingOnCard, isInPaidInvoice, suggestCategoryId } from "../../../../lib/pluggyReview";
 import { loadPluggyTransactions } from "../../../../supabase/finance/pluggyService";
 import { SettingsFeedback } from "../SettingsSection";
 import { CategorySelect } from "./CategorySelect";
@@ -20,13 +20,13 @@ interface CardReviewProps {
 }
 
 export function CardReview({ account, cardId, from, header, onImported }: CardReviewProps) {
-    const { finance, transactions, categories, addTransaction } = useFinance();
+    const { finance, transactions, categories, creditCards, creditCardInvoices, addTransaction } = useFinance();
     const [drafts, setDrafts] = useState<Draft[] | null>(null);
     const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
     const [matches, setMatches] = useState<ReadonlyMap<string, string>>(new Map());
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(false);
-    const [received, setReceived] = useState({ total: 0, credits: 0, imported: 0 });
+    const [received, setReceived] = useState({ total: 0, credits: 0, imported: 0, paid: 0 });
     const [feedback, setFeedback] = useState<{ type: "error" | "success"; message: string } | null>(null);
     const selected = done ? [] : (drafts?.filter((draft) => !skipped.has(draft.id!)) ?? []);
 
@@ -37,7 +37,10 @@ export function CardReview({ account, cardId, from, header, onImported }: CardRe
         loadPluggyTransactions(account.id, from)
             .then((items) => {
                 const existingIds = new Set(finance?.transactions.map((item) => item.id));
-                const found = buildPluggyDrafts(account, items, cardId, existingIds).map((draft) => ({
+                const card = creditCards.find((item) => item.id === cardId);
+                const fresh = buildPluggyDrafts(account, items, cardId, existingIds);
+                const open = fresh.filter((draft) => !card || !isInPaidInvoice(draft.date!, card, creditCardInvoices));
+                const found = open.map((draft) => ({
                     ...draft,
                     categoryId: suggestCategoryId({ date: draft.date!, amount: draft.value!, description: draft.description! }, transactions, categories) || null,
                 }));
@@ -46,6 +49,7 @@ export function CardReview({ account, cardId, from, header, onImported }: CardRe
                     total: items.length,
                     credits: items.filter((item) => item.type === "CREDIT").length,
                     imported: items.filter((item) => existingIds.has(item.id)).length,
+                    paid: fresh.length - open.length,
                 });
                 const same = findExistingOnCard(found.map((draft, index) => ({ index, date: draft.date!, amount: draft.value!, description: draft.description! })), transactions, cardId);
                 const described = new Map([...same].map(([index, item]) => [found[index].id!, `parece com "${item.description}", de ${item.date.split("-").reverse().join("/")}`]));
@@ -105,7 +109,7 @@ export function CardReview({ account, cardId, from, header, onImported }: CardRe
             summary={
                 <>
                     <Note label="Entram" lines={[selected.length > 0 && `${selected.length} compras`]} />
-                    <Note label="Ficam de fora" lines={[!done && matches.size > 0 && `${matches.size} já lançadas`]} />
+                    <Note label="Ficam de fora" lines={[!done && matches.size > 0 && `${matches.size} já lançadas`, !done && received.paid > 0 && `${received.paid} de fatura já paga`]} />
                 </>
             }
         >
@@ -114,7 +118,7 @@ export function CardReview({ account, cardId, from, header, onImported }: CardRe
             {drafts && drafts.length < 1 ? <p className="text-sm text-white/60">
                     {received.total === 0
                         ? `O banco não mandou nenhum lançamento desde ${from.split("-").reverse().join("/")}. Tente uma data mais antiga.`
-                        : `Nenhuma compra nova: o banco mandou ${received.total} lançamentos, sendo ${received.credits} pagamentos ou estornos e ${received.imported} já importados.`}
+                        : `Nenhuma compra nova: o banco mandou ${received.total} lançamentos, sendo ${received.credits} pagamentos ou estornos e ${received.imported} já importados${received.paid > 0 ? ` e ${received.paid} compras de fatura já paga (reverta o pagamento para incluir)` : ""}.`}
                 </p> : null}
             {drafts && !done
                 ? [

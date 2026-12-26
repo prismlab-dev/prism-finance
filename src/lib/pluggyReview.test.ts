@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Category, Transaction } from "../context/FinanceContext";
-import { findExisting, findExistingOnCard, findPlanned, findTeamMember, suggestCategoryId } from "./pluggyReview";
+import type { Category, CreditCard, CreditCardInvoice, Transaction } from "../context/FinanceContext";
+import { findExisting, findExistingOnCard, findPlanned, findTeamMember, isInPaidInvoice, suggestCategoryId } from "./pluggyReview";
 
 const category = (id: string, name: string) => ({ id, name, type: "expense", isActive: true }) as Category;
 const transaction = (over: Partial<Transaction>) =>
@@ -35,5 +35,15 @@ describe("conferência do Open Finance", () => {
         expect(findPlanned([row], [planned], "w").get(0)?.id).toBe("p");
         expect(findPlanned([row], [{ ...planned, description: "Aluguel" }], "w").size).toBe(0);
         expect(findPlanned([row], [{ ...planned, status: "paid" }], "w").size).toBe(0);
+    });
+});
+
+describe("isInPaidInvoice", () => {
+    const card = { id: "card", closingDay: 1, dueDay: 7 } as CreditCard;
+    const invoices = [{ creditCardId: "card", cycleKey: "2026-12", paidAmount: 10 }] as CreditCardInvoice[];
+
+    it("barra só a compra do ciclo que já tem pagamento", () => {
+        expect(isInPaidInvoice("2026-11-15", card, invoices)).toBe(true);
+        expect(isInPaidInvoice("2026-12-15", card, invoices)).toBe(false);
     });
 });
