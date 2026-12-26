@@ -37,8 +37,10 @@ export function MobileStatement() {
         const initial = favoriteCardId && cards.some((card) => card.id === favoriteCardId) ? favoriteCardId : (cards.find((card) => card.isActive) ?? cards[0])?.id;
         return initial ? [initial] : [];
     });
-    // Empty selection means every active card.
-    const selectedCards = useMemo(() => (cardIds.length > 0 ? cards.filter((card) => cardIds.includes(card.id)) : cards), [cards, cardIds]);
+    const selectedCards = useMemo(() => {
+        const matchingCards = cards.filter((card) => cardIds.includes(card.id));
+        return matchingCards.length > 0 ? matchingCards : cards;
+    }, [cards, cardIds]);
     const cardById = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
     const card = selectedCards[0] ?? null;
 
@@ -95,7 +97,7 @@ export function MobileStatement() {
     const payableInvoice = action.payableInvoice;
     const payableCard = action.payableCreditCard;
 
-    if (!card) {
+    if (cards.length === 0) {
         return <p className="py-16 text-center text-sm text-neutral-500">Cadastre um cartão de crédito em Cadastros para ver suas faturas.</p>;
     }
 

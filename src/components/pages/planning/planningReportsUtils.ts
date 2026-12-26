@@ -1,8 +1,14 @@
-import { addMonths, format, isValid, parse, startOfMonth } from "date-fns";
+import { format, getDaysInMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import type { Beneficiary, CreditCardInvoice, ReportPeriod, Tag, Transaction } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { getTransactionCategoryDisplay } from "../../../lib/transactionCategory";
+import { formatLocalDateInput } from "../../../lib/localDate";
+import { transactionSettlementDate } from "../../../lib/transactionSettlementDate";
+import { isIncludedStatus } from "./planningPageShared";
+import { getCurrentMonthKey, monthKeyToDate, parseMonthKey, shiftMonth } from "../../../lib/monthKey";
+import { roundToCents } from "../../../lib/primitives";
+export { roundToCents } from "../../../lib/primitives";
 
 export type { ReportPeriod } from "../../../context/FinanceContext";
 
@@ -13,12 +19,14 @@ export interface MonthReport {
     income: number;
     spending: number;
     walletSpending: number;
-    /** Compras de cartões selecionados, no mês da fatura. */
+    /** Compras de cartões selecionados, no mês em que a fatura foi paga (ou vence). */
     cardSpending: number;
     /** Pagamentos de fatura de cartões fora da seleção. */
     invoiceSpending: number;
     net: number;
     transactionCount: number;
+    /** Os mesmos valores do mês, por dia (índice 0 = dia 1); `invoice` é a parte de `spending` paga em fatura. */
+    daily: { income: number[]; spending: number[]; invoice: number[] };
 }
 
 export interface CategoryReport {
@@ -113,38 +121,15 @@ export interface ReportScope {
     creditCardIds: string[];
 }
 
-const MONTH_KEY_FORMAT = "yyyy-MM";
 const CATEGORY_FALLBACK_COLOR = "#737373";
 
-export function roundToCents(value: number): number {
-    return Math.round(value * 100) / 100;
-}
-
-function parseMonthKey(monthKey: string): Date | null {
-    const parsedDate = parse(monthKey.trim(), MONTH_KEY_FORMAT, new Date());
-    return isValid(parsedDate) ? startOfMonth(parsedDate) : null;
-}
-
-function getCurrentMonthKey(referenceDate = new Date()): string {
-    return format(startOfMonth(referenceDate), MONTH_KEY_FORMAT);
-}
-
-function shiftMonth(monthKey: string, offset: number): string {
-    const parsedMonth = parseMonthKey(monthKey);
-    return format(addMonths(parsedMonth ?? startOfMonth(new Date()), offset), MONTH_KEY_FORMAT);
-}
-
 export function formatMonthLabel(monthKey: string, pattern = "MMM/yy"): string {
-    const parsedMonth = parseMonthKey(monthKey);
+    const parsedMonth = monthKeyToDate(monthKey);
     if (!parsedMonth) {
         return monthKey;
     }
 
     return format(parsedMonth, pattern, { locale: ptBR }).replace(".", "");
-}
-
-function isIncludedStatus(status: Transaction["status"]): boolean {
-    return status === "paid" || status === "pending";
 }
 
 function isIncludedType(transaction: Transaction): boolean {
@@ -160,7 +145,7 @@ function isWalletSpendingTransaction(transaction: Transaction): boolean {
 }
 
 function isIncomeTransaction(transaction: Transaction): boolean {
-    return isIncludedTransaction(transaction) && transaction.type === "income";
+    return isIncludedTransaction(transaction) && transaction.type === "income" && transaction.systemKind !== "team_settlement";
 }
 
 function isInvoicePaymentTransaction(transaction: Transaction): boolean {
@@ -178,18 +163,35 @@ function buildMonthReports(period: ReportPeriod): MonthReport[] {
         monthKeys.push(monthKey);
     }
 
-    return monthKeys.map((monthKey) => ({
-        monthKey,
-        label: formatMonthLabel(monthKey, "MMMM 'de' yyyy"),
-        shortLabel: formatMonthLabel(monthKey),
-        income: 0,
-        spending: 0,
-        walletSpending: 0,
-        cardSpending: 0,
-        invoiceSpending: 0,
-        net: 0,
-        transactionCount: 0,
-    }));
+    return monthKeys.map((monthKey) => {
+        const days = getDaysInMonth(monthKeyToDate(monthKey) ?? new Date());
+        return {
+            monthKey,
+            label: formatMonthLabel(monthKey, "MMMM 'de' yyyy"),
+            shortLabel: formatMonthLabel(monthKey),
+            income: 0,
+            spending: 0,
+            walletSpending: 0,
+            cardSpending: 0,
+            invoiceSpending: 0,
+            net: 0,
+            transactionCount: 0,
+            daily: { income: Array<number>(days).fill(0), spending: Array<number>(days).fill(0), invoice: Array<number>(days).fill(0) },
+        };
+    });
+}
+
+/** Dia do mês do relatório; data anterior ao mês entra no dia 1, posterior no último. */
+function getReportDayIndex(transaction: Transaction, report: MonthReport): number {
+    const transactionMonthKey = getMonthKeyFromDateValue(transaction.date);
+    if (transactionMonthKey < report.monthKey) return 0;
+    const lastIndex = report.daily.income.length - 1;
+    if (transactionMonthKey > report.monthKey) return lastIndex;
+    return Math.min(lastIndex, Math.max(0, Number(transaction.date.slice(8, 10)) - 1));
+}
+
+function addToDay(series: number[], index: number, value: number) {
+    series[index] = roundToCents(series[index] + value);
 }
 
 function ensureCategoryAccumulator(map: Map<string, CategoryAccumulator>, transaction: Transaction): CategoryAccumulator {
@@ -364,8 +366,24 @@ function getInvoicePaymentCardId(transaction: Transaction, invoicesById: Map<str
     return transaction.invoicePaymentMeta?.creditCardId ?? (invoiceId ? invoicesById.get(invoiceId)?.creditCardId ?? null : null);
 }
 
-export function getInvoiceMonthKey(transaction: Transaction, invoicesById: Map<string, CreditCardInvoice>): string {
-    return (transaction.invoiceId ? invoicesById.get(transaction.invoiceId)?.cycleKey : undefined) ?? getMonthKeyFromDateValue(transaction.date);
+/** Dia do último pagamento em dinheiro de cada fatura quitada. */
+export function getInvoicePaidDates(transactions: Transaction[], invoicesById: Map<string, CreditCardInvoice>): Map<string, string> {
+    const paidDates = new Map<string, string>();
+    transactions.forEach((transaction) => {
+        if (!isInvoicePaymentTransaction(transaction)) return;
+        const invoice = invoicesById.get(transaction.paymentForInvoiceId ?? transaction.invoicePaymentMeta?.invoiceId ?? "");
+        const settledAt = transactionSettlementDate(transaction);
+        if (!invoice || !settledAt || invoice.paidAmount < invoice.totalAmount) return;
+        const paidDate = formatLocalDateInput(settledAt);
+        if (paidDate > (paidDates.get(invoice.id) ?? "")) paidDates.set(invoice.id, paidDate);
+    });
+    return paidDates;
+}
+
+/** Mês em que a compra pesa: o do pagamento da fatura quitada; sem isso, o do vencimento. */
+export function getInvoiceMonthKey(transaction: Transaction, invoicesById: Map<string, CreditCardInvoice>, paidDates: Map<string, string>): string {
+    const invoiceId = transaction.invoiceId ?? "";
+    return paidDates.get(invoiceId)?.slice(0, 7) ?? invoicesById.get(invoiceId)?.cycleKey ?? getMonthKeyFromDateValue(transaction.date);
 }
 
 export function isScopedCardPurchase(transaction: Transaction, creditCardIds: Set<string>): boolean {
@@ -373,7 +391,7 @@ export function isScopedCardPurchase(transaction: Transaction, creditCardIds: Se
 }
 
 /**
- * Relatório restrito às contas selecionadas. Compras de cartão entram no mês da fatura;
+ * Relatório restrito às contas selecionadas. Compras de cartão entram no mês do pagamento da fatura (ou do vencimento, se não quitada);
  * o pagamento de fatura de um cartão também selecionado é movimento interno e não conta.
  */
 export function buildReportsDataset(
@@ -389,6 +407,7 @@ export function buildReportsDataset(
     const walletIds = new Set(scope.walletIds);
     const creditCardIds = new Set(scope.creditCardIds);
     const invoicesById = new Map(creditCardInvoices.map((invoice) => [invoice.id, invoice]));
+    const paidDates = getInvoicePaidDates(transactions, invoicesById);
     const beneficiariesById = new Map(beneficiaries.map((beneficiary) => [beneficiary.id, beneficiary]));
     const spendingCategories = new Map<string, CategoryAccumulator>();
     const incomeCategories = new Map<string, CategoryAccumulator>();
@@ -399,6 +418,9 @@ export function buildReportsDataset(
 
     const addSpending = (transaction: Transaction, report: MonthReport, method: "wallet" | "card" | "invoice") => {
         report.spending = roundToCents(report.spending + transaction.value);
+        const day = getReportDayIndex(transaction, report);
+        addToDay(report.daily.spending, day, transaction.value);
+        if (method === "invoice") addToDay(report.daily.invoice, day, transaction.value);
         if (method === "wallet") report.walletSpending = roundToCents(report.walletSpending + transaction.value);
         if (method === "card") report.cardSpending = roundToCents(report.cardSpending + transaction.value);
         if (method === "invoice") report.invoiceSpending = roundToCents(report.invoiceSpending + transaction.value);
@@ -418,17 +440,21 @@ export function buildReportsDataset(
         });
     };
 
-    transactions.forEach((transaction) => {
+    transactions.forEach((entry) => {
+        // Relatórios contam só a minha parte; repasse e reembolso ficam de fora.
+        if (entry.ownValue === 0) return;
+        const transaction = entry.ownValue === undefined ? entry : { ...entry, value: entry.ownValue };
         const isCardPurchase = isCardPurchaseTransaction(transaction);
         const report = isCardPurchase
-            ? isScopedCardPurchase(transaction, creditCardIds) ? monthReportsByKey.get(getInvoiceMonthKey(transaction, invoicesById)) : undefined
+            ? isScopedCardPurchase(transaction, creditCardIds) ? monthReportsByKey.get(getInvoiceMonthKey(transaction, invoicesById, paidDates)) : undefined
             : walletIds.has(transaction.inWallet) ? monthReportsByKey.get(getMonthKeyFromDateValue(transaction.date)) : undefined;
         if (!report) return;
 
         if (isCardPurchase) {
-            addSpending(transaction, report, "card");
+            addSpending({ ...transaction, date: paidDates.get(transaction.invoiceId ?? "") ?? transaction.date }, report, "card");
         } else if (isIncomeTransaction(transaction)) {
             report.income = roundToCents(report.income + transaction.value);
+            addToDay(report.daily.income, getReportDayIndex(transaction, report), transaction.value);
             const category = ensureCategoryAccumulator(incomeCategories, transaction);
             category.totalAmount = roundToCents(category.totalAmount + transaction.value);
             category.walletAmount = roundToCents(category.walletAmount + transaction.value);

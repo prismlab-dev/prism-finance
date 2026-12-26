@@ -1,5 +1,5 @@
 import { createElement, useMemo, type ReactNode } from "react";
-import { CreditCard, FileText, PiggyBank, Settings, Tag, TrendingUp, UserRound, Wallet } from "lucide-react";
+import { CreditCard, FileText, PieChart, Settings, Tag, TrendingUp, UserRound, Wallet } from "lucide-react";
 import {
     useFinanceBeneficiaries,
     useFinanceCategories,
@@ -16,16 +16,19 @@ import { getMonthKeyFromDateValue } from "../../../context/financeTypes";
 import { type AppPage, type PageNavigationIntent } from "../../../context/PageContext";
 import { APP_NAVIGATION_ITEMS, REGISTRY_NAVIGATION_SUBITEMS, TRANSACTION_NAVIGATION_SUBITEMS } from "../../layout/appNavigation";
 import { buildBudgetRuleOptions, createBudgetRuleResolver, getBudgetDisplayName } from "../../pages/budgets/budgetRuleOptions";
-import { getTransactionSearchSource } from "../../pages/transactions/transactionsPageShared";
+import { getCurrentMonthKey, getTransactionSearchSource } from "../../pages/transactions/transactionsPageShared";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { normalizeWalletColor } from "../../../lib/walletVisual";
 import { BeneficiaryAvatar } from "../BeneficiaryAvatar";
 import { WalletAvatar } from "../WalletAvatar";
+import { CategoryPathLabel } from "../CategoryPathLabel";
 
 export interface CommandItem {
     id: string;
     group: string;
     label: string;
+    /** Rótulo rico (ex.: Categoria › Subcategoria); `label` segue como texto de busca. */
+    labelContent?: ReactNode;
     hint: string;
     keywords: string;
     icon: ReactNode;
@@ -83,7 +86,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
             items.push({ id: `wallet:${wallet.id}`, group: "Carteiras", label: wallet.name, hint: "Carteira", keywords: "carteira conta", icon: icon(Wallet), media: createElement(WalletAvatar, { wallet, className: "size-8 rounded-[10px]", iconSize: 15 }), amount: { value: wallet.balance, tone: "neutral" }, target: { page: "wallets" } });
         }
 
-        const currentMonth = getMonthKeyFromDateValue(new Date().toISOString().slice(0, 10));
+        const currentMonth = getCurrentMonthKey();
         for (const card of creditCards) {
             items.push({
                 id: `card:${card.id}`,
@@ -116,7 +119,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
 
         const { labelOf } = createBudgetRuleResolver(buildBudgetRuleOptions({ categories, groups, tags, beneficiaries, wallets, creditCards }));
         for (const budget of planning.budgets) {
-            items.push({ id: `budget:${budget.id}`, group: "Orçamentos", label: getBudgetDisplayName(budget, labelOf), hint: "Orçamento", keywords: "orçamento teto limite", icon: icon(PiggyBank), amount: { value: budget.amount, tone: "neutral" }, target: { page: "budgets", path: `/budgets/${budget.id}` } });
+            items.push({ id: `budget:${budget.id}`, group: "Orçamentos", label: getBudgetDisplayName(budget, labelOf), hint: "Orçamento", keywords: "orçamento teto limite", icon: icon(PieChart), amount: { value: budget.amount, tone: "neutral" }, target: { page: "budgets", path: `/budgets/${budget.id}` } });
         }
 
         const projections = [
@@ -128,7 +131,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
         }
 
         for (const item of wishItems) {
-            items.push({ id: `wish:${item.id}`, group: "Lista de desejos", label: item.description, hint: "Desejo", keywords: "desejo wishlist", icon: categoryIcon(categoryById.get(item.categoryId)?.icon, "expense"), color: categoryById.get(item.categoryId)?.color ?? undefined, amount: { value: item.value, tone: "neutral" }, target: { page: "wishlist" } });
+            items.push({ id: `wish:${item.id}`, group: "Metas", label: item.description, hint: "Meta", keywords: "meta desejo wishlist goal", icon: categoryIcon(categoryById.get(item.categoryId)?.icon, "expense"), color: categoryById.get(item.categoryId)?.color ?? undefined, amount: { value: item.value, tone: "neutral" }, target: { page: "goals" } });
         }
 
         for (const category of categories) {
@@ -157,6 +160,7 @@ export function useCommandItems(enabled: boolean): CommandItem[] {
                 id: `transaction:${transaction.id}`,
                 group: "Transações",
                 label: transaction.description || transaction.category.label,
+                labelContent: transaction.description ? undefined : createElement(CategoryPathLabel, { category: transaction.category }),
                 hint: "Transação",
                 keywords: getTransactionSearchSource(transaction, wallet, destination),
                 icon: categoryIcon(transaction.category.icon, transaction.category.type),

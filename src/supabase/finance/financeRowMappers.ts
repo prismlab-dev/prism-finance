@@ -1,6 +1,8 @@
 import { parseRemovedInstallments } from "../../context/finance/removedInstallments";
+import { parseTeamExpense } from "../../context/finance/teamExpense";
 import { parseRecurrenceRule } from "../../context/finance/recurrence/rule";
 import {
+    normalizeGoalSettings,
     parseInvoicePaymentNote,
     type Beneficiary,
     type BeneficiarySource,
@@ -9,6 +11,8 @@ import {
     type CategoryType,
     type CreditCard,
     type CreditCardInvoice,
+    type GoalBalance,
+    type GoalSettings,
     type InvoiceStatus,
     type LedgerEntry,
     type PlanningState,
@@ -31,6 +35,8 @@ import type {
     CreditCardInvoiceRow,
     CreditCardRow,
     FinancePreferenceRow,
+    GoalBalanceRow,
+    GoalSettingsRow,
     LedgerEntryRow,
     TagRow,
     TransactionGroupRow,
@@ -226,6 +232,14 @@ export function toWishItemRow(userId: string, wishItem: WishItem): WishItemRow {
         image_url: wishItem.imageUrl,
         is_active: wishItem.isActive,
         created_at: wishItem.createdAt,
+        target_month: wishItem.targetMonth ? `${wishItem.targetMonth}-01` : null,
+        start_month: wishItem.startMonth ? `${wishItem.startMonth}-01` : null,
+        status: wishItem.status,
+        completed_at: wishItem.completedAt,
+        paid_amount: wishItem.paidAmount,
+        completion_transaction_id: wishItem.completionTransactionId,
+        counts_in_header: wishItem.countsInHeader,
+        movements: wishItem.movements.map((movement) => ({ id: movement.id, wallet_id: movement.walletId, amount: movement.amount, date: movement.date, note: movement.note })),
     };
 }
 
@@ -241,6 +255,40 @@ export function fromWishItemRow(row: WishItemRow): WishItem {
         imageUrl: row.image_url,
         isActive: row.is_active,
         createdAt: row.created_at,
+        targetMonth: row.target_month ? row.target_month.slice(0, 7) : null,
+        startMonth: row.start_month ? row.start_month.slice(0, 7) : null,
+        status: row.status === "completed" ? "completed" : "active",
+        completedAt: row.completed_at ?? null,
+        paidAmount: row.paid_amount == null ? null : toNumber(row.paid_amount),
+        completionTransactionId: row.completion_transaction_id ?? null,
+        countsInHeader: row.counts_in_header ?? null,
+        movements: (row.movements ?? []).map((movement) => ({ id: movement.id, walletId: movement.wallet_id, amount: toNumber(movement.amount), date: movement.date, note: movement.note ?? null })),
+    };
+}
+
+export function toGoalSettingsRow(settings: GoalSettings): GoalSettingsRow {
+    return {
+        deduction_rule: settings.deductionRule,
+        deduction_goal_id: settings.deductionGoalId,
+        header_balance_mode: settings.headerBalanceMode,
+    };
+}
+
+export function fromGoalSettingsRow(row: GoalSettingsRow): GoalSettings {
+    return normalizeGoalSettings({
+        deductionRule: row.deduction_rule,
+        deductionGoalId: row.deduction_goal_id,
+        headerBalanceMode: row.header_balance_mode,
+    });
+}
+
+export function fromGoalBalanceRow(row: GoalBalanceRow): GoalBalance {
+    return {
+        goalId: row.goal_id,
+        taggedNet: toNumber(row.tagged_net),
+        autoDeducted: toNumber(row.auto_deducted),
+        balance: toNumber(row.balance),
+        wallets: (row.wallets ?? []).map((item) => ({ walletId: item.wallet_id, reserved: toNumber(item.reserved), deducted: toNumber(item.deducted), balance: toNumber(item.balance) })),
     };
 }
 
@@ -260,6 +308,7 @@ export function toTransactionGroupRow(userId: string, group: TransactionGroup): 
         total_amount: group.totalAmount,
         installment_count: group.installmentCount,
         removed_installments: group.removedInstallments ?? [],
+        team_expense: group.teamExpense ?? null,
         recurrence_rule: group.recurrenceRule,
         recurrence_end_date: group.recurrenceEndDate,
         source_wallet_id: group.sourceWalletId,
@@ -285,6 +334,7 @@ export function fromTransactionGroupRow(row: TransactionGroupRow): TransactionGr
         totalAmount: toNumber(row.total_amount),
         installmentCount: row.installment_count,
         ...parseRemovedInstallments(row.removed_installments),
+        ...parseTeamExpense(row.team_expense),
         recurrenceRule: parseRecurrenceRule(row.recurrence_rule),
         recurrenceEndDate: row.recurrence_end_date,
         sourceWalletId: row.source_wallet_id,
@@ -343,6 +393,7 @@ export function toTransactionRow(userId: string, transaction: StoredTransaction)
         paid_at: transaction.paidAt,
         invoice_id: transaction.invoiceId,
         payment_for_invoice_id: transaction.paymentForInvoiceId ?? null,
+        goal_id: transaction.goalId ?? null,
         notes: transaction.notes,
         title: transaction.title,
         category_id: transaction.categoryId,
@@ -368,6 +419,7 @@ export function fromTransactionRow(row: TransactionRow): StoredTransaction {
         paidAt: row.paid_at,
         invoiceId: row.invoice_id,
         paymentForInvoiceId: row.payment_for_invoice_id ?? parseInvoicePaymentNote(row.notes)?.invoiceId ?? null,
+        goalId: row.goal_id ?? null,
         notes: row.notes,
         title: row.title,
         categoryId: row.category_id,

@@ -1,5 +1,6 @@
 import { formatCurrencyBRL } from "../components/transactions/transactionView";
 import { LABEL_CLASS, Money } from "./MobileHeader";
+import { useHiddenAmounts } from "./useHiddenAmounts";
 
 interface MobileProgressSummaryProps {
     totalLabel: string;
@@ -12,6 +13,7 @@ interface MobileProgressSummaryProps {
 // Total with a done/pending bar: how much of it is already settled.
 export function MobileProgressSummary({ totalLabel, doneLabel, pendingLabel, done, pending }: MobileProgressSummaryProps) {
     const total = done + pending;
+    const hidden = useHiddenAmounts();
     const donePercent = total > 0 ? Math.round((done / total) * 100) : 0;
 
     return (
@@ -25,7 +27,7 @@ export function MobileProgressSummary({ totalLabel, doneLabel, pendingLabel, don
             <div
                 className="mt-4 flex h-1.5 gap-[3px]"
                 role="img"
-                aria-label={`${doneLabel} R$ ${formatCurrencyBRL(done)}, ${pendingLabel} R$ ${formatCurrencyBRL(pending)}`}
+                aria-label={hidden ? `${doneLabel} e ${pendingLabel} (valores ocultos)` : `${doneLabel} R$ ${formatCurrencyBRL(done)}, ${pendingLabel} R$ ${formatCurrencyBRL(pending)}`}
             >
                 {total > 0 ? (
                     <>

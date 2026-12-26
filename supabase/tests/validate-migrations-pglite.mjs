@@ -1,6 +1,9 @@
 import { validateRecurrenceRuntime } from "./recurrence-runtime.mjs";
+import { seedGoalMovementsLegacy, seedGoalsLegacy, validateGoalsRuntime } from "./goals-runtime.mjs";
 import { validateRecurrenceSyncRuntime } from "./recurrence-sync-runtime.mjs";
 import { validatePermanentDeletionRuntime } from "./permanent-deletion-runtime.mjs";
+import { validateStatementImportRuntime } from "./statement-import-runtime.mjs";
+import { validateFinanceSyncPagination } from "./finance-sync-pagination-runtime.mjs";
 import { seedLegacyRecurrences, validateLegacyRecurrences } from "./recurrence-legacy.mjs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +24,7 @@ await database.exec(`
         aud text,
         role text,
         email text,
+        raw_user_meta_data jsonb,
         encrypted_password text,
         email_confirmed_at timestamptz,
         created_at timestamptz,
@@ -52,6 +56,8 @@ await database.exec(`
 
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant usage, select on sequences to anon, authenticated;
+    -- Supabase também concede EXECUTE em funções novas a anon/authenticated; "revoke from public" não remove isso.
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
 `);
 
 const migrationNames = [
@@ -87,11 +93,36 @@ const migrationNames = [
     "030_clear_occurrence_on_series_exit.sql",
     "031_card_group_wallet_detach.sql",
     "032_removed_installments.sql",
+    "033_teams.sql",
+    "034_team_finance_owner.sql",
+    "035_team_expenses.sql",
+    "036_team_expense_category.sql",
+    "039_team_expense_share_paid.sql",
+    "040_team_expense_projection_payload.sql",
+    "041_team_income.sql",
+    "043_team_expense_rows_index.sql",
+    "045_goals.sql",
+    "046_goal_completion_guard.sql",
+    "048_finance_changes_single_page.sql",
+    "049_team_expense_fixes.sql",
+    "050_revoke_helper_function_grants.sql",
+    "052_family_shared_goal_status.sql",
+    "053_goal_reserved_amount.sql",
+    "054_goal_movements.sql",
+    "055_goal_start_month.sql",
+    "056_keep_preferences_when_absent.sql",
+    "057_statement_import.sql",
+    "058_pluggy_connections.sql",
+    "061_statement_import_category.sql",
+    "059_sync_error_reports.sql",
+    "060_team_repayment.sql",
 ];
 
 let legacyRecurrences;
 for (const migrationName of migrationNames) {
     if (migrationName === "018_recurrence_occurrences.sql") legacyRecurrences = await seedLegacyRecurrences(database);
+    if (migrationName === "045_goals.sql") await seedGoalsLegacy(database);
+    if (migrationName === "054_goal_movements.sql") await seedGoalMovementsLegacy(database);
     if (migrationName === "006_finance_integrity_and_versions.sql") {
         await database.exec(`
             insert into auth.users(id, email, created_at, updated_at)
@@ -126,7 +157,8 @@ for (const migrationName of migrationNames) {
                 set search_path = public, pg_temp;
         `);
     }
-    const sql = await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8");
+    // Git on Windows checks migrations out with CRLF; normalize so the replay is identical everywhere.
+    const sql = (await readFile(join(projectRoot, "supabase", "migrations", migrationName), "utf8")).replace(/\r\n/g, "\n");
     await database.exec(sql);
     if (migrationName === "001_initial_finance_schema.sql") {
         // Match Supabase, which keeps pgcrypto outside the public schema.
@@ -216,6 +248,10 @@ const commit = await applyChanges(0, {
         wish_items: [{
             id: "shared-wish", value: 250, category_id: "wishlist-category", priority: "2",
             description: "Shared goal", link: null, image_url: null, is_active: true, created_at: "2026-01-01T00:00:00Z",
+        }, {
+            id: "done-wish", value: 900, category_id: "wishlist-category", priority: "2",
+            description: "Done goal", link: null, image_url: null, is_active: true, created_at: "2026-01-02T00:00:00Z",
+            status: "completed", completed_at: "2026-02-01T00:00:00Z", paid_amount: 777,
         }],
     },
     deletes: [],
@@ -230,7 +266,15 @@ const ownerWishlist = familyContextResult.rows[0]?.context?.shared_wishlists?.fi
 );
 const directWishlistResult = await database.query("select count(*)::integer as count from public.wish_items");
 const shareRevisionResult = await database.query("select revision from public.family_share_sync_state where family_id = $1", [familyId]);
-if (ownerWishlist?.items?.length !== 1 || directWishlistResult.rows[0]?.count !== 0 || Number(shareRevisionResult.rows[0]?.revision) < 1) {
+const sharedGoalKeys = Object.keys(ownerWishlist?.items?.[0] ?? {});
+const sharedByStatus = Object.fromEntries((ownerWishlist?.items ?? []).map((item) => [item.id, item.status]));
+if (sharedByStatus["shared-wish"] !== "active" || sharedByStatus["done-wish"] !== "completed") {
+    throw new Error(`family goals projection must expose the goal status: ${JSON.stringify(sharedByStatus)}`);
+}
+if (["wallet_id", "paid_amount", "balance", "counts_in_header"].some((key) => sharedGoalKeys.includes(key))) {
+    throw new Error(`family goals projection leaked private goal fields: ${sharedGoalKeys.join(",")}`);
+}
+if (ownerWishlist?.items?.length !== 2 || directWishlistResult.rows[0]?.count !== 0 || Number(shareRevisionResult.rows[0]?.revision) < 1) {
     throw new Error("family sharing either bypassed RLS or omitted its scoped wishlist/revision projection");
 }
 await database.query("select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', false)");
@@ -263,6 +307,10 @@ const invoiceCommit = await applyChanges(1, {
     },
     deletes: [],
 }, "invoice-runtime");
+const legacyPurchase = invoiceCommit?.changes?.changes?.transactions?.find((row) => row.id === "purchase-runtime");
+if (legacyPurchase?.commitment !== "posted" || legacyPurchase?.routing_override !== false) {
+    throw new Error("legacy transaction upsert did not default commitment and routing_override");
+}
 if (Number(invoiceCommit?.changes?.changes?.credit_card_invoices?.[0]?.total_amount) !== 50) {
     throw new Error("invoice total was not derived from purchase transactions");
 }
@@ -545,10 +593,165 @@ if (
 
 console.log(`RUNTIME OK family RLS/share, CAS, batched ${bulkSize}-row projection (${bulkElapsedMs.toFixed(0)}ms), compact commits, cascades, direct transaction deletion, tombstones, safe legacy adapter, gap fallback and atomic load`);
 await validateRecurrenceRuntime(database, expectDatabaseError);
+await validateGoalsRuntime(database, expectDatabaseError);
 await validateRecurrenceSyncRuntime(database, projectRoot, expectDatabaseError);
 await validatePermanentDeletionRuntime(database, projectRoot);
+await validateTeams();
+await validatePreferencesKeptWhenAbsent();
+await validateStatementImportRuntime(database, projectRoot, expectDatabaseError);
+await validateHelperFunctionGrants();
 await validateDeleteOwnAccount();
-await database.close();
+try {
+    await validateFinanceSyncPagination(database, expectDatabaseError);
+} finally {
+    await database.close();
+}
+
+async function validateTeams() {
+    const ownerId = "10000000-0000-0000-0000-000000000001";
+    const memberId = "10000000-0000-0000-0000-000000000002";
+    const actAs = (userId) => database.query("select set_config('request.jwt.claim.sub', $1, false)", [userId]);
+    await database.exec("set role authenticated;");
+    await actAs(ownerId);
+    const teamId = (await database.query("select public.create_team('Runtime team') as id")).rows[0].id;
+    const invite = (await database.query("select public.create_team_invite($1::uuid, 'viewer') as invite", [teamId])).rows[0].invite;
+    await actAs(memberId);
+    await database.query("select public.accept_team_invite($1)", [invite.code]);
+    await expectDatabaseError(() => database.query("select public.create_team_invite($1::uuid, 'member')", [teamId]), "TEAM_ADMIN_REQUIRED");
+    await expectDatabaseError(() => database.query("update public.team_members set role = 'admin' where user_id = auth.uid()"), "permission denied");
+    await actAs(ownerId);
+    await database.query("select public.update_team_member_role($1::uuid, $2::uuid, 'admin')", [teamId, memberId]);
+    await actAs(memberId);
+    await expectDatabaseError(() => database.query("select public.remove_team_member($1::uuid, $2::uuid)", [teamId, ownerId]), "TEAM_OWNER_IS_PROTECTED");
+    const team = (await database.query("select public.get_current_team() as team")).rows[0].team;
+    if (team.current_user_role !== "admin" || team.members.length !== 2) {
+        throw new Error(`get_current_team returned unexpected data: ${JSON.stringify(team)}`);
+    }
+    console.log("RUNTIME OK teams invites, roles and owner protection");
+
+    const teamWallet = {
+        id: "team-wallet", name: "Caixa", icon: "wallet", type: "checking", balance: 0,
+        initial_balance: 0, currency: "BRL", color: "#000000", is_active: true,
+        include_in_main_totals: true, created_at: "2026-01-01T00:00:00Z",
+    };
+    const teamChanges = JSON.stringify({ protocol_version: 2, upserts: { wallets: [teamWallet] }, deletes: [] });
+    const teamCommit = (await database.query(
+        "select public.apply_team_finance_changes($1::uuid, 0, $2::jsonb, 'team-runtime') as commit", [teamId, teamChanges],
+    )).rows[0].commit;
+    const identity = (await database.query("select auth.uid()::text as uid")).rows[0].uid;
+    const teamSnapshot = (await database.query("select public.load_team_finance_snapshot($1::uuid) as snap", [teamId])).rows[0].snap;
+    const ownWallets = (await database.query("select public.load_finance_snapshot() as snap")).rows[0].snap.data?.wallets ?? [];
+    if (
+        Number(teamCommit?.revision) !== 1 || identity !== memberId ||
+        teamSnapshot.data?.wallets?.[0]?.id !== "team-wallet" || ownWallets.some((w) => w.id === "team-wallet")
+    ) {
+        throw new Error(`team finance scope leaked or failed: ${JSON.stringify({ teamCommit, identity })}`);
+    }
+    await actAs(ownerId);
+    await database.query("select public.update_team_member_role($1::uuid, $2::uuid, 'viewer')", [teamId, memberId]);
+    await actAs(memberId);
+    await database.query("select public.load_team_finance_changes($1::uuid, 0, 50)", [teamId]);
+    await expectDatabaseError(() => database.query(
+        "select public.apply_team_finance_changes($1::uuid, 1, $2::jsonb, 'viewer')", [teamId, teamChanges],
+    ), "TEAM_FINANCE_FORBIDDEN");
+    await actAs("10000000-0000-0000-0000-000000000003");
+    await expectDatabaseError(() => database.query("select public.load_team_finance_snapshot($1::uuid)", [teamId]), "TEAM_FINANCE_FORBIDDEN");
+    await expectDatabaseError(() => database.query("select * from public.wallets where user_id = $1::uuid", [teamId]).then((r) => {
+        if (r.rows.length) throw new Error("outsider read team wallets");
+        throw new Error("rls-ok");
+    }), "rls-ok");
+    await actAs(memberId);
+    console.log("RUNTIME OK team finance scope, role gating and identity restore");
+
+    await actAs(ownerId);
+    await database.query("select public.update_team_member_role($1::uuid, $2::uuid, 'member')", [teamId, memberId]);
+    const personalRevision = async () => Number((await database.query("select public.load_finance_snapshot() as snap")).rows[0].snap.revision);
+    const group = (id, type, amount, teamExpense) => ({
+        id, beneficiary_name: "Eu", category_name: "Equipe", title: id, type, transaction_mode: "single",
+        total_amount: amount, source_wallet_id: "team-pay-wallet", created_at: "2026-02-01T00:00:00Z", team_expense: teamExpense,
+    });
+    const tx = (id, amount) => ({ id, group_id: id, amount, scheduled_date: "2026-02-01", status: "paid", paid_at: "2026-02-01T12:00:00Z", created_at: "2026-02-01T12:00:00Z" });
+    const payWallet = { ...teamWallet, id: "team-pay-wallet", name: "Pessoal" };
+    const commitPersonal = async (groups, transactions) => database.query(
+        "select public.apply_finance_changes($1, $2::jsonb, 'team-expense-runtime') as commit",
+        [await personalRevision(), JSON.stringify({ protocol_version: 2, upserts: { wallets: [payWallet], transaction_groups: groups, transactions }, deletes: [] })],
+    );
+    // Dono paga 90 dividido igualmente entre os dois: o membro deve 45.
+    await commitPersonal([group("team-lunch", "expense", 90, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId: memberId, value: 0 }] })], [tx("team-lunch", 90)]);
+    await expectDatabaseError(() => commitPersonal(
+        [group("team-bad", "expense", 50, { kind: "expense", teamId, mode: "fixed", shares: [{ memberId, value: 10 }] })], [tx("team-bad", 50)],
+    ), "TEAM_EXPENSE_SPLIT_MISMATCH");
+    await actAs(memberId);
+    // Membro paga 30 de software, custo 100% da equipe: não gera dívida.
+    await commitPersonal([group("team-saas", "expense", 30, { kind: "expense", teamId, mode: "team", shares: [] })], [tx("team-saas", 30)]);
+    let view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const net = (id) => Number(view.balances.find((b) => b.member_id === id)?.net ?? 0);
+    if (!view.expenses.every((e) => "category_name" in e) || view.expenses.length !== 2 || net(ownerId) !== 45 || net(memberId) !== -45 || JSON.stringify(view).includes("team-pay-wallet")) {
+        throw new Error(`team expense projection invalid: ${JSON.stringify(view)}`);
+    }
+    await actAs(ownerId);
+    // Dono recebe o pix de 45 do membro: acerto zera os saldos.
+    await commitPersonal([group("team-settle", "income", 45, { kind: "settlement", teamId, fromMemberId: memberId })], [tx("team-settle", 45)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (net(ownerId) !== 0 || net(memberId) !== 0) throw new Error(`settlement did not zero balances: ${JSON.stringify(view.balances)}`);
+    // Acerto pendente não moveu dinheiro: não abate a dívida.
+    await commitPersonal([group("team-settle-pending", "income", 10, { kind: "settlement", teamId, fromMemberId: memberId })], [{ ...tx("team-settle-pending", 10), status: "pending", paid_at: null }]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (net(ownerId) !== 0 || net(memberId) !== 0) throw new Error(`pending settlement changed balances: ${JSON.stringify(view.balances)}`);
+    // Parte confirmada dentro da despesa (paidAt) não gera dívida nem transação nova.
+    await commitPersonal([group("team-paid-share", "expense", 20, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0, paidAt: "2026-02-02T00:00:00Z" }] })], [tx("team-paid-share", 20)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const paidRow = view.expenses.find((e) => e.group_id === "team-paid-share");
+    if (net(ownerId) !== 0 || net(memberId) !== 0 || !paidRow?.shares.find((share) => share.memberId === memberId)?.paid || paidRow?.team_expense?.kind !== "expense") {
+        throw new Error(`paid share should not create debt: ${JSON.stringify({ balances: view.balances, paidRow })}`);
+    }
+    // Receita: o dono recebe 60 dividido igualmente e passa a dever 30 ao membro.
+    await commitPersonal([group("team-income", "income", 60, { kind: "income", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-income", 60)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (net(ownerId) !== -30 || net(memberId) !== 30) throw new Error(`team income balances invalid: ${JSON.stringify(view.balances)}`);
+    await expectDatabaseError(() => commitPersonal(
+        [group("team-income-bad", "expense", 10, { kind: "income", teamId, mode: "team", shares: [] })], [tx("team-income-bad", 10)],
+    ), "TEAM_EXPENSE_INVALID");
+    // Acerto parcial de 20 numa parte de 50: confirmar a parte com settledAmount 20 zera, sem contar o acerto duas vezes.
+    await commitPersonal([group("team-partial", "expense", 100, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-partial", 100)]);
+    await commitPersonal([group("team-partial-settle", "income", 20, { kind: "settlement", teamId, fromMemberId: memberId })], [tx("team-partial-settle", 20)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    // A receita de 60 já deixava o dono devendo 30: os 30 em aberto da parte compensam.
+    if (net(ownerId) !== 0) throw new Error(`partial settlement must leave 30 open: ${JSON.stringify(view.balances)}`);
+    await commitPersonal([group("team-partial", "expense", 100, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0, paidAt: "2026-02-04T00:00:00Z", settledAmount: 20 }] })], [tx("team-partial", 100)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const partialShare = view.expenses.find((e) => e.group_id === "team-partial")?.shares.find((share) => share.memberId === memberId);
+    if (net(ownerId) !== -30 || Number(partialShare?.settled) !== 20) throw new Error(`confirmed partial share double counted: ${JSON.stringify({ balances: view.balances, partialShare })}`);
+    // Centavos: 0,03 entre 2 soma o total (0,02 + 0,01), em vez de 2 x 0,02; o saldo não muda após a limpeza.
+    await commitPersonal([group("team-cents", "expense", 0.03, { kind: "expense", teamId, mode: "equal", shares: [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }] })], [tx("team-cents", 0.03)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    const centShares = view.expenses.find((e) => e.group_id === "team-cents")?.shares.map((share) => Number(share.amount));
+    if (JSON.stringify(centShares) !== JSON.stringify([0.02, 0.01])) throw new Error(`cent split must sum the total: ${JSON.stringify(centShares)}`);
+    await actAs(memberId);
+    await database.query("select public.remove_team_expense($1::uuid, $2::uuid, 'team-cents')", [teamId, ownerId]);
+    await database.query("select public.remove_team_expense($1::uuid, $2::uuid, 'team-lunch')", [teamId, ownerId]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    await actAs(ownerId);
+    const ownerStillHas = (await database.query("select count(*)::integer as c from public.transactions where user_id = auth.uid() and id = 'team-lunch'")).rows[0].c;
+    if (view.expenses.some((e) => e.group_id === "team-lunch") || ownerStillHas !== 1) {
+        throw new Error("removing from team must hide it for the team and keep it in the payer ledger");
+    }
+    await actAs(memberId);
+    // Ex-membro: a parte histórica continua e pode ser quitada; parte nova exige membro atual.
+    await actAs(ownerId);
+    const formerShares = [{ memberId: ownerId, value: 0 }, { memberId, value: 0 }];
+    await commitPersonal([group("team-former", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: formerShares })], [tx("team-former", 40)]);
+    await database.query("select public.remove_team_member($1::uuid, $2::uuid)", [teamId, memberId]);
+    await commitPersonal([{ ...group("team-former", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: [formerShares[0], { memberId, value: 0, paidAt: "2026-02-03T00:00:00Z" }] }), title: "renomeada" }], [tx("team-former", 40)]);
+    view = (await database.query("select public.get_team_expenses($1::uuid) as v", [teamId])).rows[0].v;
+    if (!view.expenses.find((e) => e.group_id === "team-former")?.shares.find((share) => share.memberId === memberId)?.paid) {
+        throw new Error(`former member share must stay and be settleable: ${JSON.stringify(view.expenses)}`);
+    }
+    await expectDatabaseError(() => commitPersonal(
+        [group("team-former-new", "expense", 40, { kind: "expense", teamId, mode: "equal", shares: formerShares })], [tx("team-former-new", 40)],
+    ), "TEAM_EXPENSE_SHARES_INVALID");
+    console.log("RUNTIME OK team expenses: split validation, balances, settlement, removal and narrow projection");
+}
 
 async function validateDeleteOwnAccount() {
     const ownerId = "10000000-0000-0000-0000-000000000001";
@@ -563,13 +766,54 @@ async function validateDeleteOwnAccount() {
             (select count(*)::integer from public.transactions where user_id = $1) as transactions,
             (select count(*)::integer from public.ledger_entries where user_id = $1) as ledger,
             (select count(*)::integer from public.families where owner_user_id = $1) as families,
+            (select count(*)::integer from public.teams) as teams,
             (select count(*)::integer from auth.users where id = '10000000-0000-0000-0000-000000000002') as other_users
     `, [ownerId]);
     const row = leftovers.rows[0];
-    if (row.users || row.profiles || row.wallets || row.transactions || row.ledger || row.families || row.other_users !== 1) {
+    if (row.users || row.profiles || row.wallets || row.transactions || row.ledger || row.families || row.teams || row.other_users !== 1) {
         throw new Error(`delete_own_account left data behind: ${JSON.stringify(row)}`);
     }
     await database.exec("set role anon;");
     await expectDatabaseError(() => database.query("select public.delete_own_account()"), "permission denied");
     console.log("RUNTIME OK delete_own_account cascades user data and is denied to anon");
+}
+
+async function validatePreferencesKeptWhenAbsent() {
+    await database.exec("reset role;");
+    await database.query("select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', false)");
+    const revisionOf = async () => Number((await database.query("select revision from public.finance_sync_state where user_id = auth.uid()")).rows[0].revision);
+    const budgets = [{ id: "budget-runtime", amount: 400 }];
+    await applyChanges(await revisionOf(), { preferences: { planning: { budgets } }, upserts: {}, deletes: [] }, "prefs-runtime");
+    await applyChanges(await revisionOf(), { upserts: {}, deletes: [] }, "prefs-absent-runtime");
+    const saved = (await database.query("select planning from public.finance_preferences where user_id = auth.uid()")).rows[0];
+    if (JSON.stringify(saved?.planning?.budgets) !== JSON.stringify(budgets)) {
+        throw new Error(`delta sem preferences apagou o planejamento: ${JSON.stringify(saved)}`);
+    }
+    console.log("RUNTIME OK delta without preferences keeps planning");
+}
+
+async function validateHelperFunctionGrants() {
+    await database.exec("reset role;");
+    // Mantém em sincronia com a lista de 050_revoke_helper_function_grants.sql, mais as RPCs públicas criadas depois dela.
+    const publicFunctions = [
+        "accept_family_invite", "accept_team_invite", "apply_finance_changes", "apply_team_finance_changes",
+        "cancel_family_invite", "cancel_team_invite", "create_family", "create_family_invite", "create_team",
+        "create_team_invite", "current_team_role", "delete_own_account", "delete_team", "get_current_family",
+        "get_current_family_context", "get_current_team", "get_team_expenses", "is_family_admin", "is_family_member",
+        "is_team_manager", "load_finance_changes", "load_finance_snapshot", "load_team_finance_changes",
+        "load_team_finance_snapshot", "remove_family_member", "remove_team_expense", "remove_team_member",
+        "save_finance_snapshot", "update_team", "update_team_member_role",
+        "preview_statement_import", "import_statement", "undo_statement_import", "list_statement_imports",
+    ];
+    const exposed = await database.query(`
+        select p.oid::regprocedure::text as signature
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.prosecdef and p.proname <> all($1::text[])
+           and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+         order by 1
+    `, [publicFunctions]);
+    if (exposed.rows.length) {
+        throw new Error(`helpers SECURITY DEFINER com EXECUTE para anon/authenticated: ${exposed.rows.map((r) => r.signature).join(", ")}`);
+    }
+    console.log("RUNTIME OK helper SECURITY DEFINER functions are not executable by anon/authenticated");
 }

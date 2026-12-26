@@ -58,6 +58,28 @@ describe("scoped reports", () => {
         expect(result.categoryReports.map((row) => row.label)).toEqual(["Pagamento de cartão"]);
     });
 
+    it("puts each counted item on a day of the month, so the daily chart matches the summary", () => {
+        const feb = month(both, [purchase(), purchase({ id: "feb-purchase", date: "2026-02-05", value: 20 }), payment, { ...income, date: "2026-02-03" }], "2026-02");
+        // Compra de janeiro na fatura de fevereiro aparece no dia 1; a de fevereiro, no próprio dia.
+        expect(feb?.daily.spending[0]).toBe(50);
+        expect(feb?.daily.spending[4]).toBe(20);
+        expect(feb?.daily.income[2]).toBe(100);
+        expect(feb?.daily.spending.reduce((sum, value) => sum + value, 0)).toBe(feb?.spending);
+    });
+
+    it("counts paid invoices in the month they were paid, even two in the same month", () => {
+        const invoices = ["2026-02", "2026-03"].map((cycleKey) =>
+            normalizeCreditCardInvoice({ id: cycleKey, creditCardId: fixtureCard.id, cycleKey, totalAmount: 50, paidAmount: 50 }, new Set([fixtureCard.id])));
+        const transactions = invoices.flatMap(({ id }, index): Transaction[] => [
+            purchase({ id: `purchase-${id}`, invoiceId: id }),
+            { ...payment, id: `payment-${id}`, date: `2026-02-1${index}`, meta: { ...payment.meta, atualizado_em: null }, invoicePaymentMeta: { invoiceId: id, creditCardId: fixtureCard.id } },
+        ]);
+        const reports = buildReportsDataset({ startMonth: "2026-02", endMonth: "2026-03" }, transactions, invoices, both).monthReports;
+
+        expect(reports.map((report) => report.spending)).toEqual([100, 0]);
+        expect([reports[0].daily.spending[9], reports[0].daily.spending[10]]).toEqual([50, 50]);
+    });
+
     it("keeps wallet income out of card-only reports", () => {
         expect(buildReportsDataset(period, [purchase(), income], [invoice], cardOnly).summary.income).toBe(0);
     });

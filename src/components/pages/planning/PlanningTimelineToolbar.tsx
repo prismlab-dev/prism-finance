@@ -1,24 +1,18 @@
-import { Columns2, Rows2 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CreditCard, Wallet } from "../../../context/FinanceContext";
 import { WalletAvatar } from "../../common/WalletAvatar";
 import { MultiSelectCombobox } from "../../transactions/MultiSelectCombobox";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "../../transactions/SingleSelectCombobox";
-import { Switch } from "../../ui/Switch";
-import { PLANNING_CONTROL_CENTER_TRIGGER_CLASS, PLANNING_CONTROL_TRIGGER_CLASS, PlanningControlGroup } from "./PlanningControlGroup";
+import { PLANNING_CONTROL_TRIGGER_CLASS, PlanningControlGroup } from "./PlanningControlGroup";
 import { CreditCardOptionContent, type CreditCardOption } from "./CreditCardOptionContent";
 
 export interface PlanningTimelineToolbarProps {
-    compareMode: boolean;
-    horizontalMode: boolean;
     timelineMonthCount: number;
     wallets: Wallet[];
     creditCards: CreditCard[];
     selectedWalletIds: string[];
     selectedCreditCardIds: string[];
-    onCompareModeChange: (compareMode: boolean) => void;
     onSelectedCreditCardIdsChange: (creditCardIds: string[]) => void;
-    onHorizontalModeChange: (horizontalMode: boolean) => void;
     onSelectedWalletIdsChange: (walletIds: string[]) => void;
     onTimelineMonthCountChange: (monthCount: number) => void;
 }
@@ -39,16 +33,12 @@ const MONTH_COUNT_OPTIONS: MonthCountOption[] = [3, 6, 9, 12].map((value) => ({
 }));
 
 export function PlanningTimelineToolbar({
-    compareMode,
-    horizontalMode,
     timelineMonthCount,
     wallets,
     creditCards,
     selectedWalletIds,
     selectedCreditCardIds,
-    onCompareModeChange,
     onSelectedCreditCardIdsChange,
-    onHorizontalModeChange,
     onSelectedWalletIdsChange,
     onTimelineMonthCountChange,
 }: PlanningTimelineToolbarProps) {
@@ -67,22 +57,6 @@ export function PlanningTimelineToolbar({
 
     return (
         <div className="flex flex-wrap gap-2">
-            <PlanningControlGroup>
-                <button type="button" className={PLANNING_CONTROL_CENTER_TRIGGER_CLASS} onClick={() => onHorizontalModeChange(!horizontalMode)}>
-                    {horizontalMode ? (
-                        <>
-                            <Columns2 size={14} />
-                            Visualização horizontal
-                        </>
-                    ) : (
-                        <>
-                            <Rows2 size={14} />
-                            Visualização vertical
-                        </>
-                    )}
-                </button>
-            </PlanningControlGroup>
-
             <PlanningControlGroup>
                 <MultiSelectCombobox
                     label="Carteiras"
@@ -116,13 +90,6 @@ export function PlanningTimelineToolbar({
                     />
                 </PlanningControlGroup>
             ) : null}
-
-            <PlanningControlGroup>
-                <label className={PLANNING_CONTROL_TRIGGER_CLASS}>
-                    <span>Visualizar projeções</span>
-                    <Switch checked={compareMode} onCheckedChange={onCompareModeChange} aria-label="Alternar projeções" />
-                </label>
-            </PlanningControlGroup>
 
             <PlanningControlGroup>
                 <SingleSelectCombobox

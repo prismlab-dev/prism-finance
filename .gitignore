@@ -30,3 +30,11 @@ local.env.sh
 
 AGENTS.md
 FEATURES.md
+
+*storybook.log
+storybook-static
+
+# Variáveis de ambiente e credenciais locais
+.env
+.env.*
+!.env.example

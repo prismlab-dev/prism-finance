@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronsUpDown, ChevronUp, CircleSlash, Link, Repeat2 } from "lucide-react";
+import { TeamShareAmount } from "./TeamShareAmount";
+import { countedValue, isTeamSplitEntry } from "../../../context/finance/teamExpense";
+import { ChevronDown, ChevronsUpDown, ChevronUp, CircleSlash, Link, Repeat2, Users } from "lucide-react";
 import { type Beneficiary, type Transaction, type Wallet, useFinanceActions, useFinanceBeneficiaries, useFinanceSession, useFinanceTransactionGroups } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { useLocalPreferenceSection } from "../../../lib/localPreferences";
 import { getTransactionCategoryDisplay, getTransactionCategoryDisplayLabel } from "../../../lib/transactionCategory";
+import { useTeamBeneficiaryId } from "../../../context/team/TeamContext";
 import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
 import { TableColumnToggleBar } from "../../common/TableColumnToggleButton";
 import { ColumnResizeHandle } from "../../common/ColumnResizeHandle";
@@ -14,6 +17,8 @@ import { BulkTransactionEditModal } from "../../modal/BulkTransactionEditModal";
 import { ConfirmActionModal } from "../../modal/ConfirmActionModal";
 import { BulkHeaderCheckbox, BulkRowCheckbox, FloatingTransactionBulkFooter } from "../../transactions/TransactionBulkSelectionControls";
 import { TransactionDetailIndicators, useTransactionDetailFlags } from "../../transactions/TransactionDetailIndicators";
+import { TransactionGoalLink } from "../../transactions/TransactionGoalLink";
+import { TransactionTeamPaymentLink, useTeamPaymentExpenseOf } from "../../transactions/TransactionTeamPaymentLink";
 import { TransactionContextMenu, type TransactionContextMenuState } from "../../transactions/TransactionContextMenu";
 import { InfoTag } from "../../transactions/InfoTag";
 import { buildTransactionContextActions, type TransactionContextAction } from "../../transactions/transactionContextActions";
@@ -32,6 +37,10 @@ import {
     type SortMode,
     type TransactionsTabKey,
 } from "./transactionsPageShared";
+import { Badge } from "../../ui/Badge";
+import { EmptyState } from "../../ui/EmptyState";
+import { isRecord } from "../../../lib/primitives";
+import { DATA_CELL_CLASS, DATA_CELL_MUTED_CLASS } from "../../ui/tableClasses";
 
 interface TransactionsListPanelProps {
     activeTab: TransactionsTabKey;
@@ -85,10 +94,6 @@ const DEFAULT_TRANSACTIONS_TABLE_VIEW_PREFERENCES: TransactionsTableViewPreferen
     showBeneficiary: true,
     showValue: true,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function normalizeTransactionsTableViewPreferences(value: unknown): TransactionsTableViewPreferences {
     if (!isRecord(value)) {
@@ -226,9 +231,11 @@ function NoDestinationWalletCell() {
 function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transactionGroupsById, sortMode, onSortModeChange, onAction, selectedMonth }: TransactionsTableProps) {
     const activeTabConfig = tabs.find((tab) => tab.key === activeTab) ?? tabs[0];
     const transactions = activeTabConfig?.transactions ?? [];
+    const teamBeneficiaryId = useTeamBeneficiaryId();
     const [contextMenu, setContextMenu] = useState<TransactionContextMenuState | null>(null);
     const { user } = useFinanceSession();
     const detailFlags = useTransactionDetailFlags(user?.uid);
+    const teamPaymentExpenseOf = useTeamPaymentExpenseOf();
     const { openModal } = useModal();
     const { updateTransactionsBulk } = useFinanceActions();
     const bulkSelection = useTransactionBulkSelection(transactions);
@@ -283,9 +290,10 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                       transaction: contextTransaction,
                       group: transactionGroupsById.get(contextTransaction.groupId),
                       isSelected: bulkSelection.selectedIdSet.has(contextTransaction.id),
+                      paysTeamShare: Boolean(teamPaymentExpenseOf(contextTransaction.id)),
                   })
                 : [],
-        [bulkSelection.selectedIdSet, contextTransaction, transactionGroupsById],
+        [bulkSelection.selectedIdSet, contextTransaction, teamPaymentExpenseOf, transactionGroupsById],
     );
     const selectedTransactions = useMemo(() => transactions.filter((transaction) => bulkSelection.selectedIdSet.has(transaction.id)), [bulkSelection.selectedIdSet, transactions]);
     const selectedTransactionsTotal = useMemo(() => selectedTransactions.reduce((sum, transaction) => sum + transaction.value, 0), [selectedTransactions]);
@@ -405,7 +413,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                     <span className="text-xs text-white/40">
                         {transactions.length} {transactions.length === 1 ? "transação" : "transações"}
                         <span className="mx-1.5 text-white/20">|</span>
-                        <span className="font-medium text-white/75">R$ {formatCurrencyBRL(transactions.reduce((sum, transaction) => sum + transaction.value, 0))}</span>
+                        <span className="font-medium text-white/75">R$ {formatCurrencyBRL(transactions.reduce((sum, transaction) => sum + (activeTab === "transfer" ? transaction.value : countedValue(transaction)), 0))}</span>
                     </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -421,10 +429,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
             </div>
 
             {transactions.length < 1 ? (
-                <div className="mx-4 mb-4 rounded-xl border border-dashed border-white/[0.1] px-4 py-10 text-center">
-                    <p className="text-sm text-white/70">{activeTabConfig.emptyMessage}</p>
-                    <p className="mt-1 text-xs text-white/40">Troque o mês ou limpe os filtros para ver outras transações.</p>
-                </div>
+                <EmptyState variant="dashed" size="lg" className="mx-4 mb-4" description="Troque o mês ou limpe os filtros para ver outras transações.">{activeTabConfig.emptyMessage}</EmptyState>
             ) : (
                 <div className="elegant-scrollbar min-w-0 overflow-x-auto px-2 pb-2">
                     <table className="finance-table w-full max-w-full table-fixed border-separate border-spacing-0 text-sm text-white/85">
@@ -483,7 +488,9 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                 const seriesIndicator = resolveTransactionSeriesIndicator(transaction, group);
                                 const wallet = resolveTransactionWallet(wallets, transaction.inWallet);
                                 const destinationWallet = transaction.destinationWalletId ? resolveTransactionWallet(wallets, transaction.destinationWalletId) : null;
-                                const typeMeta = getTransactionTypeMeta(transaction.type);
+                                // Na aba de transferências, a entrada da equipe aparece como "equipe → carteira".
+                                const isRepayment = transaction.systemKind === "team_repayment" || (activeTab === "transfer" && Boolean(transaction.isTeamIncome));
+                                const typeMeta = getTransactionTypeMeta(isRepayment ? "transfer" : transaction.type);
                                 const categoryDisplay = getTransactionCategoryDisplay(transaction.category);
                                 const CategoryIcon = getCategoryIconComponent(categoryDisplay.icon, categoryDisplay.type);
                                 const categoryColor = categoryDisplay.color ?? "#9CA3AF";
@@ -526,7 +533,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                             <Fragment key={column}>
                                                 {({
                                                     status: showStatus && (
-                                                <td className="overflow-hidden whitespace-nowrap border-b border-white/[0.04] px-3 py-2.5">
+                                                <td className={DATA_CELL_CLASS}>
                                                     <div className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
                                                         <span
                                                             className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px]/4 font-medium ${statusBadgeClass}`}
@@ -548,7 +555,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                 </td>
                                             ),
                                                     date: showDate && (
-                                                <td className="overflow-hidden whitespace-nowrap border-b border-white/[0.04] px-3 py-2.5">
+                                                <td className={DATA_CELL_CLASS}>
                                                     <span className="font-medium text-white/85">{formatTransactionDate(transaction.date, "dd")}</span>
                                                     <span className="text-white/40">{formatTransactionDate(transaction.date, "/MM/yyyy")}</span>
                                                 </td>
@@ -558,6 +565,13 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                     <div className="flex min-w-0 max-w-full items-center gap-1.5">
                                                         <span className="truncate">{transaction.description || "Sem descrição."}</span>
                                                         <TransactionDetailIndicators flags={detailFlags} transactionId={transaction.id} />
+                                                        <TransactionGoalLink transaction={transaction} />
+                                                        <TransactionTeamPaymentLink transactionId={transaction.id} />
+                                                        {isTeamSplitEntry(group?.teamExpense) && (
+                                                            <span className="inline-flex shrink-0 text-sky-300" role="img" title="Despesa da equipe" aria-label="Despesa da equipe">
+                                                                <Users size={13} />
+                                                            </span>
+                                                        )}
                                                         {transaction.systemKind === "invoice_payment" && (
                                                             <span className="inline-flex shrink-0 text-violet-300" role="img" title="Pagamento vinculado à fatura" aria-label="Pagamento vinculado à fatura">
                                                                 <Link size={13} />
@@ -567,9 +581,11 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                 </td>
                                             ),
                                                     category: showCategory && (
-                                                <td className="overflow-hidden whitespace-nowrap border-b border-white/[0.04] px-3 py-2.5 text-white/70">
-                                                    {transaction.type === "transfer" ? (
+                                                <td className={DATA_CELL_MUTED_CLASS}>
+                                                    {transaction.type === "transfer" || (isRepayment && transaction.type === "spending") ? (
                                                         <WalletTableCell wallet={wallet} />
+                                                    ) : isRepayment ? (
+                                                        <span className="truncate">{beneficiary?.name ?? "Equipe"}</span>
                                                     ) : (
                                                         <div className="flex min-w-0 max-w-full items-center gap-2">
                                                             <span
@@ -584,7 +600,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                 </td>
                                             ),
                                                     tags: showTags && (
-                                                <td className="overflow-hidden whitespace-nowrap border-b border-white/[0.04] px-3 py-2.5 text-white/70">
+                                                <td className={DATA_CELL_MUTED_CLASS}>
                                                     {visibleTags.length < 1 ? (
                                                         <span className="text-white/25">—</span>
                                                     ) : (
@@ -599,17 +615,19 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                                 </span>
                                                             ))}
                                                             {hiddenTagsCount > 0 && (
-                                                                <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-white/55">
+                                                                <Badge className="font-medium">
                                                                     +{hiddenTagsCount}
-                                                                </span>
+                                                                </Badge>
                                                             )}
                                                         </div>
                                                     )}
                                                 </td>
                                             ),
                                                     beneficiary: showBeneficiary && (
-                                                <td className="overflow-hidden whitespace-nowrap border-b border-white/[0.04] px-3 py-2.5 text-white/70">
-                                                    {transaction.type === "transfer" ? (
+                                                <td className={DATA_CELL_MUTED_CLASS}>
+                                                    {isRepayment && transaction.type === "income" ? (
+                                                        <WalletTableCell wallet={wallet} />
+                                                    ) : transaction.type === "transfer" ? (
                                                         destinationWallet ? (
                                                             <WalletTableCell wallet={destinationWallet} />
                                                         ) : (
@@ -623,6 +641,7 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                                     avatarImage: beneficiary?.avatarImage ?? null,
                                                                     avatarColor: beneficiary?.avatarColor ?? "#374151",
                                                                 }}
+                                                                    isTeam={Boolean(beneficiary) && beneficiary?.id === teamBeneficiaryId}
                                                             />
                                                             <span className="truncate">{beneficiary?.name?.split(" ")?.[0] ?? ""}</span>
                                                         </div>
@@ -630,9 +649,13 @@ function TransactionsTable({ tabs, activeTab, wallets, beneficiariesById, transa
                                                 </td>
                                             ),
                                                     value: showValue && (
-                                                <td className={`overflow-hidden whitespace-nowrap border-b border-white/[0.04] px-3 py-2.5 text-right font-semibold ${typeMeta.amountColorClass}`}>
+                                                <td className={`${DATA_CELL_CLASS} text-right font-semibold ${typeMeta.amountColorClass}`}>
                                                     <span className="mr-1 text-xs font-normal opacity-50">R$</span>
-                                                    {formatCurrencyBRL(transaction.value)}
+                                                    {transaction.othersShare || (transaction.ownValue !== undefined && !isRepayment && transaction.ownValue !== transaction.value) ? (
+                                                        <TeamShareAmount transaction={transaction} teamExpense={group?.teamExpense} />
+                                                    ) : (
+                                                        formatCurrencyBRL(transaction.value)
+                                                    )}
                                                 </td>
                                             ),
                                                 } satisfies Record<TableColumnKey, ReactNode>)[column]}

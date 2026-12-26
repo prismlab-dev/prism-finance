@@ -1,6 +1,7 @@
 import { parseInvoicePaymentNote, type Beneficiary, type Category, type CreditCard, type CreditCardInvoice, type LedgerEntry, type StoredTransaction, type Tag, type TransactionGroup, type TransactionTag, type Wallet, type WishItem } from "./financeCore";
 import { resolveTransactionCreditCardId, resolveTransactionDestinationWalletId, resolveTransactionSourceWalletId } from "./transactionResolution";
 import { excludeRemovedOccurrences } from "./recurrence/excludeRemovedOccurrences";
+import { normalizeComparisonText } from "./helpers";
 
 interface TransactionPruneParams {
     transactionGroups: TransactionGroup[];
@@ -62,14 +63,6 @@ interface PermanentlyDeleteTagParams {
     tags: Tag[];
     transactionTags: TransactionTag[];
     transactionGroups: TransactionGroup[];
-}
-
-function normalizeComparisonText(value: string): string {
-    return value
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
-        .trim()
-        .toLowerCase();
 }
 
 function pruneTransactionsAndRelatedData(params: TransactionPruneParams): TransactionPruneResult {
@@ -145,8 +138,55 @@ function detachCardHistoryFromWallet(params: PermanentlyDeleteWalletParams) {
     };
 }
 
+function groupUsesWallet(group: TransactionGroup, walletId: string): boolean {
+    return group.sourceWalletId === walletId || group.destinationWalletId === walletId ||
+        group.recurrenceRule?.sourceWalletId === walletId || group.recurrenceRule?.destinationWalletId === walletId;
+}
+
+// Occurrences moved to another wallet outlive this one: they leave its group, which Postgres erases by cascade.
+function keepOccurrencesOutsideWallet(params: Pick<PermanentlyDeleteWalletParams, "walletId" | "transactionGroups" | "transactions">) {
+    const groupIds = new Set(params.transactionGroups.map((group) => group.id));
+    const movedTransactions = new Map<string, StoredTransaction>();
+    const movedGroups = params.transactionGroups.flatMap((group): TransactionGroup[] => {
+        if (!groupUsesWallet(group, params.walletId)) return [];
+        const resolve = (transaction: StoredTransaction) => ({
+            creditCardId: resolveTransactionCreditCardId(transaction, group),
+            sourceWalletId: resolveTransactionSourceWalletId(transaction, group),
+            destinationWalletId: resolveTransactionDestinationWalletId(transaction, group),
+        });
+        const kept = params.transactions.filter((transaction) => {
+            if (transaction.groupId !== group.id) return false;
+            const routing = resolve(transaction);
+            return routing.sourceWalletId !== params.walletId && routing.destinationWalletId !== params.walletId;
+        });
+        if (kept.length === 0) return [];
+
+        // Deterministic, so that two devices deleting the same wallet produce the same group.
+        let id = `${group.id}-${params.walletId}`;
+        while (groupIds.has(id)) id += "-moved";
+        groupIds.add(id);
+        kept.forEach((transaction) => movedTransactions.set(transaction.id, { ...transaction, ...resolve(transaction), groupId: id, routingOverride: true }));
+        const first = movedTransactions.get(kept[0].id)!;
+        const rule = group.recurrenceRule;
+        return [{
+            ...group,
+            id,
+            creditCardId: first.creditCardId,
+            sourceWalletId: first.sourceWalletId,
+            destinationWalletId: first.destinationWalletId,
+            // Same series, so its numbers stay occupied, but projects nothing: only the moved occurrences survive.
+            recurrenceRule: rule ? { ...rule, seriesId: rule.seriesId ?? group.id, sourceWalletId: first.sourceWalletId,
+                destinationWalletId: first.destinationWalletId, creditCardId: first.creditCardId, stopNumber: 0 } : rule,
+        }];
+    });
+    return {
+        transactionGroups: [...params.transactionGroups, ...movedGroups],
+        transactions: params.transactions.map((transaction) => movedTransactions.get(transaction.id) ?? transaction),
+    };
+}
+
 export function permanentlyDeleteWalletData(params: PermanentlyDeleteWalletParams) {
-    const detached = detachCardHistoryFromWallet(params);
+    const detached = keepOccurrencesOutsideWallet({ ...params, ...detachCardHistoryFromWallet(params) });
     const nextWallets = params.wallets.filter((wallet) => wallet.id !== params.walletId);
     const nextCreditCards = params.creditCards.map((card) => (card.bankWalletId === params.walletId ? { ...card, bankWalletId: null } : card));
     const pruned = pruneTransactionsAndRelatedData({
@@ -154,8 +194,7 @@ export function permanentlyDeleteWalletData(params: PermanentlyDeleteWalletParam
         transactions: detached.transactions,
         transactionTags: params.transactionTags,
         ledgerEntries: params.ledgerEntries,
-        shouldRemoveGroup: (group) => group.sourceWalletId === params.walletId || group.destinationWalletId === params.walletId ||
-            group.recurrenceRule?.sourceWalletId === params.walletId || group.recurrenceRule?.destinationWalletId === params.walletId,
+        shouldRemoveGroup: (group) => groupUsesWallet(group, params.walletId),
         shouldRemoveTransaction: (transaction) =>
             transaction.sourceWalletId === params.walletId || transaction.destinationWalletId === params.walletId,
     });

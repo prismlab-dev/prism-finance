@@ -1,5 +1,7 @@
-import type { TransactionDraft, TransactionType } from "../context/financeTypes";
+import type { StatementImportRow } from "../context/finance/statementImport/types";
+import type { TransactionType } from "../context/financeTypes";
 import { normalizeCsvHeader, parseCsvRows } from "./csv";
+import { roundToCents } from "./primitives";
 
 const REQUIRED_HEADERS = ["Data Lancamento", "Data Contabil", "Titulo", "Descricao", "Entrada(R$)", "Saida(R$)"] as const;
 
@@ -85,7 +87,7 @@ function parseCurrencyValue(value: string): number {
             : sanitized.replace(/,/g, "");
     const parsed = Number(normalized);
 
-    return Number.isFinite(parsed) ? Math.abs(parsed) : Number.NaN;
+    return Number.isFinite(parsed) ? roundToCents(Math.abs(parsed)) : Number.NaN;
 }
 
 function buildDescription(title: string, description: string): string {
@@ -172,26 +174,13 @@ export function parseBankStatementCsv(input: string): BankStatementCsvImportResu
     };
 }
 
-export function buildBankStatementTransactionDrafts(
-    transactions: ParsedBankStatementTransaction[],
-    walletId: string,
-): TransactionDraft[] {
-    return transactions.map((transaction) => ({
-        type: transaction.type,
-        value: transaction.type === "income" ? transaction.amount : -transaction.amount,
-        date: transaction.date,
-        inWallet: walletId,
-        paymentMethod: "wallet",
-        creditCardId: null,
-        categoryId: null,
-        beneficiaryId: null,
-        tagIds: [],
-        description: transaction.description,
-        status: "paid",
-        notes: transaction.description,
-        transactionMode: "single",
-        installmentCount: null,
-        recurrenceRule: null,
-        recurrenceEndDate: null,
+const MAX_DESCRIPTION_LENGTH = 1000;
+
+/** Linhas no formato da RPC de importação: valor com sinal, entrada positiva e saída negativa. */
+export function toStatementImportRows(transactions: ParsedBankStatementTransaction[]): StatementImportRow[] {
+    return transactions.map(({ type, amount, date, description }) => ({
+        date,
+        amount: type === "income" ? amount : -amount,
+        description: description.slice(0, MAX_DESCRIPTION_LENGTH),
     }));
 }

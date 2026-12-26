@@ -6,14 +6,14 @@ interface PageSkeletonScreenProps {
     page?: AppPage;
 }
 
-type SkeletonVariant = "home" | "planning" | "registry" | "settings" | "statement" | "transactions" | "wishlist";
+type SkeletonVariant = "home" | "planning" | "registry" | "settings" | "statement" | "transactions" | "goals";
 
 function resolveSkeletonVariant(page: AppPage | undefined): SkeletonVariant {
     if (page === "planning" || page === "reports" || page === "budgets") return "planning";
     if (page === "settings") return "settings";
     if (page === "statement") return "statement";
     if (page === "transactions" || page === "income" || page === "spending" || page === "transfer") return "transactions";
-    if (page === "wishlist") return "wishlist";
+    if (page === "goals") return "goals";
     if (page === "registry" || page === "wallets" || page === "creditCards" || page === "beneficiaries" || page === "categories" || page === "tags") return "registry";
     return "home";
 }
@@ -133,7 +133,7 @@ function PageSkeletonContent({ variant }: { variant: SkeletonVariant }) {
     if (variant === "settings") return <SettingsSkeleton />;
     if (variant === "statement") return <StatementSkeleton />;
     if (variant === "transactions") return <TransactionsSkeleton />;
-    if (variant === "wishlist") return <WishlistSkeleton />;
+    if (variant === "goals") return <GoalsSkeleton />;
     return <HomeSkeleton />;
 }
 
@@ -264,25 +264,27 @@ function SettingsSkeleton() {
     );
 }
 
-function WishlistSkeleton() {
+function GoalsSkeleton() {
     return (
-        <div className="flex min-h-[calc(100vh-8rem)] w-full flex-col">
-            <header className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div className="flex flex-wrap gap-2">
-                    <SkeletonBlock className="h-12 w-40 rounded-xl" />
-                    <SkeletonBlock className="h-12 w-36 rounded-xl" />
-                </div>
-                <div className="flex gap-2">
-                    <SkeletonBlock className="h-10 w-40 rounded-full" />
-                    <SkeletonBlock className="h-10 w-36 rounded-full" />
-                </div>
+        <div className="flex min-h-[calc(100vh-8rem)] w-full flex-col gap-6">
+            <header className="flex flex-wrap items-center justify-between gap-2">
+                <SkeletonBlock className="h-8 w-28 rounded-xl" />
+                <SkeletonBlock className="h-9 w-32 rounded-xl" />
             </header>
-            <SkeletonBlock className="mb-3 h-10 rounded-xl" />
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {Array.from({ length: 6 }, (_, index) => (
-                    <WishlistCardSkeleton key={index} />
-                ))}
-            </div>
+            {Array.from({ length: 2 }, (_, section) => (
+                <div key={section} className="flex flex-col gap-3">
+                    <div className="flex items-center gap-3">
+                        <SkeletonBlock className="h-9 w-9 rounded-xl" />
+                        <SkeletonLine className="h-5 grow" />
+                    </div>
+                    <SkeletonBlock className="h-9 rounded-xl" />
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                        {Array.from({ length: 2 }, (_, index) => (
+                            <WishlistCardSkeleton key={index} />
+                        ))}
+                    </div>
+                </div>
+            ))}
         </div>
     );
 }
@@ -401,8 +403,8 @@ function FormSkeleton() {
 function WishlistCardSkeleton() {
     return (
         <SkeletonPanel>
-            <SkeletonBlock className="mb-3 h-36 rounded-xl" />
             <SkeletonLine className="mb-2 h-5 w-2/3" />
+            <SkeletonBlock className="mb-3 h-2 rounded-full" />
             <SkeletonLine className="mb-4 w-1/3" />
             <div className="flex items-center justify-between border-t border-white/[0.07] pt-3">
                 <SkeletonBlock className="h-8 w-28 rounded-full" />

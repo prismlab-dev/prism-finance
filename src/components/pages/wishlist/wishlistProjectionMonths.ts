@@ -1,4 +1,5 @@
-import type { PlanningState } from "../../../context/FinanceContext";
+import type { WishItem } from "../../../context/FinanceContext";
+import { capitalizeLabel } from "../../../lib/primitives";
 
 const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
     month: "short",
@@ -8,10 +9,6 @@ const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
 export interface WishlistProjectionMonth {
     monthKey: string;
     label: string;
-}
-
-function capitalizeLabel(value: string): string {
-    return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function formatProjectionMonthLabel(monthKey: string): string {
@@ -26,22 +23,17 @@ function formatProjectionMonthLabel(monthKey: string): string {
     return capitalizeLabel(MONTH_LABEL_FORMATTER.format(new Date(year, month - 1, 1)).replace(".", ""));
 }
 
-export function buildWishlistProjectionMonthByItemId(planning: PlanningState, currentMonthKey: string): Map<string, WishlistProjectionMonth> {
+export function buildWishlistProjectionMonthByItemId(wishItems: WishItem[], currentMonthKey: string): Map<string, WishlistProjectionMonth> {
     const projectedMonthByItemId = new Map<string, WishlistProjectionMonth>();
 
-    planning.wishlistSelections.forEach((selection) => {
-        if (selection.monthKey < currentMonthKey) {
+    wishItems.forEach((item) => {
+        if (!item.targetMonth || item.targetMonth < currentMonthKey) {
             return;
         }
 
-        const existingProjection = projectedMonthByItemId.get(selection.wishItemId);
-        if (existingProjection && existingProjection.monthKey <= selection.monthKey) {
-            return;
-        }
-
-        projectedMonthByItemId.set(selection.wishItemId, {
-            monthKey: selection.monthKey,
-            label: formatProjectionMonthLabel(selection.monthKey),
+        projectedMonthByItemId.set(item.id, {
+            monthKey: item.targetMonth,
+            label: formatProjectionMonthLabel(item.targetMonth),
         });
     });
 

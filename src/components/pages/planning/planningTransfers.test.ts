@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanningState, Transaction, Wallet } from "../../../context/FinanceContext";
+import { buildPlanningBoard } from "./planningBoard";
 import { buildTimelineProjection, getCurrentMonthKey } from "./planningTimelineUtils";
 import { getScopedTransactions } from "./planningWalletScope";
 
@@ -63,13 +64,15 @@ function makePlanningState(): PlanningState {
     return {
         simulatedExpenses: [],
         simulatedIncomes: [],
-        wishlistSelections: [],
         revenueOverrides: [],
         budgets: [],
         disabledInheritedExpenseIds: [],
         disabledIncomeIds: [],
         disabledSimulatedExpenseIds: [],
         disabledSimulatedIncomeIds: [],
+        ignoredPlanningTables: [],
+        toggledGoalProjectionIds: [],
+        simulatedBudgetMonths: [],
         invoiceMonthOverrides: {},
         timelineSelectedWalletIds: [],
         timelineSelectedCreditCardIds: [],
@@ -136,13 +139,16 @@ describe("transferências no planejamento mensal", () => {
         ]);
     });
 
-    it("exibe os dois lados sem alterar o saldo quando ambas as carteiras estão selecionadas", () => {
+    it("não conta a transferência entre carteiras selecionadas nem como receita nem como gasto", () => {
         const month = projectTransfer([sourceWallet, destinationWallet], [SOURCE_WALLET_ID, DESTINATION_WALLET_ID]);
 
-        expect(month.originalIncome).toBe(250);
-        expect(month.inheritedExpenses).toBe(250);
-        expect(month.originalMonthBalance).toBe(0);
-        expect(month.incomeItems).toHaveLength(1);
-        expect(month.inheritedItems).toHaveLength(1);
+        expect([month.originalIncome, month.inheritedExpenses, month.originalMonthBalance]).toEqual([0, 0, 0]);
+        expect([month.incomeItems, month.inheritedItems]).toEqual([[], []]);
+        expect(month.internalTransferItems).toMatchObject([{ id: "transfer-internal:transfer-1", amount: 250 }]);
+
+        const extras = { installmentsByTransactionId: new Map(), goalPercentById: new Map(), cardByInvoiceId: new Map(), routeByTransactionId: new Map([["transfer-1", "Origem → Destino"]]) };
+        const table = buildPlanningBoard(month, [], extras).transfers;
+        expect(table).toMatchObject({ total: 0, flow: { in: 0, out: 0 } });
+        expect(table?.rows).toMatchObject([{ muted: true, canToggle: false, meta: "Origem → Destino" }]);
     });
 });

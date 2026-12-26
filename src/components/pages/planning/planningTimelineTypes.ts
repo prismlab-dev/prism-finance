@@ -1,16 +1,17 @@
 import type { PlanningSimulatedExpense } from "../../../context/FinanceContext";
+import type { PlanningTableId } from "./planningTables";
 
-export type BalanceTone = "positive" | "tight" | "negative";
-export type ItemIconTone = "expense" | "income" | "wishlist" | "neutral";
+export type ItemIconTone = "expense" | "income" | "wishlist" | "neutral" | "simulation";
 export type SimulatedIncomeSource = "simulated_income" | "legacy_override";
-export type PlanningPanel = "income" | "inherited_expenses" | "projections";
 export type PlanningTab = "timeline" | "reports" | "budgets";
 
 export interface IncomeItem {
     id: string;
     source: "transaction" | "transfer";
-    transactionId: string;
+    transactionId?: string;
     label: string;
+    /** Dia do mês em que o valor cai. */
+    day?: number;
     amount: number;
     iconName: string | null;
     isDisabled: boolean;
@@ -36,6 +37,8 @@ export interface InheritedExpenseItem {
     /** Preenchido só no item fantasma: a fatura vence neste mês, mas o planejamento a cobra em outro. */
     movedToMonthKey?: string;
     label: string;
+    /** Dia do mês (vencimento, para fatura). */
+    day?: number;
     amount: number;
     iconName: string | null;
     isDisabled: boolean;
@@ -53,17 +56,28 @@ export interface MonthReality {
     activeInheritedExpenses: number;
     disabledInheritedExpenses: number;
     inheritedItems: InheritedExpenseItem[];
+    /** Transferências entre carteiras selecionadas: não mudam o saldo, só exibição. */
+    internalTransferItems: InheritedExpenseItem[];
     /** Faturas que vencem neste mês mas foram movidas para outro; só exibição, fora dos totais. */
     movedInvoiceItems: InheritedExpenseItem[];
 }
 
-export interface WishlistProjectionItem {
+/** Linha de meta nas projeções. `amount` positivo sai do saldo livre quando ativa. */
+export interface GoalProjectionItem {
     id: string;
     wishItemId: string;
-    monthKey: string;
+    /** previsto (quanto a meta pede no mês) ou guardado (o que de fato foi para ela). */
+    kind: "expected" | "saved";
     label: string;
     amount: number;
-    createdAt: string;
+    isDisabled: boolean;
+}
+
+export interface BudgetProjectionItem {
+    budgetId: string;
+    label: string;
+    /** Teto mensal do orçamento. */
+    amount: number;
 }
 
 export interface SimulatedExpenseItem extends PlanningSimulatedExpense {
@@ -73,6 +87,8 @@ export interface SimulatedExpenseItem extends PlanningSimulatedExpense {
 }
 
 export interface MonthProjection extends MonthReality {
+    /** Tabelas que o usuário tirou da conta neste mês. */
+    ignoredTables: Set<PlanningTableId>;
     monthKey: string;
     monthLabel: string;
     shortMonthLabel: string;
@@ -84,7 +100,8 @@ export interface MonthProjection extends MonthReality {
     currentIncome: number;
     simulatedExpenses: number;
     simulatedExpenseItems: SimulatedExpenseItem[];
-    wishlistExpenseItems: WishlistProjectionItem[];
+    goalItems: GoalProjectionItem[];
+    budgetExpenseItems: BudgetProjectionItem[];
     originalMonthBalance: number;
     currentMonthBalance: number;
     originalAccumulated: number;
@@ -98,9 +115,6 @@ export interface TimelineProjection {
 
 export const TIMELINE_MONTH_OPTIONS = [3, 6, 9, 12] as const;
 export const DEFAULT_TIMELINE_MONTHS = 9;
+/** Até onde um link (`?month=`, metas) pode levar o Planejamento: 10 anos à frente do mês atual. */
+export const PLANNING_MAX_HORIZON_MONTHS = 120;
 
-export const BALANCE_TONE_CLASS_NAMES: Record<BalanceTone, string> = {
-    negative: "text-red-300",
-    tight: "text-amber-300",
-    positive: "text-emerald-300",
-};

@@ -47,7 +47,7 @@ export function PlanningReportsWalletView({ dataset, period, transactions, credi
             {/* Grade irregular: gráficos ganham largura, listas ficam estreitas ao lado. */}
             <div className="grid gap-4 lg:grid-cols-12">
                 <div className="lg:col-span-8">
-                    <PlanningReportsFlowSection monthReports={monthReports} transactions={transactions} walletIds={wallets.map((wallet) => wallet.id)} />
+                    <PlanningReportsFlowSection monthReports={monthReports} />
                 </div>
                 <div className="lg:col-span-4 lg:row-span-2">
                     <PlanningReportsCategoryList title="Despesas por categoria" emptyLabel="Nenhuma despesa no período." categoryReports={categoryReports} totalAmount={summary.spending} />

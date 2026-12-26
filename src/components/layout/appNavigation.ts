@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BarChart3, CreditCard, FileText, Gift, Home, LayoutGrid, PiggyBank, Tag, TrendingUp, UserRound, Wallet, WalletCards } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BarChart3, CreditCard, FileText, Goal, Home, LayoutGrid, PieChart, Tag, TrendingUp, UserRound, Users, Wallet, WalletCards } from "lucide-react";
 import type { NavSubitem } from "./NavSubitems";
 import { type AppPage, getPathForPage } from "../../context/PageContext";
 
@@ -36,22 +36,22 @@ export const APP_NAVIGATION_ITEMS: AppNavigationItem[] = [
         description: "Projeção mês a mês e simulações financeiras.",
     },
     {
-        label: "Orçamentos",
-        page: "budgets",
-        icon: createElement(PiggyBank, { size: 20 }),
-        description: "Tetos de gastos por categoria e por recorrência.",
-    },
-    {
         label: "Relatórios",
         page: "reports",
         icon: createElement(BarChart3, { size: 20 }),
         description: "Fluxo, categorias e rankings de um período.",
     },
     {
-        label: "Lista de desejos",
-        page: "wishlist",
-        icon: createElement(Gift, { size: 20 }),
-        description: "Itens desejados e prioridades de compra.",
+        label: "Orçamentos",
+        page: "budgets",
+        icon: createElement(PieChart, { size: 20 }),
+        description: "Tetos de gastos por categoria e por recorrência.",
+    },
+    {
+        label: "Metas",
+        page: "goals",
+        icon: createElement(Goal, { size: 20 }),
+        description: "Metas, quanto guardar por mês e desejos de compra.",
     },
     {
         label: "Cadastros",
@@ -77,6 +77,12 @@ export const REGISTRY_NAVIGATION_SUBITEMS: NavSubitem[] = [
     subitem("categories", "Categorias", LayoutGrid),
     subitem("beneficiaries", "Beneficiários", UserRound),
     subitem("tags", "Tags", Tag),
+];
+
+export const TEAM_NAVIGATION_SUBITEMS: NavSubitem[] = [
+    subitem("team", "Visão geral", LayoutGrid),
+    subitem("teamTransactions", "Transações", ArrowLeftRight),
+    subitem("teamMembers", "Membros", Users),
 ];
 
 const REGISTRY_PAGES = new Set<AppPage>(["registry", "wallets", "creditCards", "beneficiaries", "categories", "tags"]);

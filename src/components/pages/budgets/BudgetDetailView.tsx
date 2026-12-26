@@ -1,15 +1,18 @@
 import { ArrowLeft, Layers, Pencil, Trash2 } from "lucide-react";
 import { useMemo } from "react";
-import { type Transaction, useFinanceCreditCardInvoices, useFinanceCreditCards, useFinanceWallets } from "../../../context/FinanceContext";
+import { type CreditCard, type Transaction, useFinanceCreditCardInvoices, useFinanceCreditCards, useFinanceWallets } from "../../../context/FinanceContext";
 import { getMonthKeyFromDateValue, parseCreditCardInvoiceId, resolveCreditCardInvoiceCycle } from "../../../context/financeTypes";
 import { usePage } from "../../../context/PageContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { PlanningReportsPanel } from "../planning/PlanningReportsPanel";
+import { formatMonthLabel } from "../planning/planningReportsUtils";
 import { BudgetDetailHero } from "./BudgetDetailHero";
 import { BudgetEntriesTimeline } from "./BudgetEntriesTimeline";
 import { BudgetHistoryChart } from "./BudgetHistoryChart";
 import { BudgetsToolbar } from "./BudgetsToolbar";
 import type { BudgetProgress } from "./budgetUtils";
+import { IconButton } from "../../ui/IconButton";
+import { EmptyState } from "../../ui/EmptyState";
 
 interface BudgetDetailViewProps {
     progress: BudgetProgress;
@@ -23,9 +26,6 @@ interface BudgetDetailViewProps {
     onEdit: () => void;
     onDelete: () => void;
 }
-
-const ICON_BUTTON_CLASS =
-    "inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-xl border border-white/[0.1] text-white/65 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60";
 
 /** Fração do mês corrente já decorrida; só usada quando há `dailyAllowance` (mês corrente). */
 function currentMonthPace(): number {
@@ -51,15 +51,27 @@ export function BudgetDetailView({ progress, name, iconName, color, monthKey, on
     const resolveSourceLabel = (transaction: Transaction) =>
         sourceNameById.get(transaction.paymentMethod === "credit_card" ? (transaction.creditCardId ?? "") : transaction.inWallet) ?? null;
 
+    const cardOf = (transaction: Transaction) => (transaction.paymentMethod === "credit_card" ? creditCards.find((item) => item.id === transaction.creditCardId) : undefined);
+    /** Mês de vencimento da fatura em que a compra no cartão caiu. */
+    const invoiceMonthOf = (transaction: Transaction, card: CreditCard) => {
+        const dueDate = creditCardInvoices.find((invoice) => invoice.id === transaction.invoiceId)?.dueDate;
+        return dueDate
+            ? getMonthKeyFromDateValue(dueDate)
+            : (parseCreditCardInvoiceId(transaction.invoiceId ?? "")?.cycleKey ?? resolveCreditCardInvoiceCycle(transaction.date, card.closingDay, card.dueDay).cycleKey);
+    };
+    const resolveInvoiceLabel = (transaction: Transaction) => {
+        const card = cardOf(transaction);
+        if (!card) return null;
+        const invoiceMonth = invoiceMonthOf(transaction, card);
+        // O ano só aparece quando a fatura não é do ano do mês aberto.
+        return `Fatura de ${formatMonthLabel(invoiceMonth, invoiceMonth.slice(0, 4) === monthKey.slice(0, 4) ? "MMMM" : "MMMM 'de' yyyy")}`;
+    };
+
     const openTransaction = (transaction: Transaction) => {
         // Gasto no cartão não aparece em Transações: ele vive na fatura.
-        const card = transaction.paymentMethod === "credit_card" ? creditCards.find((item) => item.id === transaction.creditCardId) : undefined;
+        const card = cardOf(transaction);
         if (card) {
-            const dueDate = creditCardInvoices.find((invoice) => invoice.id === transaction.invoiceId)?.dueDate;
-            const selectedMonth = dueDate
-                ? getMonthKeyFromDateValue(dueDate)
-                : (parseCreditCardInvoiceId(transaction.invoiceId ?? "")?.cycleKey ?? resolveCreditCardInvoiceCycle(transaction.date, card.closingDay, card.dueDay).cycleKey);
-            goToPage("statement", { page: "statement", selectedCardId: card.id, selectedMonth, highlightTransactionId: transaction.id });
+            goToPage("statement", { page: "statement", selectedCardId: card.id, selectedMonth: invoiceMonthOf(transaction, card), highlightTransactionId: transaction.id });
             return;
         }
         goToPage("transactions", {
@@ -74,14 +86,9 @@ export function BudgetDetailView({ progress, name, iconName, color, monthKey, on
         <div className="flex min-h-full flex-col gap-6">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/65 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:bg-white/[0.08] focus-visible:outline-none"
-                        aria-label="Voltar para orçamentos"
-                    >
+                    <IconButton variant="ghost" size="lg" type="button" onClick={onBack} aria-label="Voltar para orçamentos">
                         <ArrowLeft size={18} />
-                    </button>
+                    </IconButton>
                     <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ color: color ?? "#e5e5e5", backgroundColor: `${color ?? "#ffffff"}1f` }}>
                         <Icon size={17} />
                     </span>
@@ -91,12 +98,12 @@ export function BudgetDetailView({ progress, name, iconName, color, monthKey, on
                     <div className="min-w-0 flex-1 sm:flex-none">
                         <BudgetsToolbar monthKey={monthKey} onMonthChange={onMonthChange} />
                     </div>
-                    <button type="button" onClick={onEdit} className={ICON_BUTTON_CLASS} aria-label="Editar orçamento" title="Editar">
+                    <IconButton variant="outline" size="lg" shape="square" type="button" onClick={onEdit} aria-label="Editar orçamento" title="Editar">
                         <Pencil size={15} />
-                    </button>
-                    <button type="button" onClick={onDelete} className={`${ICON_BUTTON_CLASS} hover:text-red-300`} aria-label="Excluir orçamento" title="Excluir">
+                    </IconButton>
+                    <IconButton variant="outline" size="lg" shape="square" className="hover:text-red-300!" onClick={onDelete} aria-label="Excluir orçamento" title="Excluir">
                         <Trash2 size={15} />
-                    </button>
+                    </IconButton>
                 </div>
             </header>
 
@@ -115,9 +122,10 @@ export function BudgetDetailView({ progress, name, iconName, color, monthKey, on
                     }
                 >
                     {entries.length === 0 ? (
-                        <p className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-10 text-center text-sm text-white/45">Nenhuma despesa entrou neste orçamento no mês.</p>
+                        <EmptyState variant="soft" size="lg">Nenhuma despesa entrou neste orçamento no mês.</EmptyState>
                     ) : (
-                        <BudgetEntriesTimeline entries={entries} cap={budget.amount} color={color} resolveSourceLabel={resolveSourceLabel} budgetNameById={budgetNameById} onOpenTransaction={openTransaction} />
+                        <BudgetEntriesTimeline entries={entries} cap={budget.amount} color={color} resolveSourceLabel={resolveSourceLabel}
+                        resolveInvoiceLabel={resolveInvoiceLabel} budgetNameById={budgetNameById} onOpenTransaction={openTransaction} />
                     )}
                 </PlanningReportsPanel>
 

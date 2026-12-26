@@ -66,7 +66,7 @@ O papel de um novo membro é sempre `member`, definido no PostgreSQL. O aceite e
 5. Execute `supabase test db` no ambiente local/staging.
 6. Compare contagens, saldos e faturas por usuário antes/depois.
 7. Monitore conflitos e `finance_change_log` durante o rollout.
-8. Atualizações Realtime/cross-tab usam `load_finance_changes(since_revision, revision_limit)`; a paginação ocorre por revisões completas, nunca cortando uma transação no meio. Boot inicial, conflitos e qualquer lacuna (`requires_full_reload`) usam o snapshot atômico como fallback seguro.
+8. Atualizações Realtime/cross-tab usam `load_finance_changes(since_revision, revision_limit)`; cada resposta cobre de `since_revision` até a revisão atual (`revision_limit` é ignorado), porque linhas e tombstones guardam só a última versão e uma página cortada no meio não reconstruiria upserts sobrescritos nem exclusões desfeitas. Boot inicial, conflitos e qualquer lacuna (`requires_full_reload`) usam o snapshot atômico como fallback seguro.
 
 A migration `015` também troca projeções linha a linha por lotes e move a fila pendente do `localStorage` para IndexedDB.
 
@@ -110,3 +110,51 @@ npm run lint
 npm run build
 supabase test db
 ```
+
+## Importação de extrato (migration `057`)
+
+A importação não passa pela fila de sync: o app chama RPCs próprias, e o Postgres decide o que já entrou.
+
+- **Identidade.** `finance_import_rows` guarda a impressão digital da linha (carteira, data, valor com sinal, descrição sem acento, sem diferença de maiúsculas e com espaços simples) e a ocorrência dela dentro do arquivo. `(user_id, fingerprint, occurrence)` é a chave primária. Duas compras iguais no mesmo dia são as ocorrências 1 e 2, e um arquivo sobreposto volta a numerá-las igual.
+- **Regra única.** `classify_statement_rows` roda na prévia (`preview_statement_import`) e na gravação (`import_statement`). O frontend não repete a regra. Os testes dela estão em `src/supabase/finance/statementImportRules.test.ts`, e os de gravação em `supabase/tests/statement-import-runtime.mjs`.
+- **Atomicidade.** `import_statement` trava a revisão, classifica, grava pela `apply_finance_changes` e registra o lote na mesma transação. Revisão diferente da prévia devolve `FINANCE_REVISION_CONFLICT`, e o usuário confere de novo. Se nada é novo, não há lote nem revisão.
+
+| Situação da linha | O que acontece |
+| --- | --- |
+| `new` | Entra. |
+| `imported` | Nunca entra de novo, mesmo que a transação tenha sido editada. |
+| `possible_duplicate` | Há uma transação sem impressão digital na mesma carteira, com o mesmo valor e a até 3 dias. Fica de fora, a não ser que o usuário marque. Cada transação existente segura uma linha só. |
+| `deleted` | Foi importada e o usuário apagou. Fica de fora, a não ser que o usuário marque. |
+
+**Desfazer** (`undo_statement_import`) apaga o que o lote criou e continua intacto, com tombstones, e mantém o que foi editado. "Editado" compara o conteúdo (valor, data, status, título, notas, categoria, beneficiário, carteira, tags, anotação, anexos, meta, vínculo de equipe), não a `version`, que também sobe quando nada muda. As linhas mantidas seguem registradas e não duplicam ao reimportar; todas as outras são liberadas, inclusive as que o usuário já tinha apagado.
+
+**Sem conexão** a importação e o desfazer são bloqueados, e também enquanto houver escrita na fila. A fila guarda um snapshot de destino; enviar uma importação por ela tiraria do banco a decisão sobre o que já entrou. Se a resposta se perder depois do commit, conferir o mesmo arquivo mostra as linhas como já importadas.
+
+**Equipe:** as quatro RPCs aceitam `target_team_id` e passam por `run_as_team_finance_owner`. `viewer` só lista.
+
+**Faturas:** `source = 'credit_card_invoice'` e `credit_card_id` já existem no lote, e a impressão digital recebe o destino como texto (`credit_card:<id>`). A importação de faturas ainda não usa nada disso.
+
+Limites conhecidos: se o banco mudar a descrição de um lançamento entre dois extratos, a linha conta como nova; e um arquivo que traga só a segunda de duas compras idênticas do mesmo dia a numera como 1, que já existe.
+
+**Deploy:** aplique a `057` antes de publicar o frontend. O frontend anterior continua funcionando com ela.
+
+## Finanças de equipe
+
+As finanças da equipe usam as mesmas tabelas das pessoais. A coluna `user_id` significa "dono do livro": um usuário ou uma equipe (`teams.id`). `finance_owners` substitui a FK para `auth.users` (migration `034`), então apagar a conta ou a equipe remove o livro em cascata, e FKs compostas, ledger, faturas e saldos continuam valendo sem regra duplicada.
+
+- `load_team_finance_snapshot(team_id)` e `load_team_finance_changes(team_id, …)`: qualquer papel da equipe.
+- `apply_team_finance_changes(team_id, expected_revision, changes, client_id)`: `owner`, `admin`, `member`; `viewer` recebe `TEAM_FINANCE_FORBIDDEN`.
+- As três chamam as RPCs pessoais com `request.jwt.claim.sub` apontando para a equipe, localmente na transação, e restauram a identidade antes de retornar.
+- Membros leem `finance_sync_state` da equipe para o Realtime; as demais tabelas da equipe só são lidas pelas RPCs.
+
+### Despesas da equipe (migration `035`)
+
+O livro próprio da equipe acima fica para contas, cartões, orçamento e categorias da equipe (fase seguinte). No MVP a equipe não tem dinheiro próprio: toda despesa é paga pelo cartão ou carteira **pessoal** de um membro.
+
+- O vínculo vive no próprio grupo pessoal, em `transaction_groups.team_expense`. O lado pessoal (saldo/fatura) e o da equipe saem da mesma linha, gravados atomicamente pela `apply_finance_changes`, sem cópia.
+  - Despesa: `{"kind":"expense","teamId","mode":"equal|percent|fixed|team","shares":[{"memberId","value"}]}`.
+  - Acerto recebido: `{"kind":"settlement","teamId","fromMemberId"}` numa receita do credor. Entra no saldo, mas não conta como receita (`systemKind = "team_settlement"`, fora de `calculateFinanceSummary` e dos relatórios).
+- O trigger `validate_team_expense` exige que pagador e membros da divisão sejam da equipe, que `percent` some 100, que `fixed` some o `total_amount` e que `team` não tenha partes. Ele só valida quando o vínculo, o total ou o tipo mudam.
+- `get_team_expenses(team_id)` é a única leitura da equipe. Devolve a projeção estreita (título, valor, data, status, pagador, divisão por ocorrência) e os saldos líquidos por membro, calculados no Postgres. Nunca devolve carteira, cartão, saldo, limite, fechamento ou vencimento. Quem já acertou a parte de cada despesa é só apresentação (`buildTeamShareStatus`): os acertos de um devedor a um credor quitam as partes mais antigas primeiro.
+- Exclusão: o pagador apaga a transação pessoal (some dos dois lados). Outro membro chama `remove_team_expense`, que grava em `team_expense_exclusions` e não toca no livro do pagador.
+- Receita da equipe (migration `041`): `team_expense.kind = "income"` numa receita pessoal de quem recebeu, com a mesma divisão. Os saldos se invertem: quem recebeu deve a parte de cada membro até confirmar o repasse (`paidAt` na parte).

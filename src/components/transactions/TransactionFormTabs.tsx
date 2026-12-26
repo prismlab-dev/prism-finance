@@ -1,21 +1,24 @@
 import { motion } from "framer-motion";
 
-export type TransactionFormTab = "simple" | "advanced";
+export type TransactionFormTab = "simple" | "advanced" | "team";
 
 interface TransactionFormTabsProps {
     activeTab: TransactionFormTab;
     onChange: (tab: TransactionFormTab) => void;
+    /** Mostra a aba "Equipe" (divisão entre membros). */
+    showTeam?: boolean;
 }
 
 const TAB_OPTIONS = [
     { value: "simple" as const, label: "Simples" },
     { value: "advanced" as const, label: "Avançado" },
+    { value: "team" as const, label: "Equipe" },
 ];
 
-export function TransactionFormTabs({ activeTab, onChange }: TransactionFormTabsProps) {
+export function TransactionFormTabs({ activeTab, onChange, showTeam = false }: TransactionFormTabsProps) {
     return (
         <div className="inline-flex rounded-full border border-white/[0.12] bg-white/[0.035] p-0.5 shadow-[0_14px_32px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl" role="tablist" aria-label="Seções da transação">
-            {TAB_OPTIONS.map(({ value, label }) => {
+            {TAB_OPTIONS.filter((tab) => showTeam || tab.value !== "team").map(({ value, label }) => {
                 const isActive = activeTab === value;
 
                 return (

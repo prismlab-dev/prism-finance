@@ -6,9 +6,9 @@ import { usePage } from "../../../context/PageContext";
 import { OPEN_COMMAND_PALETTE_EVENT } from "./openCommandPalette";
 import { rankCommandItems } from "./rankCommandItems";
 import { useCommandItems, type CommandItem } from "./useCommandItems";
+import { currencyFormatter } from "../../../lib/formatters";
 
 const MAX_RESULTS = 40;
-const currencyFormatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const AMOUNT_TONE = { income: "text-emerald-300", spending: "text-white/80", neutral: "text-white/50" } as const;
 
 // Cada tipo de resultado é uma faixa do espectro: a cor diz o que o item é.
@@ -20,7 +20,7 @@ const GROUP_HUE: Record<string, string> = {
     Carteiras: "#6ee7b7",
     Orçamentos: "#fcd34d",
     Projeções: "#67e8f9",
-    "Lista de desejos": "#fda4af",
+    Metas: "#fda4af",
     Categorias: "#bef264",
     Beneficiários: "#fdba74",
     Tags: "#a5b4fc",
@@ -42,6 +42,7 @@ export function CommandPalette() {
         function handleShortcut(event: KeyboardEvent) {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
                 event.preventDefault();
+                if (event.repeat) return;
                 setIsOpen((current) => !current);
                 setQuery("");
                 setActiveIndex(0);
@@ -185,7 +186,7 @@ export function CommandPalette() {
                                         </span>
                                     )}
                                     <span className={`min-w-0 flex-1 truncate font-medium transition-colors ${isActive ? "text-white" : "text-neutral-300"}`}>
-                                        <HighlightedLabel label={item.label} query={query} />
+                                        {item.labelContent ?? <HighlightedLabel label={item.label} query={query} />}
                                     </span>
                                     <span className="flex max-w-[45%] shrink-0 flex-col items-end leading-tight">
                                         {item.amount ? (
@@ -207,7 +208,7 @@ export function CommandPalette() {
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                             <Keycap>Enter</Keycap>
                             <span className="truncate">
-                                abre <span className="font-medium ml-1 text-neutral-200">{activeItem.label}</span>
+                                abre <span className="font-medium ml-1 text-neutral-200">{activeItem.labelContent ?? activeItem.label}</span>
                             </span>
                         </span>
                     ) : (

@@ -12,9 +12,27 @@
     --color-canvas: #0e0e10;
     --color-surface: #111111;
     --color-raised: #161618;
+
+    /* Destaque do Silus (direção "Assinatura"): marca, CTA principal, ícone do item ativo, switch, foco e seleção.
+       accent = preenchimento, accent-bright = texto/ícone teal pequeno, accent-deep = hover/pressionado, accent-fg = texto sobre o destaque.
+       primary = botão principal (Gelo): claro nos temas escuros, grafite nos claros. */
+    --color-accent: #3dd6c3;
+    --color-accent-bright: #7eeadb;
+    --color-accent-deep: #1f9f90;
+    --color-accent-fg: #04211d;
+    --color-primary: #e4e7ec;
+    --color-primary-hover: #f1f3f6;
+    --color-primary-active: #cfd4db;
+    --color-primary-fg: #0f1115;
+}
+
+::selection {
+    background-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
 }
 
 :root {
+    accent-color: var(--color-accent);
+    caret-color: var(--color-accent);
     font-family: "Spline Sans", sans-serif;
     line-height: 1.5;
     font-weight: 400;
@@ -187,26 +205,6 @@ body::-webkit-scrollbar-thumb {
     body {
         scrollbar-color: var(--sb-thumb-color) var(--sb-track-color);
     }
-}
-
-.default-button {
-    border-radius: 8px;
-    border: 1px solid transparent;
-    font-size: 1em;
-    font-weight: 500;
-    font-family: inherit;
-    background-color: #2e2e2e;
-    cursor: pointer;
-    transition: border-color 0.25s;
-}
-
-.default-button:hover {
-    border-color: #367d88;
-}
-
-.default-button:focus,
-.default-button:focus-visible {
-    outline: 4px auto -webkit-focus-ring-color;
 }
 
 .spline-sans-mono {
@@ -393,4 +391,9 @@ body::-webkit-scrollbar-thumb {
 @keyframes fade-out {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+
+@keyframes proof-upload {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
 }

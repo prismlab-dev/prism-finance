@@ -12,12 +12,13 @@ import {
     type CreditCard,
     type CreditCardInvoice,
     type FinanceSnapshot,
+    type GoalBalance,
+    type GoalSettings,
     type InvoiceStatus,
     type PaymentMethod,
     type PlanningRevenueOverride,
     type PlanningSimulatedExpense,
     type PlanningSimulatedIncome,
-    type PlanningWishlistSelection,
     type PlanningState,
     type ResolvedTransactionCategory,
     type Tag,
@@ -42,6 +43,8 @@ import {
     FinanceCreditCardsContext,
     FinanceFavoriteWalletContext,
     FinanceFavoriteCreditCardContext,
+    FinanceGoalBalancesContext,
+    FinanceGoalSettingsContext,
     FinanceLedgerEntriesContext,
     FinancePlanningContext,
     FinanceSessionContext,
@@ -66,12 +69,13 @@ export type {
     CreditCard,
     CreditCardInvoice,
     FinanceSnapshot,
+    GoalBalance,
+    GoalSettings,
     InvoiceStatus,
     PaymentMethod,
     PlanningRevenueOverride,
     PlanningSimulatedExpense,
     PlanningSimulatedIncome,
-    PlanningWishlistSelection,
     PlanningState,
     ResolvedTransactionCategory,
     SharedWishlistSnapshot,
@@ -167,15 +171,24 @@ export function useFinanceTransactions(period?: OccurrencePeriod) {
     const beneficiaries = useFinanceBeneficiaries();
     const tags = useFinanceTags();
     const { startDate, endDate: resolvedEndDate } = period ?? monthPeriod();
+    const userId = useFinanceSession().user?.uid;
     return useMemo(() => {
         const projected = projectOccurrences({ groups, transactions: stored, transactionTags: links, creditCards: cards, creditCardInvoices: invoices, period: { startDate, endDate: resolvedEndDate } });
         const forecasts = projected.transactions.filter((transaction) => transaction.isProjected);
-        return storedList.concat(toTransactionList(forecasts, groups, categories, beneficiaries, tags, projected.transactionTags));
-    }, [storedList, groups, stored, links, cards, invoices, categories, beneficiaries, tags, startDate, resolvedEndDate]);
+        return storedList.concat(toTransactionList(forecasts, groups, categories, beneficiaries, tags, projected.transactionTags, userId));
+    }, [storedList, groups, stored, links, cards, invoices, categories, beneficiaries, tags, startDate, resolvedEndDate, userId]);
 }
 
 export function useFinancePlanning() {
     return useRequiredContext(FinancePlanningContext, "useFinancePlanning");
+}
+
+export function useFinanceGoalBalances(): Map<string, GoalBalance> {
+    return useRequiredContext(FinanceGoalBalancesContext, "useFinanceGoalBalances");
+}
+
+export function useFinanceGoalSettings(): GoalSettings {
+    return useRequiredContext(FinanceGoalSettingsContext, "useFinanceGoalSettings");
 }
 
 export function useFinanceSummary() {
@@ -210,6 +223,8 @@ export function useFinance(): FinanceContextType {
     const ledgerEntries = useFinanceLedgerEntries();
     const transactions = useFinanceTransactions();
     const planning = useFinancePlanning();
+    const goalBalancesById = useFinanceGoalBalances();
+    const goalSettings = useFinanceGoalSettings();
     const { despesas, receitas, balance } = useFinanceSummary();
     const actions = useFinanceActions();
     const sync = useFinanceSync();
@@ -232,8 +247,10 @@ export function useFinance(): FinanceContextType {
             wishItems,
             transactionTags,
             planning,
+            Array.from(goalBalancesById.values()),
+            goalSettings,
         );
-    }, [beneficiaries, categories, canonicalInvoices, creditCards, favoriteCreditCardId, ledgerEntries, planning, storedTransactions, tags, transactionGroups, transactionTags, user, wallets, wishItems]);
+    }, [beneficiaries, categories, canonicalInvoices, creditCards, favoriteCreditCardId, goalBalancesById, goalSettings, ledgerEntries, planning, storedTransactions, tags, transactionGroups, transactionTags, user, wallets, wishItems]);
 
     return useMemo(
         () => ({

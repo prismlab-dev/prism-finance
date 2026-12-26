@@ -1,3 +1,4 @@
+import { isTeamEndpoint } from "./teamTransfer";
 import { useEffect, useMemo, useState } from "react";
 import {
     DEFAULT_WALLET_ID,
@@ -10,7 +11,7 @@ import {
 } from "../../context/FinanceContext";
 import { createId } from "../../context/finance/helpers";
 import { getLocalDateFromOffset, getLocalTodayDate, parseDateOnlyToLocalDate } from "../../lib/localDate";
-import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber } from "../../lib/currencyMask";
+import { extractCurrencyDigits, formatCurrencyFromDigits, parseCurrencyDigitsToNumber, formatAmountInputFromValue } from "../../lib/currencyMask";
 
 export interface TransferFormPrefill {
     initialDate?: string;
@@ -25,11 +26,6 @@ export interface TransferFormPrefill {
 interface UseTransferFormOptions {
     prefill?: TransferFormPrefill;
     transaction?: Transaction | null;
-}
-
-function formatAmountInputFromValue(value: number): string {
-    const cents = Math.max(0, Math.round(Math.abs(value) * 100));
-    return formatCurrencyFromDigits(String(cents));
 }
 
 function resolveInitialDate(prefillDate?: string): string {
@@ -89,13 +85,17 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             wallets[0]?.id ??
             DEFAULT_WALLET_ID;
 
-        if (!sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
+        if (!isTeamEndpoint(sourceWalletId) && !sourceWallets.some((wallet) => wallet.id === sourceWalletId)) {
             setSourceWalletId(fallbackWalletId);
         }
     }, [favoriteWalletId, sourceWalletId, sourceWallets, wallets]);
 
     useEffect(() => {
-        if (!destinationWalletId) {
+        if (isTeamEndpoint(destinationWalletId) && isTeamEndpoint(sourceWalletId)) {
+            setDestinationWalletId(null);
+            return;
+        }
+        if (!destinationWalletId || isTeamEndpoint(destinationWalletId)) {
             return;
         }
 
@@ -126,7 +126,12 @@ export function useTransferForm({ prefill, transaction }: UseTransferFormOptions
             return false;
         }
 
-        if (destinationWalletId && destinationWalletId === sourceWalletId) {
+        if (!destinationWalletId) {
+            setErrorMessage("Selecione a carteira de destino.");
+            return false;
+        }
+
+        if (destinationWalletId === sourceWalletId) {
             setErrorMessage("A carteira de destino deve ser diferente da origem.");
             return false;
         }

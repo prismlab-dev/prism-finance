@@ -1,11 +1,22 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Plus } from "lucide-react";
 import { useModal } from "../../../context/ModalContext";
 import { ModalSkeleton } from "../../loading/CompactSkeletons";
 
-const AddIncome = lazy(() => import("../../modal/AddIncome").then((module) => ({ default: module.AddIncome })));
-const AddSpending = lazy(() => import("../../modal/AddSpending").then((module) => ({ default: module.AddSpending })));
-const AddCardSpending = lazy(() => import("../../modal/AddCardSpending").then((module) => ({ default: module.AddCardSpending })));
+const loadAddIncome = () => import("../../modal/AddIncome");
+const loadAddSpending = () => import("../../modal/AddSpending");
+const loadAddCardSpending = () => import("../../modal/AddCardSpending");
+
+const AddIncome = lazy(() => loadAddIncome().then((module) => ({ default: module.AddIncome })));
+const AddSpending = lazy(() => loadAddSpending().then((module) => ({ default: module.AddSpending })));
+const AddCardSpending = lazy(() => loadAddCardSpending().then((module) => ({ default: module.AddCardSpending })));
+
+// Baixa os chunks dos modais em segundo plano para que abram sem skeleton.
+function preloadModals() {
+    void loadAddIncome();
+    void loadAddSpending();
+    void loadAddCardSpending();
+}
 
 interface HeaderMetricAmounts {
     balance: number;
@@ -45,6 +56,11 @@ function renderLazyModal(modalType: ModalType) {
 export function HeaderMetricsRow({ amounts }: HeaderMetricsRowProps) {
     const { openModal } = useModal();
 
+    useEffect(() => {
+        const id = window.setTimeout(preloadModals, 1500);
+        return () => window.clearTimeout(id);
+    }, []);
+
     const METRIC_LABEL_CLASS = "whitespace-nowrap text-start text-[12px] font-light uppercase tracking-[0.09em] text-white/40"
 
 
@@ -62,6 +78,8 @@ export function HeaderMetricsRow({ amounts }: HeaderMetricsRowProps) {
                             <button
                                 type="button"
                                 onClick={() => modalType && openModal(renderLazyModal(modalType))}
+                                onPointerEnter={preloadModals}
+                                onFocus={preloadModals}
                                 title={actionLabel}
                                 aria-label={`${actionLabel} (${label}: R$ ${amount.toFixed(2)})`}
                                 className="group flex cursor-pointer items-center rounded-[9px] border border-transparent px-3 py-1.5 text-left outline-none transition-colors duration-300 hover:bg-white/[0.04] focus-visible:border-white/[0.15] focus-visible:bg-white/[0.04] sm:px-5"

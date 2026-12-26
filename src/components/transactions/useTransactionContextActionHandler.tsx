@@ -1,9 +1,12 @@
 import type { Transaction } from "../../context/FinanceContext";
-import { useFinanceActions, useFinanceCreditCardInvoices } from "../../context/FinanceContext";
+import { useFinanceActions, useFinanceCreditCardInvoices, useFinanceCreditCards, useFinanceWallets } from "../../context/FinanceContext";
 import { getMonthKeyFromDateValue } from "../../context/financeTypes";
 import { getLocalTodayDate } from "../../lib/localDate";
+import { getTransactionCategoryDisplayLabel } from "../../lib/transactionCategory";
 import { useModal } from "../../context/ModalContext";
-import { usePage } from "../../context/PageContext";
+import { buildTransactionLink, usePage } from "../../context/PageContext";
+import { useNavigate } from "react-router-dom";
+import { useTeamPaymentExpenseOf } from "./TransactionTeamPaymentLink";
 import { ConfirmActionModal } from "../modal/ConfirmActionModal";
 import { EditTransaction } from "../modal/EditTransaction";
 import { AddCardSpending } from "../modal/AddCardSpending";
@@ -12,10 +15,12 @@ import { AddTransferModal } from "../modal/AddTransferModal";
 import { TransactionSeriesModal } from "../modal/TransactionSeriesModal";
 import { buildDeleteTransactionImpactPreview, useDeleteTransactionImpactData } from "./deleteTransactionImpact";
 import type { TransactionContextAction } from "./transactionContextActions";
+import { ShareTransactionModal } from "./ShareTransactionModal";
+import { resolveTransactionWallet } from "./transactionView";
 import { buildDuplicateTransactionPrefill, buildDuplicateTransferPrefill } from "./duplicateTransactionPrefill";
 
 function getTransactionDisplayLabel(transaction: Transaction): string {
-    return transaction.description.trim() || transaction.category.label;
+    return transaction.description.trim() || getTransactionCategoryDisplayLabel(transaction.category);
 }
 
 function getDeleteTitle(action: TransactionContextAction): string {
@@ -73,13 +78,22 @@ function getStatusDescription(transaction: Transaction, action: TransactionConte
 export function useTransactionContextActionHandler() {
     const { deleteTransactionWithScope, setTransactionStatus, markTransactionAsPaid, updateTransaction } = useFinanceActions();
     const creditCardInvoices = useFinanceCreditCardInvoices();
+    const creditCards = useFinanceCreditCards();
+    const wallets = useFinanceWallets();
     const { openModal } = useModal();
     const { goToPage } = usePage();
+    const navigate = useNavigate();
+    const teamPaymentExpenseOf = useTeamPaymentExpenseOf();
     const deleteImpactData = useDeleteTransactionImpactData();
 
     return (transaction: Transaction, action: TransactionContextAction) => {
         if (action.id === "open") {
             openModal(<EditTransaction transaction={transaction} />);
+            return;
+        }
+
+        if (action.id === "edit_series") {
+            openModal(<EditTransaction transaction={transaction} seriesEdit />);
             return;
         }
 
@@ -98,6 +112,27 @@ export function useTransactionContextActionHandler() {
                     selectedMonth: getMonthKeyFromDateValue(invoice.dueDate),
                 });
             }
+            return;
+        }
+
+        // Despesa da equipe: abre o lado pessoal (fatura do cartão ou lista de despesas).
+        if (action.id === "view_in_personal") {
+            const invoice = transaction.paymentMethod === "credit_card" ? creditCardInvoices.find((item) => item.id === transaction.invoiceId) : undefined;
+            if (invoice) {
+                goToPage("statement", { page: "statement", selectedCardId: invoice.creditCardId, selectedMonth: getMonthKeyFromDateValue(invoice.dueDate), highlightTransactionId: transaction.id });
+                return;
+            }
+            goToPage("transactions", { page: "transactions", tab: "spending", selectedMonth: getMonthKeyFromDateValue(transaction.date), targetTransactionId: transaction.id });
+            return;
+        }
+
+        if (action.id === "view_in_team") {
+            // Pagamento/recebimento de uma parte abre a entrada da equipe ligada a ele;
+            // sem aviso, a própria transação é a entrada da equipe (mesmo id).
+            const teamEntry = teamPaymentExpenseOf(transaction.id, transaction.date);
+            const target = teamEntry ? { id: teamEntry.transactionId, date: teamEntry.date } : transaction;
+            const link = new URL(buildTransactionLink({ id: target.id, date: target.date, type: transaction.type }, true));
+            navigate(`${link.pathname}${link.search}`);
             return;
         }
 
@@ -121,6 +156,12 @@ export function useTransactionContextActionHandler() {
                 return;
             }
             openModal(<AddTransactionModal type={transaction.type} prefill={buildDuplicateTransactionPrefill(transaction)} />);
+            return;
+        }
+
+        if (action.id === "share") {
+            const card = transaction.creditCardId ? creditCards.find((item) => item.id === transaction.creditCardId) : undefined;
+            openModal(<ShareTransactionModal transaction={transaction} sourceLabel={card?.name ?? resolveTransactionWallet(wallets, transaction.inWallet).name} />);
             return;
         }
 

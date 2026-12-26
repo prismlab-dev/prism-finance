@@ -1,6 +1,7 @@
 import { Reorder } from "framer-motion";
 import { GripVertical } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { groupCategoriesByRoot } from "../../../context/finance/categoryTree";
 import { type Category, useFinanceActions, useFinanceCategories } from "../../../context/FinanceContext";
 import { useModal } from "../../../context/ModalContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
@@ -8,6 +9,8 @@ import { AddCategory } from "../../modal/AddCategory";
 import { RegistryListItemEntrance } from "./RegistryListItemEntrance";
 import { RegistrySectionHeader } from "./RegistrySectionHeader";
 import { readableTint } from "../../../lib/colorContrast";
+import { Badge } from "../../ui/Badge";
+import { EmptyState } from "../../ui/EmptyState";
 
 interface CategoryColumnProps {
     title: string;
@@ -35,19 +38,7 @@ export function RegistryCategoriesSection() {
     const groupedCategories = useMemo(() => {
         const visibleCategories = categories.filter((item) => showInactive || item.isActive);
         const roots = visibleCategories.filter((item) => item.parentId === null);
-        const childrenByParent = new Map<string, Category[]>();
-
-        visibleCategories
-            .filter((item) => item.parentId !== null)
-            .forEach((item) => {
-                const parentId = item.parentId as string;
-                const existing = childrenByParent.get(parentId);
-                if (existing) {
-                    existing.push(item);
-                } else {
-                    childrenByParent.set(parentId, [item]);
-                }
-            });
+        const childrenByParent = groupCategoriesByRoot(categories, visibleCategories);
 
         return {
             expense: roots.filter((item) => item.type === "expense"),
@@ -107,7 +98,7 @@ function CategoryColumn({ title, accentClassName, index, items, childrenByParent
                 </div>
 
                 {orderedRoots.length < 1 ? (
-                    <p className="py-4 text-sm text-white/45">Nenhuma categoria deste tipo.</p>
+                    <EmptyState variant="plain" size="sm">Nenhuma categoria deste tipo.</EmptyState>
                 ) : (
                     <Reorder.Group axis="y" values={orderedRoots} onReorder={setOrderedRoots} className="divide-y divide-white/[0.06]">
                         {orderedRoots.map((category, itemIndex) => (
@@ -153,7 +144,7 @@ function CategoryItem({ category, children, onEdit, onReorder }: CategoryItemPro
                         <Icon size={17} />
                     </span>
                     <span className="min-w-0 flex-1 truncate font-medium text-white">{category.name}</span>
-                    {!category.isActive && <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-white/50">Inativo</span>}
+                    {!category.isActive && <Badge tone="soft" size="sm">Inativo</Badge>}
                     {orderedChildren.length > 0 ? <span className="shrink-0 text-xs tabular-nums text-white/35">{orderedChildren.length === 1 ? "1 subcategoria" : `${orderedChildren.length} subcategorias`}</span> : null}
                 </button>
             </div>
@@ -174,7 +165,7 @@ function CategoryItem({ category, children, onEdit, onReorder }: CategoryItemPro
                                     >
                                         <ChildIcon size={14} className="shrink-0" style={{ color: readableTint(child.color ?? color) }} />
                                         <span className="min-w-0 flex-1 truncate">{child.name}</span>
-                                        {!child.isActive && <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-white/50">Inativo</span>}
+                                        {!child.isActive && <Badge tone="soft" size="sm">Inativo</Badge>}
                                     </button>
                                 </Reorder.Item>
                             );

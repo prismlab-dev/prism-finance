@@ -7,6 +7,10 @@ export type {
     CreditCard,
     CreditCardInvoice,
     FinanceSnapshot,
+    GoalBalance,
+    GoalMovement,
+    GoalWalletBalance,
+    GoalSettings,
     InvoiceStatus,
     LedgerEntry,
     PaymentMethod,
@@ -16,7 +20,6 @@ export type {
     PlanningRevenueOverride,
     PlanningSimulatedExpense,
     PlanningSimulatedIncome,
-    PlanningWishlistSelection,
     PlanningState,
     ReportPeriod,
     ResolvedTransactionCategory,
@@ -38,4 +41,4 @@ export type {
     TransactionType,
     Wallet,
     WalletType,
-} from "./financeCore";
+} from "./domainTypes";

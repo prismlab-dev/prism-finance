@@ -10,6 +10,8 @@ interface BudgetEntriesTimelineProps {
     cap: number;
     color: string | null;
     resolveSourceLabel: (transaction: Transaction) => string | null;
+    /** "Fatura de janeiro" para compras no cartão; null fora dele. */
+    resolveInvoiceLabel: (transaction: Transaction) => string | null;
     budgetNameById: Map<string, string>;
     onOpenTransaction: (transaction: Transaction) => void;
 }
@@ -22,7 +24,7 @@ interface EntryGroup {
 }
 
 /** Dois grupos, pago (mais recente primeiro) e pendente (próxima primeiro), cada um aberto por um resumo tingido. */
-export function BudgetEntriesTimeline({ entries, cap, color, resolveSourceLabel, budgetNameById, onOpenTransaction }: BudgetEntriesTimelineProps) {
+export function BudgetEntriesTimeline({ entries, cap, color, resolveSourceLabel, resolveInvoiceLabel, budgetNameById, onOpenTransaction }: BudgetEntriesTimelineProps) {
     const accent = color ?? "#e5e5e5";
     const byDate = (ascending: boolean) => (a: BudgetTransactionEntry, b: BudgetTransactionEntry) =>
         ascending ? a.transaction.date.localeCompare(b.transaction.date) : b.transaction.date.localeCompare(a.transaction.date);
@@ -61,6 +63,7 @@ export function BudgetEntriesTimeline({ entries, cap, color, resolveSourceLabel,
                                     key={entry.transaction.id}
                                     entry={entry}
                                     sourceLabel={resolveSourceLabel(entry.transaction)}
+                                    invoiceLabel={resolveInvoiceLabel(entry.transaction)}
                                     alsoInLabels={entry.alsoInBudgetIds.map((id) => budgetNameById.get(id) ?? "outro orçamento")}
                                     onOpen={entry.transaction.isProjected ? undefined : () => onOpenTransaction(entry.transaction)}
                                 />

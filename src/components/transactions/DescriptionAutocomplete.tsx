@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { TextAlignStart } from "lucide-react";
 import type { Transaction, TransactionType } from "../../context/FinanceContext";
 import { getCategoryIconComponent } from "../../lib/categoryIcons";
+import { CategoryPathLabel } from "../common/CategoryPathLabel";
 import { AnchoredOverlay } from "./AnchoredOverlay";
 import { FIELD_EMBEDDED_INPUT_CLASS, FIELD_ICON_CONTROL_CLASS } from "./transactionForm.constants";
 import { TransactionFieldIcon } from "./TransactionFieldIcon";
@@ -19,6 +20,8 @@ interface DescriptionAutocompleteProps {
     transactions: Transaction[];
     type: TransactionType;
     value: string;
+    /** Sem moldura nem ícone, para caber numa linha do modal de transação. */
+    bare?: boolean;
 }
 
 export function DescriptionAutocomplete({
@@ -27,6 +30,7 @@ export function DescriptionAutocomplete({
     excludeTransactionId,
     onChange,
     onSuggestionSelect,
+    bare = false,
     transactions,
     type,
     value,
@@ -87,8 +91,8 @@ export function DescriptionAutocomplete({
     const selectSuggestion = (suggestion: Transaction) => {
         onChange(suggestion.description);
         onSuggestionSelect(suggestion);
-        setIsOpen(false);
         inputRef.current?.focus();
+        setIsOpen(false);
     };
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -118,8 +122,8 @@ export function DescriptionAutocomplete({
     };
 
     return (
-        <label ref={wrapperRef} className={`${FIELD_ICON_CONTROL_CLASS} relative flex min-h-[50px] items-center gap-2`} htmlFor={inputId}>
-            <TransactionFieldIcon icon={TextAlignStart} />
+        <label ref={wrapperRef} className={`${bare ? "min-h-12" : `${FIELD_ICON_CONTROL_CLASS} min-h-[50px]`} relative flex items-center gap-2`} htmlFor={inputId}>
+            {bare ? null : <TransactionFieldIcon icon={TextAlignStart} />}
             <input
                 ref={inputRef}
                 id={inputId}
@@ -149,7 +153,7 @@ export function DescriptionAutocomplete({
                 aria-activedescendant={showSuggestions ? `${listboxId}-${suggestions[activeIndex]?.id}` : undefined}
             />
 
-            <AnchoredOverlay anchorRef={wrapperRef} overlayRef={overlayRef} isOpen={showSuggestions} preferredMaxHeight={360} className="rounded-xl border border-white/[0.12] bg-surface p-1.5 shadow-[0_24px_60px_-28px_rgba(0,0,0,0.98)]">
+            <AnchoredOverlay anchorRef={wrapperRef} overlayRef={overlayRef} isOpen={showSuggestions} preferredMaxHeight={360} surface="solid" className="p-1.5">
                 <div id={listboxId} role="listbox" aria-label="Sugestões de transações" className="space-y-1">
                     {suggestions.map((suggestion, index) => {
                         const Icon = getCategoryIconComponent(suggestion.category.icon, suggestion.category.type);
@@ -178,7 +182,7 @@ export function DescriptionAutocomplete({
                                     <Icon size={17} />
                                 </span>
                                 <span className="min-w-0 break-words text-sm font-medium leading-5 text-white/90">{suggestion.description}</span>
-                                <span className="min-w-0 truncate text-xs text-white/45">{suggestion.category.label}</span>
+                                <span className="min-w-0 truncate text-xs text-white/45"><CategoryPathLabel category={suggestion.category} /></span>
                             </button>
                         );
                     })}

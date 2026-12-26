@@ -17,6 +17,7 @@ export interface ResolvedDraft {
     invoiceId: string | null;
     commitment: "forecast" | "posted";
     tagIds: string[];
+    goalId: string | null;
 }
 
 export interface StructuralChanges {
@@ -78,19 +79,23 @@ export function resolveDraft(snapshot: FinanceSnapshot, selected: StoredTransact
     const currentTagIds = snapshot.transactionTags.filter((link) => link.transactionId === selected.id).map((link) => link.tagId);
     const tagIds = Array.from(new Set(draft.tagIds ?? currentTagIds)).filter((tagId) => snapshot.tags.some((tag) => tag.id === tagId));
 
-    return { amount, scheduledDate, status, title, notes, categoryId, beneficiaryId, sourceWalletId, destinationWalletId, creditCardId, invoiceId, commitment, tagIds };
+    // Sem a chave no rascunho, a meta fica como está.
+    const goalId = draft.goalId !== undefined ? draft.goalId || null : selected.goalId ?? null;
+
+    return { amount, scheduledDate, status, title, notes, categoryId, beneficiaryId, sourceWalletId, destinationWalletId, creditCardId, invoiceId, commitment, tagIds, goalId };
 }
 
-export function buildPatchedMetadataGroup(snapshot: FinanceSnapshot, group: TransactionGroup, resolved: ResolvedDraft): TransactionGroup {
-    const category = snapshot.categories.find((item) => item.id === resolved.categoryId) ?? null;
-    const beneficiary = snapshot.beneficiaries.find((item) => item.id === resolved.beneficiaryId) ?? null;
+/** Com `changes`, só os campos alterados chegam ao grupo; o resto pode ser sobrescrita da parcela aberta. */
+export function buildPatchedMetadataGroup(snapshot: FinanceSnapshot, group: TransactionGroup, resolved: ResolvedDraft, changes?: TransactionDraft): TransactionGroup {
+    const category = !changes || changes.categoryId !== undefined ? snapshot.categories.find((item) => item.id === resolved.categoryId) ?? null : null;
+    const beneficiary = !changes || changes.beneficiaryId !== undefined ? snapshot.beneficiaries.find((item) => item.id === resolved.beneficiaryId) ?? null : null;
     return {
         ...group,
         ...resolveCategoryFields(group, category, snapshot.categories),
         beneficiaryId: beneficiary?.id ?? group.beneficiaryId,
         beneficiaryName: beneficiary?.name ?? group.beneficiaryName,
-        title: resolved.title,
-        notes: resolved.notes,
+        title: !changes || changes.description !== undefined ? resolved.title : group.title,
+        notes: !changes || changes.notes !== undefined ? resolved.notes : group.notes,
     };
 }
 

@@ -1,15 +1,31 @@
 import { useMemo, useState } from "react";
-import { Tags } from "lucide-react";
-import type { Beneficiary, Category, Tag, Transaction, TransactionStatus } from "../../context/FinanceContext";
-import { useFinanceActions, useFinanceBeneficiaries, useFinanceCategories, useFinanceTags, useFinanceTransactions } from "../../context/FinanceContext";
+import type { Transaction, TransactionStatus } from "../../context/FinanceContext";
+import {
+    useFinanceActions,
+    useFinanceBeneficiaries,
+    useFinanceCategories,
+    useFinanceCreditCardInvoices,
+    useFinanceCreditCards,
+    useFinanceTags,
+    useFinanceTransactionGroups,
+    useFinanceTransactions,
+    useFinanceWallets,
+} from "../../context/FinanceContext";
 import { useModal } from "../../context/ModalContext";
 import { MultiSelectCombobox } from "../transactions/MultiSelectCombobox";
-import { SingleSelectCombobox, type ComboboxOptionBase } from "../transactions/SingleSelectCombobox";
+import { SingleSelectCombobox } from "../transactions/SingleSelectCombobox";
 import { BeneficiaryOptionContent, CategoryOptionContent, TagOptionContent } from "../transactions/TransactionFormParts";
-import { TransactionFieldIcon } from "../transactions/TransactionFieldIcon";
-import { FIELD_ICON_TRIGGER_CLASS } from "../transactions/transactionForm.constants";
-import { ModalBody, ModalCancelButton, ModalFooter, ModalHeader, ModalPanel, ModalPrimaryButton } from "./ModalChrome";
+import { SHEET_TRIGGER_CLASS, SheetGroup } from "../transactions/TransactionSheet";
+import { SummaryPanel } from "../transactions/TransactionSummaryPanel";
+import { Alert } from "../ui/Alert";
+import { Button } from "../ui/Button";
+import { ModalFooterAction, ModalPanel } from "./ModalChrome";
 import { ModalStructure } from "./ModalStructure";
+import { BulkDeleteConfirm } from "./bulkEdit/BulkDeleteConfirm";
+import { BulkEditPreview } from "./bulkEdit/BulkEditPreview";
+import { BulkFieldRow } from "./bulkEdit/BulkFieldRow";
+import { buildBeneficiaryOptions, buildCategoryOptions, buildTagOptions, getStatusOptions } from "./bulkEdit/bulkEditOptions";
+import { describeDateRange, describeTotals, findPartialSeries, formatCycleLabel, pluralTransactions, type BulkPatch } from "./bulkEdit/bulkEditSummary";
 
 interface BulkTransactionEditModalProps {
     transactions: Transaction[];
@@ -17,91 +33,9 @@ interface BulkTransactionEditModalProps {
     onApplied?: () => void;
 }
 
-interface CategoryOption extends ComboboxOptionBase {
-    category: Category;
-    level: 0 | 1;
-    categoryId: string;
-}
-
-interface BeneficiaryOption extends ComboboxOptionBase {
-    beneficiary: Beneficiary;
-}
-
-interface TagOption extends ComboboxOptionBase {
-    tag: Tag;
-}
-
-interface StatusOption extends ComboboxOptionBase {
-    status: TransactionStatus;
-}
-
-const BULK_FIELD_ROW_CLASS = "rounded-xl border border-white/[0.08] bg-white/[0.02] p-2";
-const BULK_CHECKBOX_CLASS = "h-4 w-4 rounded border-white/20 bg-black/35 accent-emerald-400";
-
-function getStatusOptions(context: BulkTransactionEditModalProps["context"]): StatusOption[] {
-    if (context === "invoice") {
-        return [
-            { id: "pending", label: "Pendente", searchText: "pendente aberta", status: "pending" },
-            { id: "skipped", label: "Ignorada", searchText: "ignorada skipped", status: "skipped" },
-        ];
-    }
-
-    return [
-        { id: "pending", label: "Pendente", searchText: "pendente aberta", status: "pending" },
-        { id: "paid", label: "Paga / concluida", searchText: "paga concluida recebida", status: "paid" },
-        { id: "skipped", label: "Ignorada", searchText: "ignorada skipped", status: "skipped" },
-    ];
-}
-
-function StatusOptionContent({ option }: { option: StatusOption }) {
-    return <span className="truncate">{option.label}</span>;
-}
-
-function BulkFieldToggle({ checked, label, onChange }: { checked: boolean; label: string; onChange: (checked: boolean) => void }) {
-    return (
-        <label className="mb-2 flex cursor-pointer items-center gap-2 pl-1 text-sm text-white/75">
-            <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className={BULK_CHECKBOX_CLASS} />
-            {label}
-        </label>
-    );
-}
-
-function buildCategoryOptions(categories: Category[], categoryType: Category["type"]): CategoryOption[] {
-    const availableCategories = categories.filter((category) => category.type === categoryType && category.isActive);
-    const rootCategories = availableCategories.filter((category) => !category.parentId);
-    const subCategoriesByRoot = new Map<string, Category[]>();
-
-    for (const category of availableCategories) {
-        if (!category.parentId) {
-            continue;
-        }
-        const rootSubCategories = subCategoriesByRoot.get(category.parentId) ?? [];
-        rootSubCategories.push(category);
-        subCategoriesByRoot.set(category.parentId, rootSubCategories);
-    }
-
-    return rootCategories.flatMap((rootCategory) => {
-        const rootOption: CategoryOption = {
-            id: rootCategory.id,
-            label: rootCategory.name,
-            searchText: rootCategory.name,
-            category: rootCategory,
-            level: 0,
-            categoryId: rootCategory.id,
-        };
-
-        const subCategoryOptions = (subCategoriesByRoot.get(rootCategory.id) ?? []).map((subCategory) => ({
-            id: subCategory.id,
-            label: subCategory.name,
-            searchText: `${subCategory.name} ${rootCategory.name}`,
-            category: subCategory,
-            level: 1 as const,
-            categoryId: subCategory.id,
-        }));
-
-        return [rootOption, ...subCategoryOptions];
-    });
-}
+const TRIGGER_CLASS = `${SHEET_TRIGGER_CLASS} pr-6! [&>svg]:hidden`;
+/** Campo ligado e ainda sem valor: o convite fica em âmbar. */
+const triggerClass = (empty: boolean) => (empty ? `${TRIGGER_CLASS} [&_span]:text-amber-200` : TRIGGER_CLASS);
 
 export function BulkTransactionEditModal({ transactions, context, onApplied }: BulkTransactionEditModalProps) {
     const { updateTransactionsBulk } = useFinanceActions();
@@ -109,6 +43,10 @@ export function BulkTransactionEditModal({ transactions, context, onApplied }: B
     const beneficiaries = useFinanceBeneficiaries();
     const tags = useFinanceTags();
     const allTransactions = useFinanceTransactions();
+    const groups = useFinanceTransactionGroups();
+    const wallets = useFinanceWallets();
+    const cards = useFinanceCreditCards();
+    const invoices = useFinanceCreditCardInvoices();
     const { closeModal } = useModal();
 
     const [categoryEnabled, setCategoryEnabled] = useState(false);
@@ -120,188 +58,162 @@ export function BulkTransactionEditModal({ transactions, context, onApplied }: B
     const [status, setStatus] = useState<TransactionStatus>("pending");
     const [tagIdsToAdd, setTagIdsToAdd] = useState<string[]>([]);
     const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState("");
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-    const selectedTypeSet = useMemo(() => new Set(transactions.map((transaction) => transaction.type)), [transactions]);
-    const categoryType = selectedTypeSet.size === 1 && selectedTypeSet.has("income") ? "income" : selectedTypeSet.size === 1 && selectedTypeSet.has("spending") ? "expense" : null;
+    const types = new Set(transactions.map((transaction) => transaction.type));
+    const categoryType = types.size !== 1 ? null : types.has("income") ? "income" : types.has("spending") ? "expense" : null;
     const canPatchCategory = categoryType !== null;
-    const canPatchBeneficiary = transactions.every((transaction) => transaction.type !== "transfer");
+    const canPatchBeneficiary = !types.has("transfer");
+
     const statusOptions = useMemo(() => getStatusOptions(context), [context]);
-
     const categoryOptions = useMemo(() => (categoryType ? buildCategoryOptions(categories, categoryType) : []), [categories, categoryType]);
-    const beneficiaryOptions = useMemo<BeneficiaryOption[]>(
-        () =>
-            beneficiaries
-                .filter((beneficiary) => beneficiary.isActive)
-                .map((beneficiary) => ({
-                    id: beneficiary.id,
-                    label: beneficiary.name,
-                    searchText: beneficiary.name,
-                    beneficiary,
-                })),
-        [beneficiaries],
-    );
-    const tagOptions = useMemo<TagOption[]>(
-        () =>
-            tags
-                .filter((tag) => tag.isActive)
-                .map((tag) => ({
-                    id: tag.id,
-                    label: tag.name,
-                    searchText: tag.name,
-                    tag,
-                })),
-        [tags],
-    );
+    const beneficiaryOptions = useMemo(() => buildBeneficiaryOptions(beneficiaries), [beneficiaries]);
+    const tagOptions = useMemo(() => buildTagOptions(tags), [tags]);
+    const partialSeries = useMemo(() => findPartialSeries(transactions, allTransactions, groups), [allTransactions, groups, transactions]);
 
-    const selectedCountByGroupId = useMemo(() => {
-        const map = new Map<string, number>();
-        transactions.forEach((transaction) => {
-            map.set(transaction.groupId, (map.get(transaction.groupId) ?? 0) + 1);
-        });
-        return map;
-    }, [transactions]);
+    const patch: BulkPatch = {
+        categoryId: categoryEnabled && canPatchCategory && categoryId ? categoryId : undefined,
+        beneficiaryId: beneficiaryEnabled && canPatchBeneficiary && beneficiaryId ? beneficiaryId : undefined,
+        status: statusEnabled ? status : undefined,
+        tagIdsToAdd: tagsEnabled && tagIdsToAdd.length > 0 ? tagIdsToAdd : undefined,
+    };
+    const canSubmit = Object.values(patch).some((value) => value !== undefined);
 
-    const transactionCountByGroupId = useMemo(() => {
-        const map = new Map<string, number>();
-        allTransactions.forEach((transaction) => {
-            map.set(transaction.groupId, (map.get(transaction.groupId) ?? 0) + 1);
-        });
-        return map;
-    }, [allTransactions]);
+    const labelOf = (options: { id: string; label: string }[], id: string) => options.find((option) => option.id === id)?.label;
+    const names = { category: labelOf(categoryOptions, categoryId), beneficiary: labelOf(beneficiaryOptions, beneficiaryId), tags: new Map(tags.map((tag) => [tag.id, tag.name])) };
 
-    const partialGroupCount = useMemo(() => {
-        let count = 0;
-        selectedCountByGroupId.forEach((selectedCount, groupId) => {
-            if ((transactionCountByGroupId.get(groupId) ?? 0) > selectedCount) {
-                count += 1;
-            }
-        });
-        return count;
-    }, [selectedCountByGroupId, transactionCountByGroupId]);
+    const seriesSubject = partialSeries.length > 1 ? "parcelas ou recorrências" : partialSeries[0]?.installmentNumber ? "uma parcela" : "uma recorrência";
+    const seriesWarning = partialSeries.length > 0 ? `Há ${seriesSubject} na seleção. Só as linhas selecionadas mudam, o resto da série fica como está.` : null;
 
-    const willSplitGroups = partialGroupCount > 0 && ((categoryEnabled && canPatchCategory) || (beneficiaryEnabled && canPatchBeneficiary));
-    const hasValidCategoryPatch = categoryEnabled && canPatchCategory && Boolean(categoryId);
-    const hasValidBeneficiaryPatch = beneficiaryEnabled && canPatchBeneficiary && Boolean(beneficiaryId);
-    const hasValidStatusPatch = statusEnabled && Boolean(status);
-    const hasValidTagPatch = tagsEnabled && tagIdsToAdd.length > 0;
-    const canSubmit = hasValidCategoryPatch || hasValidBeneficiaryPatch || hasValidStatusPatch || hasValidTagPatch;
+    /** Valor comum a todas as selecionadas, ou `null`. */
+    function shared<T>(pick: (transaction: Transaction) => T): T | null {
+        return new Set(transactions.map(pick)).size === 1 ? pick(transactions[0]) : null;
+    }
+    const invoiceId = shared((item) => item.invoiceId);
+    const cardId = shared((item) => item.creditCardId);
+    const walletId = shared((item) => item.inWallet);
+    const cycleKey = context === "invoice" ? invoices.find((invoice) => invoice.id === invoiceId)?.cycleKey : undefined;
+    const sourceName = context === "invoice" ? cards.find((card) => card.id === cardId)?.name : wallets.find((wallet) => wallet.id === walletId)?.name;
+    const chips = [...describeTotals(transactions), cycleKey ? `Fatura ${formatCycleLabel(cycleKey)}` : describeDateRange(transactions), sourceName].filter(Boolean);
 
-    const handleSubmit = async () => {
-        if (!canSubmit || submitting) {
+    const apply = async (changes: BulkPatch) => {
+        if (submitting) {
             return;
         }
 
         setSubmitting(true);
+        setError("");
         try {
-            await updateTransactionsBulk({
-                transactionIds: transactions.map((transaction) => transaction.id),
-                categoryId: hasValidCategoryPatch ? categoryId : undefined,
-                beneficiaryId: hasValidBeneficiaryPatch ? beneficiaryId : undefined,
-                status: hasValidStatusPatch ? status : undefined,
-                tagIdsToAdd: hasValidTagPatch ? tagIdsToAdd : undefined,
-            });
+            await updateTransactionsBulk({ transactionIds: transactions.map((transaction) => transaction.id), ...changes });
             onApplied?.();
             closeModal();
-        } catch (error) {
-            console.error("Failed to update transactions in bulk:", error);
+        } catch (failure) {
+            console.error("Failed to update transactions in bulk:", failure);
+            setError(failure instanceof Error ? failure.message : "Não deu para aplicar. Tente de novo.");
             setSubmitting(false);
         }
     };
 
+    if (confirmingDelete) {
+        return <BulkDeleteConfirm transactions={transactions} groups={groups} partialSeries={partialSeries} onCancel={() => setConfirmingDelete(false)} onDeleted={onApplied} />;
+    }
+
+    const categoryPath = (option: (typeof categoryOptions)[number]) => {
+        const parent = categories.find((category) => category.id === option.category.parentId)?.name;
+        return <span className="block truncate">{parent ? `${parent} › ${option.label}` : option.label}</span>;
+    };
+
     return (
-        <ModalStructure height="auto" width="680px">
-            <ModalPanel>
-                <ModalHeader title="Edição em massa" disabled={submitting}>
-                    <span className="rounded-full border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-xs tabular-nums text-white/70">
-                        {transactions.length} {transactions.length === 1 ? "selecionada" : "selecionadas"}
-                    </span>
-                </ModalHeader>
-
-                <ModalBody>
-                    <div className="grid gap-2 md:grid-cols-2">
-                        {canPatchCategory ? (
-                            <div className={BULK_FIELD_ROW_CLASS}>
-                                <BulkFieldToggle checked={categoryEnabled} label="Alterar categoria" onChange={setCategoryEnabled} />
+        <ModalStructure height="auto" width="920px">
+            <ModalPanel className="max-h-full p-0! sm:flex-row">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <header className="shrink-0 px-5 pt-5">
+                        <h2 className="text-xs uppercase tracking-[0.08em] text-white/40">Edição em massa</h2>
+                    </header>
+                    <div className={`elegant-scrollbar mt-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-5 transition-opacity ${submitting ? "opacity-60" : ""}`}>
+                        <div className="shrink-0">
+                            <p className="font-mono text-[32px] leading-tight">{pluralTransactions(transactions.length)}</p>
+                            <ul className="mt-3 flex flex-wrap gap-2">
+                                {chips.map((chip) => (
+                                    <li key={chip} className="rounded-full border border-white/[0.08] px-2.5 py-0.5 text-xs text-white/55">{chip}</li>
+                                ))}
+                            </ul>
+                        </div>
+                        <SheetGroup title="O que mudar">
+                            <BulkFieldRow label="Categoria" checked={categoryEnabled} onCheckedChange={setCategoryEnabled} disabled={submitting} unavailable={canPatchCategory ? undefined : "Só quando tudo é receita ou tudo é despesa"}>
+                                <SingleSelectCombobox hideLabel hideIndicator label="Categoria" triggerClassName={triggerClass(!categoryId)} value={categoryId} placeholder="Escolha a categoria" emptyMessage="Nenhuma categoria encontrada." options={categoryOptions} onChange={setCategoryId} renderOptionContent={(option) => <CategoryOptionContent option={option} />} renderSelectedContent={categoryPath} disabled={submitting} />
+                            </BulkFieldRow>
+                            <BulkFieldRow label="Beneficiário" checked={beneficiaryEnabled} onCheckedChange={setBeneficiaryEnabled} disabled={submitting} unavailable={canPatchBeneficiary ? undefined : "Transferências não têm beneficiário"}>
+                                <SingleSelectCombobox hideLabel hideIndicator label="Beneficiário" triggerClassName={triggerClass(!beneficiaryId)} value={beneficiaryId} placeholder="Escolha o beneficiário" emptyMessage="Nenhum beneficiário encontrado." options={beneficiaryOptions} onChange={setBeneficiaryId} renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />} disabled={submitting} />
+                            </BulkFieldRow>
+                            <BulkFieldRow label="Status" checked={statusEnabled} onCheckedChange={setStatusEnabled} disabled={submitting}>
                                 <SingleSelectCombobox
                                     hideLabel
-                                    label="Categoria"
-                                    value={categoryId}
-                                    placeholder="Selecione a categoria"
-                                    emptyMessage="Nenhuma categoria encontrada."
-                                    options={categoryOptions}
-                                    onChange={setCategoryId}
-                                    renderOptionContent={(option) => <CategoryOptionContent option={option} />}
-                                    disabled={!categoryEnabled}
+                                    hideIndicator
+                                    disableSearch
+                                    label="Status"
+                                    triggerClassName={TRIGGER_CLASS}
+                                    value={status}
+                                    placeholder="Escolha o status"
+                                    emptyMessage="Nenhum status encontrado."
+                                    options={statusOptions}
+                                    onChange={(value) => setStatus(value as TransactionStatus)}
+                                    renderOptionContent={(option) => <span className="truncate">{option.label}</span>}
+                                    renderSelectedContent={(option) => (
+                                        <span className="flex justify-between gap-3">
+                                            <span className="truncate">{option.label}</span>
+                                            {context === "invoice" ? <span className="truncate text-xs text-white/40">Pendente ou Ignorada</span> : null}
+                                        </span>
+                                    )}
+                                    disabled={submitting}
                                 />
-                            </div>
-                        ) : null}
-
-                        {canPatchBeneficiary ? (
-                            <div className={BULK_FIELD_ROW_CLASS}>
-                                <BulkFieldToggle checked={beneficiaryEnabled} label="Alterar beneficiário" onChange={setBeneficiaryEnabled} />
-                                <SingleSelectCombobox
+                            </BulkFieldRow>
+                            <BulkFieldRow label="Tags" offText="Manter como estão" checked={tagsEnabled} onCheckedChange={setTagsEnabled} disabled={submitting}>
+                                <MultiSelectCombobox
                                     hideLabel
-                                    label="Beneficiário"
-                                    value={beneficiaryId}
-                                    placeholder="Selecione o beneficiário"
-                                    emptyMessage="Nenhum beneficiário encontrado."
-                                    options={beneficiaryOptions}
-                                    onChange={setBeneficiaryId}
-                                    renderOptionContent={(option) => <BeneficiaryOptionContent option={option} />}
-                                    disabled={!beneficiaryEnabled}
+                                    label="Tags"
+                                    triggerClassName={triggerClass(tagIdsToAdd.length === 0)}
+                                    values={tagIdsToAdd}
+                                    placeholder="Escolha as tags"
+                                    emptyMessage="Nenhuma tag encontrada."
+                                    options={tagOptions}
+                                    onChange={setTagIdsToAdd}
+                                    renderOptionContent={(option) => <TagOptionContent option={option} />}
+                                    renderSelectedSummary={(selected) => (
+                                        <span className="flex flex-wrap gap-1.5">
+                                            {selected.map((option) => (
+                                                <span key={option.id} className="rounded-full border border-accent/40 px-2.5 py-0.5 text-xs text-white">{option.label}</span>
+                                            ))}
+                                        </span>
+                                    )}
+                                    disabled={submitting}
                                 />
-                            </div>
-                        ) : null}
-
-                        <div className={BULK_FIELD_ROW_CLASS}>
-                            <BulkFieldToggle checked={statusEnabled} label="Alterar status" onChange={setStatusEnabled} />
-                            <SingleSelectCombobox
-                                hideLabel
-                                label="Status"
-                                value={status}
-                                placeholder="Selecione o status"
-                                emptyMessage="Nenhum status encontrado."
-                                options={statusOptions}
-                                onChange={(value) => setStatus(value as TransactionStatus)}
-                                renderOptionContent={(option) => <StatusOptionContent option={option} />}
-                                disabled={!statusEnabled}
-                                disableSearch
-                            />
-                        </div>
-
-                        <div className={BULK_FIELD_ROW_CLASS}>
-                            <BulkFieldToggle checked={tagsEnabled} label="Adicionar tags" onChange={setTagsEnabled} />
-                            <MultiSelectCombobox
-                                hideLabel
-                                leadingIcon={<TransactionFieldIcon icon={Tags} />}
-                                label="Tags"
-                                values={tagIdsToAdd}
-                                placeholder="Selecione as tags"
-                                emptyMessage="Nenhuma tag encontrada."
-                                options={tagOptions}
-                                onChange={setTagIdsToAdd}
-                                renderOptionContent={(option) => <TagOptionContent option={option} />}
-                                disabled={!tagsEnabled}
-                                triggerClassName={FIELD_ICON_TRIGGER_CLASS}
-                            />
-                        </div>
+                            </BulkFieldRow>
+                        </SheetGroup>
                     </div>
-
-                    {tagsEnabled ? <p className="mt-2 pl-1 text-xs text-white/45">As tags escolhidas serão adicionadas sem remover as atuais.</p> : null}
-
-                    {willSplitGroups ? (
-                        <p className="mt-3 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-                            Algumas transações fazem parte de séries ou parcelamentos. Apenas as linhas selecionadas serão alteradas.
-                        </p>
-                    ) : null}
-                </ModalBody>
-
-                <ModalFooter start={<span className="pl-1 text-xs text-white/45">Somente os campos ativados serão aplicados.</span>}>
-                    <ModalCancelButton disabled={submitting} />
-                    <ModalPrimaryButton onClick={() => void handleSubmit()} disabled={!canSubmit || submitting}>
-                        {submitting ? "Aplicando..." : "Aplicar alterações"}
-                    </ModalPrimaryButton>
-                </ModalFooter>
+                    <div className="flex shrink-0 gap-1 border-t border-white/[0.08] px-5 py-3">
+                        <ModalFooterAction onClick={() => void apply({ status: "skipped" })} disabled={submitting}>Ignorar</ModalFooterAction>
+                        <ModalFooterAction tone="danger" onClick={() => setConfirmingDelete(true)} disabled={submitting}>Excluir</ModalFooterAction>
+                    </div>
+                </div>
+                <SummaryPanel
+                    onClose={closeModal}
+                    closeDisabled={submitting}
+                    actions={
+                        <>
+                            <Button variant="primary" onClick={() => void apply(patch)} disabled={!canSubmit || submitting} className="h-10 w-full">
+                                {submitting ? <span className="animate-pulse motion-reduce:animate-none">Aplicando...</span> : `Aplicar em ${pluralTransactions(transactions.length)}`}
+                            </Button>
+                            <Button variant="ghost" onClick={closeModal} disabled={submitting} className="h-10 w-full">
+                                Cancelar
+                            </Button>
+                        </>
+                    }
+                >
+                    {error ? <Alert tone="error" className="shrink-0">{error}</Alert> : null}
+                    <BulkEditPreview transactions={transactions} groups={groups} patch={patch} names={names} seriesWarning={seriesWarning} />
+                </SummaryPanel>
             </ModalPanel>
         </ModalStructure>
     );

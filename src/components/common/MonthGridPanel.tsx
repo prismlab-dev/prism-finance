@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { getCurrentMonthKey, padMonthPart } from "../../lib/monthKey";
+import { IconButton } from "../ui/IconButton";
 
 interface MonthGridPanelProps {
     selectedMonth: string;
@@ -10,14 +12,6 @@ interface MonthGridPanelProps {
 }
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-
-function padMonthPart(value: number): string {
-    return String(value).padStart(2, "0");
-}
-
-function getCurrentMonthKey(referenceDate = new Date()): string {
-    return `${referenceDate.getFullYear()}-${padMonthPart(referenceDate.getMonth() + 1)}`;
-}
 
 function parseYear(monthKey: string): number | null {
     const match = /^(\d{4})-(\d{2})$/.exec(monthKey.trim());
@@ -48,24 +42,19 @@ export function MonthGridPanel({ selectedMonth, onMonthChange, shortcutMonth, sh
     }, [selectedMonth]);
 
     const currentMonthKey = getCurrentMonthKey();
-    const yearNavClass =
-        "inline-flex h-7 w-7 items-center justify-center rounded-lg text-white/45 transition-colors hover:bg-white/[0.07] hover:text-white";
-
     return (
         <div className="relative">
             <div className="flex items-center justify-between">
-                <button type="button" onClick={() => setPickerYear((current) => current - 1)} className={yearNavClass} aria-label="Ano anterior" title="Ano anterior">
-                    <ChevronLeft size={15} />
-                </button>
-                <p className="text-sm font-semibold tabular-nums tracking-[0.12em] text-white/90">
-                    {pickerYear}
-                </p>
-                <button type="button" onClick={() => setPickerYear((current) => current + 1)} className={yearNavClass} aria-label="Próximo ano" title="Próximo ano">
-                    <ChevronRight size={15} />
-                </button>
+                <IconButton variant="outline" size="sm" shape="square" type="button" onClick={() => setPickerYear((current) => current - 1)} aria-label="Ano anterior" title="Ano anterior">
+                    <ChevronLeft size={20} />
+                </IconButton>
+                <span className="text-sm font-medium tabular-nums text-white/90">{pickerYear}</span>
+                <IconButton variant="outline" size="sm" shape="square" type="button" onClick={() => setPickerYear((current) => current + 1)} aria-label="Próximo ano" title="Próximo ano">
+                    <ChevronRight size={20} />
+                </IconButton>
             </div>
 
-            <div className="mt-2 grid grid-cols-3 gap-1">
+            <div className="mt-3 grid grid-cols-3 gap-1">
                 {MONTHS.map((monthLabel, monthIndex) => {
                     const monthKey = `${pickerYear}-${padMonthPart(monthIndex + 1)}`;
                     const isSelected = monthKey === selectedMonth;
@@ -78,18 +67,15 @@ export function MonthGridPanel({ selectedMonth, onMonthChange, shortcutMonth, sh
                             onClick={() => onMonthChange(monthKey)}
                             aria-pressed={isSelected}
                             aria-current={isCurrent ? "date" : undefined}
-                            className={`relative inline-flex h-8 items-center justify-center rounded-lg text-xs font-medium transition-colors ${
+                            className={`relative inline-flex h-8 items-center justify-center rounded-lg border text-xs transition-colors ${
                                 isSelected
-                                    ? "bg-emerald-500/20 text-emerald-100 ring-1 ring-inset ring-emerald-400/40"
-                                    : "text-white/60 hover:bg-white/[0.06] hover:text-white"
+                                    ? "border-emerald-400/45 bg-emerald-500/22 text-emerald-100"
+                                    : isCurrent
+                                      ? "border-emerald-300/0 bg-emerald-600/10 text-emerald-100 hover:border-emerald-300/50"
+                                      : "border-transparent text-white/82 hover:border-white/[0.15] hover:bg-white/[0.06]"
                             }`}
                         >
                             {monthLabel}
-                            {isCurrent && (
-                                <span
-                                    className={`absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${isSelected ? "bg-emerald-200" : "bg-emerald-400"}`}
-                                />
-                            )}
                         </button>
                     );
                 })}
@@ -98,7 +84,7 @@ export function MonthGridPanel({ selectedMonth, onMonthChange, shortcutMonth, sh
             <button
                 type="button"
                 onClick={() => onMonthChange(shortcutMonth ?? currentMonthKey)}
-                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border-t border-white/[0.06] px-2 pt-2 pb-1 text-[11px] font-medium text-emerald-300/80 transition-colors hover:text-emerald-200"
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.15] bg-white/[0.03] py-1.5 text-xs font-medium text-white/75 transition-colors hover:bg-white/[0.08]"
             >
                 <CalendarCheck size={13} />
                 {shortcutLabel}

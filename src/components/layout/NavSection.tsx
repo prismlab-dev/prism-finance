@@ -4,12 +4,14 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { getPathForPage, usePage } from "../../context/PageContext";
 import { BudgetNavSubitems } from "./BudgetNavSubitems";
+import { GoalNavSubitems } from "./GoalNavSubitems";
 import { APP_NAVIGATION_ITEMS, REGISTRY_NAVIGATION_SUBITEMS, TRANSACTION_NAVIGATION_SUBITEMS, normalizeNavigationPage } from "./appNavigation";
 import { NavSubitems } from "./NavSubitems";
 import { StatementNavSubitems } from "./StatementNavSubitems";
+import { TeamNavItem } from "./TeamNavItem";
 
 const COLLAPSED_STORAGE_KEY = "prism:nav-collapsed";
-const PAGES_WITH_SUBITEMS = new Set(["transactions", "statement", "budgets", "registry"]);
+const PAGES_WITH_SUBITEMS = new Set(["transactions", "statement", "budgets", "goals", "registry"]);
 
 function readCollapsedPages(): string[] {
     try {
@@ -66,17 +68,18 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                 onMouseEnter={() => setHoveredNav(label)}
                                 className={[
                                     "relative z-10 flex w-full items-center whitespace-nowrap rounded-lg px-2 py-[7px]",
-                                    hasSubitems ? "pr-8" : "",
+                                    hasSubitems ? "pr-8 [@media(max-height:820px)]:pr-2" : "",
+                                    hasSubitems && compactAtLaptop ? "laptop:pr-2 desktop:pr-8" : "",
                                     "text-[12.5px] font-medium tracking-[0.02em] transition-colors duration-[180ms]",
                                     compactAtLaptop ? "laptop:justify-center desktop:justify-start" : "",
                                     isLit ? "text-neutral-300" : "text-neutral-600",
-                                    isActive ? "bg-white/[0.15] text-white" : "",
+                                    isActive ? "bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-black)_4%)] text-white" : "",
                                 ].join(" ")}
                             >
                                 {indicatorTarget === label ? (
                                     <motion.span
                                         layoutId={indicatorLayoutId}
-                                        className="absolute inset-0 w-full rounded-lg bg-white/[0.05]"
+                                        className="absolute inset-0 w-full rounded-lg bg-[color-mix(in_oklab,var(--color-accent)_5%,var(--color-black)_3%)]"
                                         transition={{ type: "spring", stiffness: 500, damping: 40 }}
                                     />
                                 ) : null}
@@ -87,10 +90,10 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                         compactAtLaptop ? "laptop:gap-0 desktop:gap-2" : "",
                                     ].join(" ")}
                                 >
-                                    <span className="flex shrink-0 items-center justify-center">{icon}</span>
+                                    <span className={["flex shrink-0 items-center justify-center", isActive ? "text-accent-bright" : ""].join(" ")}>{icon}</span>
                                     <span
                                         className={[
-                                            "max-w-44 overflow-hidden whitespace-nowrap text-xs uppercase opacity-100 transition-[max-width,opacity] duration-300 ease-out",
+                                            "max-w-44 translate-y-px overflow-hidden whitespace-nowrap text-xs uppercase opacity-100 transition-[max-width,opacity] duration-300 ease-out",
                                             compactAtLaptop ? "laptop:max-w-0 laptop:opacity-0 desktop:max-w-44 desktop:opacity-100" : "",
                                         ].join(" ")}
                                     >
@@ -136,12 +139,21 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                             indicatorLayoutId={`${indicatorLayoutId}-budgets`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
+                                        />
+                                    ) : page === "goals" ? (
+                                        <GoalNavSubitems
+                                            indicatorLayoutId={`${indicatorLayoutId}-goals`}
+                                            compactAtLaptop={compactAtLaptop}
+                                            onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     ) : page === "statement" ? (
                                         <StatementNavSubitems
                                             indicatorLayoutId={`${indicatorLayoutId}-statement`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     ) : (
                                         <NavSubitems
@@ -150,6 +162,7 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                                             indicatorLayoutId={`${indicatorLayoutId}-${page}`}
                                             compactAtLaptop={compactAtLaptop}
                                             onNavigate={onNavigate}
+                                            sectionActive={isActive}
                                         />
                                     )}
                                 </motion.div>
@@ -158,6 +171,7 @@ export function NavSection({ compactAtLaptop = false, indicatorLayoutId = "nav-i
                     </Fragment>
                 );
             })}
+            <TeamNavItem compactAtLaptop={compactAtLaptop} indicatorLayoutId={`${indicatorLayoutId}-team`} onNavigate={onNavigate} />
         </nav>
     );
 }

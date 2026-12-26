@@ -9,6 +9,8 @@ import {
     FinanceCreditCardsContext,
     FinanceFavoriteWalletContext,
     FinanceFavoriteCreditCardContext,
+    FinanceGoalBalancesContext,
+    FinanceGoalSettingsContext,
     FinanceLedgerEntriesContext,
     FinancePlanningContext,
     FinanceSessionContext,
@@ -27,8 +29,8 @@ import { withActionLog } from "../../lib/userActionLog";
 import type { FinanceActionsValue, FinanceSessionValue, FinanceSummaryValue } from "./contextTypes";
 import { useFinanceStore } from "./useFinanceStore";
 
-export function FinanceProvider({ children }: { children: ReactNode }) {
-    const store = useFinanceStore();
+export function FinanceProvider({ children, teamId }: { children: ReactNode; teamId?: string }) {
+    const store = useFinanceStore(teamId);
 
     const sessionValue = useMemo<FinanceSessionValue>(
         () => ({
@@ -50,6 +52,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         [store.balance, store.despesas, store.receitas],
     );
 
+    const goalBalancesValue = useMemo(() => new Map(store.goalBalances.map((item) => [item.goalId, item])), [store.goalBalances]);
+
     const actionsValue = useMemo<FinanceActionsValue>(
         () => withActionLog<FinanceActionsValue>({
             setStartBalance: store.setStartBalance,
@@ -65,10 +69,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             markTransactionAsPaid: store.markTransactionAsPaid,
             setTransactionStatus: store.setTransactionStatus,
             deleteTransaction: store.deleteTransaction,
+            deleteTransactionsBulk: store.deleteTransactionsBulk,
             deleteTransactionWithScope: store.deleteTransactionWithScope,
             updateInvoicePaymentTransaction: store.updateInvoicePaymentTransaction,
             updatePlanningState: store.updatePlanningState,
+            updateGoalSettings: store.updateGoalSettings,
             clearTransactions: store.clearTransactions,
+            previewStatementImport: store.previewStatementImport,
+            importStatement: store.importStatement,
+            listStatementImports: store.listStatementImports,
+            undoStatementImport: store.undoStatementImport,
             addWallet: store.addWallet,
             addBeneficiary: store.addBeneficiary,
             addCategory: store.addCategory,
@@ -91,6 +101,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             payCreditCardInvoice: store.payCreditCardInvoice,
             setCreditCardInvoicesPaidState: store.setCreditCardInvoicesPaidState,
             removeWishItem: store.removeWishItem,
+            completeGoal: store.completeGoal,
             createFamily: store.createFamily,
             generateFamilyInvite: store.generateFamilyInvite,
             joinFamilyByCode: store.joinFamilyByCode,
@@ -106,10 +117,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             store.updateTransactionsBulk,
             store.addWallet,
             store.clearTransactions,
+            store.previewStatementImport,
+            store.importStatement,
+            store.listStatementImports,
+            store.undoStatementImport,
             store.deleteTransaction,
+            store.deleteTransactionsBulk,
             store.deleteTransactionWithScope,
             store.updateInvoicePaymentTransaction,
             store.updatePlanningState,
+            store.updateGoalSettings,
             store.materializeTransaction,
             store.markTransactionAsPaid,
             store.setTransactionStatus,
@@ -135,6 +152,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             store.payCreditCardInvoice,
             store.setCreditCardInvoicesPaidState,
             store.removeWishItem,
+            store.completeGoal,
             store.createFamily,
             store.generateFamilyInvite,
             store.joinFamilyByCode,
@@ -162,11 +180,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
                                                                     <FinanceLedgerEntriesContext.Provider value={store.ledgerEntries}>
                                                                         <FinanceTransactionsContext.Provider value={store.transactions}>
                                                                             <FinancePlanningContext.Provider value={store.planning}>
-                                                                                <FinanceSummaryContext.Provider value={summaryValue}>
-                                                                                    <FinanceActionsContext.Provider value={actionsValue}>
-                                                                                        <FinanceSyncContext.Provider value={store.sync}>{children}</FinanceSyncContext.Provider>
-                                                                                    </FinanceActionsContext.Provider>
-                                                                                </FinanceSummaryContext.Provider>
+                                                                                <FinanceGoalBalancesContext.Provider value={goalBalancesValue}>
+                                                                                    <FinanceGoalSettingsContext.Provider value={store.goalSettings}>
+                                                                                        <FinanceSummaryContext.Provider value={summaryValue}>
+                                                                                            <FinanceActionsContext.Provider value={actionsValue}>
+                                                                                                <FinanceSyncContext.Provider value={store.sync}>{children}</FinanceSyncContext.Provider>
+                                                                                            </FinanceActionsContext.Provider>
+                                                                                        </FinanceSummaryContext.Provider>
+                                                                                    </FinanceGoalSettingsContext.Provider>
+                                                                                </FinanceGoalBalancesContext.Provider>
                                                                             </FinancePlanningContext.Provider>
                                                                         </FinanceTransactionsContext.Provider>
                                                                     </FinanceLedgerEntriesContext.Provider>

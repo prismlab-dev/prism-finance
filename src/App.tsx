@@ -1,12 +1,16 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { isExpiredAuthLink } from "./auth/expiredLink";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { getExpiredLinkPurpose, isExpiredAuthLink } from "./auth/expiredLink";
+import { consumePostLoginPath } from "./auth/postLoginRedirect";
 import { usePasswordRecoveryPending } from "./auth/passwordRecovery";
+import { RouteErrorBoundary } from "./components/common/RouteErrorBoundary";
 import { AuthShell } from "./components/layout/AuthShell";
+import { FinanceLoadError } from "./components/pages/FinanceLoadError";
 import { LoadingPage, PageSkeletonScreen } from "./components/pages/Loading";
-import { FinanceProvider, useFinanceSession } from "./context/FinanceContext";
+import { FinanceProvider, useFinanceSession, useFinanceSync } from "./context/FinanceContext";
 import { ModalProvider } from "./context/ModalContext";
 import { AppPage, PageProvider, usePage } from "./context/PageContext";
+import { TeamProvider } from "./context/team/TeamContext";
 import "./lib/chart";
 import { initAppearance } from "./lib/appearance";
 import { initDemoMode } from "./lib/demoMode";
@@ -17,6 +21,7 @@ initDemoMode();
 
 // Lido antes do roteador, que descarta o hash ao redirecionar.
 const openedWithExpiredLink = isExpiredAuthLink(window.location.href);
+const expiredLinkPurpose = getExpiredLinkPurpose(window.location.href);
 
 const LoginPage = lazy(() => import("./components/pages/Login").then((module) => ({ default: module.LoginPage })));
 const ExpiredLinkPage = lazy(() => import("./components/pages/ExpiredLink").then((module) => ({ default: module.ExpiredLinkPage })));
@@ -30,7 +35,9 @@ const RegistryPage = lazy(() => import("./components/pages/Registry").then((modu
 const SettingsPage = lazy(() => import("./components/pages/Settings").then((module) => ({ default: module.SettingsPage })));
 const TransactionsPage = lazy(() => import("./components/pages/TransactionsPage").then((module) => ({ default: module.TransactionsPage })));
 const MobileApp = lazy(() => import("./mobile/MobileApp").then((module) => ({ default: module.MobileApp })));
-const WishlistPage = lazy(() => import("./components/pages/Wishlist").then((module) => ({ default: module.WishlistPage })));
+const TeamPage = lazy(() => import("./components/pages/Team").then((module) => ({ default: module.TeamPage })));
+const NotFoundPage = lazy(() => import("./components/pages/NotFound").then((module) => ({ default: module.NotFoundPage })));
+const GoalsPage = lazy(() => import("./components/pages/Goals").then((module) => ({ default: module.GoalsPage })));
 
 // Shared by the desktop shell and the mobile app (which overrides some paths with its own pages).
 const pageRoutes = (
@@ -56,7 +63,12 @@ const pageRoutes = (
         <Route path="/orcamentos" element={<BudgetsPage />} />
         <Route path="/budgets/:budgetId" element={<BudgetsPage />} />
         <Route path="/orcamentos/:budgetId" element={<BudgetsPage />} />
-        <Route path="/wishlist" element={<WishlistPage />} />
+        <Route path="/metas" element={<GoalsPage />} />
+        <Route path="/goals" element={<GoalsPage />} />
+        <Route path="/metas/:goalId" element={<GoalsPage />} />
+        <Route path="/goals/:goalId" element={<GoalsPage />} />
+        <Route path="/wishlist" element={<Navigate to="/metas" replace />} />
+        <Route path="/lista-de-desejos" element={<Navigate to="/metas" replace />} />
         <Route path="/registry" element={<RegistryPage />} />
         <Route path="/registry/carteiras" element={<RegistryPage />} />
         <Route path="/registry/wallets" element={<RegistryPage />} />
@@ -68,9 +80,14 @@ const pageRoutes = (
         <Route path="/registry/beneficiarios" element={<RegistryPage />} />
         <Route path="/registry/beneficiaries" element={<RegistryPage />} />
         <Route path="/registry/tags" element={<RegistryPage />} />
+        <Route path="/equipe" element={<TeamPage />} />
+        <Route path="/team" element={<TeamPage />} />
+        {["/equipe/transacoes", "/equipe/orcamentos", "/equipe/membros", "/team/transactions", "/team/budgets", "/team/members"].map((path) => (
+            <Route key={path} path={path} element={<TeamPage />} />
+        ))}
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/configuracoes" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/home" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
     </>
 );
 
@@ -78,11 +95,13 @@ function App() {
     return (
         <BrowserRouter>
             <FinanceProvider>
-                <PageProvider>
-                    <ModalProvider>
-                        <MainApp />
-                    </ModalProvider>
-                </PageProvider>
+                <TeamProvider>
+                    <PageProvider>
+                        <ModalProvider>
+                            <MainApp />
+                        </ModalProvider>
+                    </PageProvider>
+                </TeamProvider>
             </FinanceProvider>
         </BrowserRouter>
     );
@@ -105,14 +124,20 @@ const PAGE_TITLES: Record<AppPage, string> = {
     tags: "Tags",
     statement: "Fatura",
     registry: "Cadastros",
-    wishlist: "Lista de desejos",
+    goals: "Metas",
+    team: "Equipe",
+    teamTransactions: "Transações da equipe",
+    teamBudgets: "Orçamentos da equipe",
+    teamMembers: "Membros da equipe",
 };
 
 function MainApp() {
     const { user, loading } = useFinanceSession();
+    const { loadError, retryLoad } = useFinanceSync();
     const { currentPage } = usePage();
     const isMobile = useIsMobile();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const [showExpiredLink, setShowExpiredLink] = useState(openedWithExpiredLink);
     const mustResetPassword = usePasswordRecoveryPending(user?.uid);
 
@@ -130,10 +155,19 @@ function MainApp() {
         document.title = user ? `Silus ・ ${PAGE_TITLES[currentPage]}` : "Silus ・ Entrar";
     }, [user, currentPage, mustResetPassword, showExpiredLink]);
 
+    const signedInUid = user?.uid;
+    useEffect(() => {
+        if (!signedInUid) return;
+        // Retoma o destino guardado antes do login com Google (o OAuth volta à raiz).
+        const destination = consumePostLoginPath();
+        if (destination) navigate(destination, { replace: true });
+    }, [signedInUid, navigate]);
+
     if (showExpiredLink) {
         return (
             <Suspense fallback={<LoadingPage />}>
                 <ExpiredLinkPage
+                    purpose={expiredLinkPurpose}
                     isSignedIn={user !== null}
                     onLeave={() => {
                         navigate("/home", { replace: true });
@@ -162,19 +196,25 @@ function MainApp() {
         );
     }
 
+    if (loadError) return <FinanceLoadError message={loadError} onRetry={retryLoad} />;
+
     if (isMobile) {
         return (
-            <Suspense fallback={<LoadingPage />}>
-                <MobileApp routes={pageRoutes} />
-            </Suspense>
+            <RouteErrorBoundary resetKey={pathname}>
+                <Suspense fallback={<LoadingPage />}>
+                    <MobileApp routes={pageRoutes} />
+                </Suspense>
+            </RouteErrorBoundary>
         );
     }
 
     return (
         <AuthShell mainClassName="text-white">
-            <Suspense fallback={<PageSkeletonScreen page={currentPage} />}>
-                <Routes>{pageRoutes}</Routes>
-            </Suspense>
+            <RouteErrorBoundary resetKey={pathname}>
+                <Suspense fallback={<PageSkeletonScreen page={currentPage} />}>
+                    <Routes>{pageRoutes}</Routes>
+                </Suspense>
+            </RouteErrorBoundary>
         </AuthShell>
     );
 }

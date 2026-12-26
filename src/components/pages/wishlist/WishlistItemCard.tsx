@@ -1,16 +1,11 @@
-import { ExternalLink, Flag } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
+import { Check, ExternalLink, Flag } from "lucide-react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type { SharedWishlistSnapshot } from "../../../context/FinanceContext";
 import { getCategoryIconComponent } from "../../../lib/categoryIcons";
 import { getWishItemPriorityMeta } from "../../../lib/wishlistPriority";
+import { currencyFormatter } from "../../../lib/formatters";
 
 type WishlistCardItem = SharedWishlistSnapshot["items"][number];
-
-const currencyFormatter = new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    minimumFractionDigits: 2,
-});
 
 function resolveWishLink(link: string | null): string | null {
     if (!link?.trim()) {
@@ -31,9 +26,11 @@ interface WishlistItemCardProps {
     onEdit: () => void;
     onContextMenu: (event: MouseEvent) => void;
     onOpenProjectionMonth: (event: MouseEvent<HTMLButtonElement>, monthKey: string) => void;
+    /** Conteúdo extra (progresso da meta) entre o valor e as etiquetas; cliques nele não abrem a edição. */
+    children?: ReactNode;
 }
 
-export function WishlistItemCard({ item, isEditable, projectionMonth, onEdit, onContextMenu, onOpenProjectionMonth }: WishlistItemCardProps) {
+export function WishlistItemCard({ item, isEditable, projectionMonth, onEdit, onContextMenu, onOpenProjectionMonth, children }: WishlistItemCardProps) {
     const [hasImageError, setHasImageError] = useState(false);
     const resolvedLink = resolveWishLink(item.link);
     const CategoryIcon = getCategoryIconComponent(item.categoryIcon, "expense");
@@ -74,6 +71,12 @@ export function WishlistItemCard({ item, isEditable, projectionMonth, onEdit, on
                     </div>
                 )}
 
+                {item.status === "completed" ? (
+                    <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-black/60 px-2.5 py-0.5 text-[11px] font-medium text-emerald-100 backdrop-blur-sm">
+                        <Check size={12} /> Concluída
+                    </span>
+                ) : null}
+
                 {projectionMonth ? (
                     <button
                         type="button"
@@ -104,6 +107,12 @@ export function WishlistItemCard({ item, isEditable, projectionMonth, onEdit, on
             <div className="flex grow flex-col gap-3 p-4">
                 <h2 className="line-clamp-2 min-w-0 break-words text-base font-normal text-white">{item.description}</h2>
                 <p className="text-2xl font-light tabular-nums text-white">{currencyFormatter.format(item.value)}</p>
+
+                {children ? (
+                    <div className="flex flex-col gap-3" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                        {children}
+                    </div>
+                ) : null}
 
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
                     <span

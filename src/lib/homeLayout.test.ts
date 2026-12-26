@@ -8,7 +8,7 @@ describe("normalizeHomeLayout", () => {
 
     it("descarta desconhecidos e duplicados e devolve widgets ausentes à coluna padrão", () => {
         const layout = normalizeHomeLayout({ columns: [["balance", "x", "balance"], [], []], hidden: ["recent", "balance"] });
-        expect(layout.columns).toEqual([["balance", "upcoming"], ["spending", "invoices"], ["wealth", "alerts"]]);
+        expect(layout.columns).toEqual([["balance", "upcoming"], ["spending", "invoices"], ["wealth", "goals", "alerts"]]);
         expect(layout.hidden).toEqual(["recent"]);
     });
 });

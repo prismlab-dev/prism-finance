@@ -12,6 +12,11 @@ export function getLocalTodayDate(referenceDate = new Date()): string {
     return formatLocalDateInput(referenceDate);
 }
 
+/** Business date used by the database guards (America/Sao_Paulo), independent of the device time zone. */
+export function getBusinessTodayDate(referenceDate = new Date()): string {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(referenceDate);
+}
+
 export function parseDateOnlyToLocalDate(value: string): Date | null {
     const match = DATE_ONLY_PATTERN.exec(value.trim());
     if (!match) {

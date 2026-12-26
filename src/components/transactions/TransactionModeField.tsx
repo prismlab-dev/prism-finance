@@ -1,6 +1,7 @@
 import { CalendarRange, ReceiptText, Repeat, type LucideIcon } from "lucide-react";
 import type { TransactionMode } from "../../context/FinanceContext";
 import { SingleSelectCombobox, type ComboboxOptionBase } from "./SingleSelectCombobox";
+import { SHEET_CHIP_ACTIVE_CLASS } from "./TransactionSheet";
 import { FIELD_INPUT_CLASS, FIELD_LABEL_CLASS } from "./transactionForm.constants";
 
 interface TransactionModeOption extends ComboboxOptionBase {
@@ -23,6 +24,8 @@ interface TransactionModeFieldProps {
     onRecurrenceCountChange: (value: string) => void;
     hideInstallmentCount?: boolean;
     disabled?: boolean;
+    /** Modo pílula: gatilho com esta classe e a quantidade num campo curto ao lado. */
+    chipClassName?: string;
 }
 
 function TransactionModeOptionContent({ option }: { option: TransactionModeOption }) {
@@ -47,14 +50,18 @@ export function TransactionModeField({
     onRecurrenceCountChange,
     hideInstallmentCount = false,
     disabled = false,
+    chipClassName,
 }: TransactionModeFieldProps) {
     const normalizeInstallmentCount = () => {
         const count = Number(installmentCountInput);
         onInstallmentCountChange(Number.isInteger(count) && count >= 2 ? String(count) : "2");
     };
 
+    const showRecurrenceCount = mode === "recurring" && recurrenceCountInput !== "";
+    const showInstallmentCount = mode === "installment" && !hideInstallmentCount;
+
     return (
-        <div className="flex flex-col gap-2">
+        <div className={chipClassName ? "inline-flex items-center gap-1.5" : "flex flex-col gap-2"}>
             <SingleSelectCombobox
                 disableSearch
                 label="Tipo"
@@ -75,16 +82,37 @@ export function TransactionModeField({
                 renderOptionContent={(option) => <TransactionModeOptionContent option={option} />}
                 hideLabel
                 disabled={disabled}
+                triggerClassName={chipClassName && mode !== "single" ? `${chipClassName} ${SHEET_CHIP_ACTIVE_CLASS}` : chipClassName}
+                hideIndicator={Boolean(chipClassName)}
+                renderSelectedContent={chipClassName ? (option) => <span>{option.label}</span> : undefined}
+                overlayWidth={chipClassName ? 220 : undefined}
             />
 
-            {mode === "recurring" && recurrenceCountInput !== "" && (
+            {chipClassName ? (
+                showRecurrenceCount || showInstallmentCount ? (
+                    <label className={`${chipClassName} gap-1 pr-2.5`}>
+                        <input
+                            aria-label={showInstallmentCount ? "Quantidade de parcelas" : "Quantidade de meses"}
+                            className="w-7 bg-transparent text-right font-mono text-white outline-none"
+                            inputMode="numeric"
+                            value={showInstallmentCount ? installmentCountInput : recurrenceCountInput}
+                            onChange={(event) => (showInstallmentCount ? onInstallmentCountChange(event.target.value.replace(/\D/g, "")) : onRecurrenceCountChange(event.target.value.replace(/\D/g, "") || "0"))}
+                            onBlur={showInstallmentCount ? normalizeInstallmentCount : undefined}
+                            disabled={disabled}
+                        />
+                        <span>{showInstallmentCount ? "parcelas" : "meses"}</span>
+                    </label>
+                ) : null
+            ) : null}
+
+            {!chipClassName && showRecurrenceCount && (
                 <label className="flex flex-col gap-1.5 rounded-xl border border-dashed border-white/[0.1] bg-black/20 p-3">
                     <span className={FIELD_LABEL_CLASS}>Quantidade de meses</span>
                     <input className={FIELD_INPUT_CLASS} type="number" min={1} step={1} value={recurrenceCountInput} onChange={(event) => onRecurrenceCountChange(event.target.value || "0")} disabled={disabled} />
                     <span className="text-xs text-white/45">O valor inteiro se repete em cada mês.</span>
                 </label>
             )}
-            {mode === "installment" && !hideInstallmentCount && (
+            {!chipClassName && showInstallmentCount && (
                 <label className="flex flex-col gap-1.5 rounded-xl border border-dashed border-white/[0.1] bg-black/20 p-3">
                     <span className={FIELD_LABEL_CLASS}>Quantidade de parcelas</span>
                     <input

@@ -1,8 +1,11 @@
-import type { SupabaseFinanceData } from "../../supabase/finance";
+import type { FinanceTombstone, SupabaseFinanceData } from "../../supabase/finance";
 import { createLedgerEntriesForPaidTransaction } from "./financeCore";
+import { reconcileGoalMerge } from "./goals/goalSyncMerge";
 import { mergeSeriesRevisions } from "./recurrence/mergeSeriesRevisions";
 import { rebaseLocalDeletions } from "./rebaseLocalDeletions";
+import { dropCreatesDeletedSinceBase, dropDanglingWalletReferences } from "./rebaseReferences";
 import { reconcileInvoicePaymentMerge } from "./reconcileInvoicePaymentMerge";
+import { isRecord } from "../../lib/primitives";
 
 function stableStringify(value: unknown): string {
     return JSON.stringify(value);
@@ -10,10 +13,6 @@ function stableStringify(value: unknown): string {
 
 function isSameValue<T>(a: T | undefined, b: T | undefined): boolean {
     return stableStringify(a ?? null) === stableStringify(b ?? null);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function mergeValue<T>(baseValue: T, remoteValue: T, targetValue: T): T {
@@ -101,8 +100,14 @@ export function mergeSupabaseFinanceData(params: {
     baseData: SupabaseFinanceData;
     remoteData: SupabaseFinanceData;
     targetData: SupabaseFinanceData;
+    /** Tombstones of the remote snapshot; with baseRevision they block replaying creates deleted since. */
+    tombstones?: FinanceTombstone[];
+    baseRevision?: number;
 }): SupabaseFinanceData {
-    const { baseData, remoteData, targetData } = rebaseLocalDeletions(params);
+    const withoutDeletedCreates = params.tombstones && params.baseRevision !== undefined
+        ? dropCreatesDeletedSinceBase({ baseData: params.baseData, targetData: params.targetData, tombstones: params.tombstones, baseRevision: params.baseRevision })
+        : params.targetData;
+    const { baseData, remoteData, targetData } = rebaseLocalDeletions({ ...params, targetData: withoutDeletedCreates });
 
     const merged: SupabaseFinanceData = {
         despesas: mergeValue(baseData.despesas, remoteData.despesas, targetData.despesas),
@@ -120,6 +125,11 @@ export function mergeSupabaseFinanceData(params: {
         wishItems: mergeByKey({ baseItems: baseData.wishItems, remoteItems: remoteData.wishItems, targetItems: targetData.wishItems, getKey: getId }),
         transactionTags: mergeByKey({ baseItems: baseData.transactionTags, remoteItems: remoteData.transactionTags, targetItems: targetData.transactionTags, getKey: getTransactionTagKey }),
         planning: mergeValue(baseData.planning, remoteData.planning, targetData.planning),
+        // Server projection: the committed snapshot always wins.
+        goalBalances: remoteData.goalBalances,
+        // mergeValue merges these records per field; a base without settings
+        // (persisted before goals) has no local edit, so the server wins.
+        goalSettings: baseData.goalSettings ? mergeValue(baseData.goalSettings, remoteData.goalSettings, targetData.goalSettings) : remoteData.goalSettings,
         favoriteWalletId: mergeValue(baseData.favoriteWalletId, remoteData.favoriteWalletId, targetData.favoriteWalletId),
     };
     Object.assign(merged, mergeSeriesRevisions(baseData, remoteData, targetData, merged));
@@ -141,5 +151,5 @@ export function mergeSupabaseFinanceData(params: {
         const group = merged.transactionGroups.find((item) => item.id === transaction.groupId);
         if (group) merged.ledgerEntries.push(...createLedgerEntriesForPaidTransaction(transaction, group));
     }
-    return reconcileInvoicePaymentMerge(merged, remoteData);
+    return dropDanglingWalletReferences(reconcileInvoicePaymentMerge(reconcileGoalMerge({ merged, baseData, remoteData, targetData }), remoteData));
 }

@@ -1,4 +1,5 @@
 import type { RemovedInstallment } from "./removedInstallments";
+import type { TeamExpense } from "./teamExpense";
 import type { RecurrenceRule } from "./recurrence/types";
 import type { WishItemPriority } from "../../lib/wishlistPriority";
 
@@ -7,7 +8,7 @@ export type TransactionGroupType = "income" | "expense" | "transfer";
 export type TransactionMode = "single" | "installment" | "recurring";
 export type TransactionStatus = "pending" | "paid" | "cancelled" | "skipped";
 export type PaymentMethod = "wallet" | "credit_card";
-export type TransactionSystemKind = "invoice_payment";
+export type TransactionSystemKind = "invoice_payment" | "team_settlement" | "team_repayment";
 export type TransactionSeriesScope = "single" | "this_and_next" | "all";
 export type InvoiceStatus = "open" | "paid";
 export type WalletType = "checking" | "savings" | "cash" | "investment";
@@ -37,7 +38,14 @@ export interface TransactionEntity {
     paymentMethod: PaymentMethod;
     creditCardId: string | null;
     systemKind: TransactionSystemKind | null;
+    /** Parte que conta como receita/despesa quando difere de `value`; use countedValue(). */
+    ownValue?: number;
+    /** Pagamento de fatura: quanto dele é parte de outros membros (conta inteiro, só informa). */
+    othersShare?: number;
+    /** Receita da equipe: aparece também na aba de transferências, como "equipe → carteira". */
+    isTeamIncome?: boolean;
     paymentForInvoiceId?: string | null;
+    goalId?: string | null;
     isNonCashSettlement?: boolean;
     invoicePaymentMeta: InvoicePaymentMeta | null;
     meta: {
@@ -78,6 +86,8 @@ export interface StoredTransaction {
     paidAt: string | null;
     invoiceId: string | null;
     paymentForInvoiceId?: string | null;
+    /** Meta (wish item) à qual o dinheiro desta transação pertence. */
+    goalId?: string | null;
     notes: string | null;
     title: string | null;
     categoryId: string | null;
@@ -103,6 +113,7 @@ export interface TransactionGroup {
     totalAmount: number;
     installmentCount: number | null;
     removedInstallments?: RemovedInstallment[];
+    teamExpense?: TeamExpense;
     recurrenceRule: RecurrenceRule | null;
     recurrenceEndDate: string | null;
     sourceWalletId: string | null;
@@ -215,6 +226,51 @@ export interface WishItem {
     imageUrl: string | null;
     isActive: boolean;
     createdAt: string;
+    /** Mês alvo (yyyy-MM); null = sem mês planejado. */
+    targetMonth: string | null;
+    /** Mês em que começa a guardar (yyyy-MM); null = mês em que a meta foi criada. */
+    startMonth: string | null;
+    status: "active" | "completed";
+    completedAt: string | null;
+    paidAmount: number | null;
+    completionTransactionId: string | null;
+    /** null = segue a regra global de `GoalSettings.headerBalanceMode`. */
+    countsInHeader: boolean | null;
+    /** Reservas (+) e devoluções (−) de saldo de carteiras para a meta, sem transação. */
+    movements: GoalMovement[];
+}
+
+/** Um movimento de dinheiro da meta numa carteira: reserva (+) ou devolução (−). */
+export interface GoalMovement {
+    id: string;
+    walletId: string;
+    amount: number;
+    /** yyyy-MM-dd */
+    date: string;
+    note: string | null;
+}
+
+/** Quanto da meta está em uma carteira, já com o desconto automático. */
+export interface GoalWalletBalance {
+    walletId: string;
+    reserved: number;
+    deducted: number;
+    balance: number;
+}
+
+/** Projeção somente leitura calculada no Postgres; o cliente nunca a envia. */
+export interface GoalBalance {
+    goalId: string;
+    taggedNet: number;
+    autoDeducted: number;
+    balance: number;
+    wallets: GoalWalletBalance[];
+}
+
+export interface GoalSettings {
+    deductionRule: "lowest_priority_first" | "proportional" | "fixed_goal";
+    deductionGoalId: string | null;
+    headerBalanceMode: "free_only" | "total";
 }
 
 export interface TransactionTag {
@@ -237,13 +293,6 @@ export interface PlanningSimulatedIncome {
     monthKey: string;
     description: string;
     amount: number;
-    createdAt: string;
-}
-
-export interface PlanningWishlistSelection {
-    id: string;
-    wishItemId: string;
-    monthKey: string;
     createdAt: string;
 }
 
@@ -279,6 +328,8 @@ export interface PlanningBudget {
     amount: number;
     /** Percentual do teto (1–100) a partir do qual o orçamento entra em alerta. */
     alertPercent: number;
+    /** Nome do ícone escolhido; ausente segue a primeira regra. */
+    icon?: string;
     createdAt: string;
 }
 
@@ -290,13 +341,18 @@ export interface ReportPeriod {
 export interface PlanningState {
     simulatedExpenses: PlanningSimulatedExpense[];
     simulatedIncomes: PlanningSimulatedIncome[];
-    wishlistSelections: PlanningWishlistSelection[];
     revenueOverrides: PlanningRevenueOverride[];
     budgets: PlanningBudget[];
     disabledInheritedExpenseIds: string[];
     disabledIncomeIds: string[];
     disabledSimulatedExpenseIds: string[];
     disabledSimulatedIncomeIds: string[];
+    /** Tabelas do Planejamento ignoradas, como `${monthKey}:${tabela}`. */
+    ignoredPlanningTables: string[];
+    /** Linhas de meta nas projeções com o padrão invertido: "previsto" vem desligado, "guardado" vem ligado. */
+    toggledGoalProjectionIds: string[];
+    /** Orçamentos cujo teto entra na projeção, como `${monthKey}:${budgetId}`. */
+    simulatedBudgetMonths: string[];
     /** Mês (yyyy-MM) em que o planejamento cobra a fatura, por id da fatura; ausente = mês do vencimento. */
     invoiceMonthOverrides: Record<string, string>;
     timelineSelectedWalletIds: string[];
@@ -325,6 +381,8 @@ export interface FinanceSnapshot {
     wishItems: WishItem[];
     transactionTags: TransactionTag[];
     planning: PlanningState;
+    goalBalances: GoalBalance[];
+    goalSettings: GoalSettings;
 }
 
 export interface TransactionDraft {
@@ -360,6 +418,10 @@ export interface TransactionDraft {
     commitment?: "forecast" | "posted";
     recurrenceRule?: Partial<RecurrenceRule> | null;
     recurrenceEndDate?: string | null;
+    /** Despesa ou acerto da equipe, gravado no grupo pessoal. */
+    teamExpense?: TeamExpense;
+    /** Meta à qual a transação pertence; o banco exige que ela toque a carteira da meta. */
+    goalId?: string | null;
 }
 
 

@@ -48,6 +48,7 @@ export interface SharedWishlistItem {
     imageUrl: string | null;
     createdAt: string;
     isActive: boolean;
+    status: "active" | "completed";
     categoryLabel: string;
     categoryIcon: string;
     categoryColor: string | null;

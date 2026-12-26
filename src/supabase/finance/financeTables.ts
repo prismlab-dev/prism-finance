@@ -108,6 +108,30 @@ export interface WishItemRow {
     image_url: string | null;
     is_active: boolean;
     created_at: string;
+    /** Primeiro dia do mês alvo (yyyy-MM-01). */
+    target_month?: string | null;
+    start_month?: string | null;
+    status?: string;
+    completed_at?: string | null;
+    paid_amount?: number | string | null;
+    completion_transaction_id?: string | null;
+    counts_in_header?: boolean | null;
+    movements?: { id: string; wallet_id: string; amount: number | string; date: string; note?: string | null }[] | null;
+}
+
+export interface GoalSettingsRow {
+    deduction_rule: string;
+    deduction_goal_id: string | null;
+    header_balance_mode: string;
+}
+
+/** Projeção somente leitura; o RPC rejeita envios do cliente. */
+export interface GoalBalanceRow {
+    goal_id: string;
+    tagged_net: number | string;
+    auto_deducted: number | string;
+    balance: number | string;
+    wallets?: { wallet_id: string; reserved: number | string; deducted: number | string; balance: number | string }[] | null;
 }
 
 export interface TransactionGroupRow {
@@ -125,6 +149,7 @@ export interface TransactionGroupRow {
     total_amount: number | string;
     installment_count: number | null;
     removed_installments?: unknown;
+    team_expense?: unknown;
     recurrence_rule: unknown;
     recurrence_end_date: string | null;
     source_wallet_id: string | null;
@@ -162,6 +187,7 @@ export interface TransactionRow {
     paid_at: string | null;
     invoice_id: string | null;
     payment_for_invoice_id?: string | null;
+    goal_id?: string | null;
     notes: string | null;
     title: string | null;
     category_id: string | null;

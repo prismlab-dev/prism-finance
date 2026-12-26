@@ -76,6 +76,8 @@ export function AppSidebar({ isMobileOpen, onCloseMobile }: AppSidebarProps) {
                 <section
                     className={`fixed bottom-0 left-0 z-30 overflow-hidden ${isLumen ? "bg-zinc-950" : "bg-zinc-950/70"} p-2 ${isLumen ? "top-[var(--app-header-offset,0px)]" : "top-0"} transition-[width] duration-300 ease-out laptop:w-[72px] desktop:w-[240px]`}
                 >
+                    {/* Lumen: linha teal no topo da sidebar, sumindo para a direita (continua a marca do header). */}
+                    {isLumen ? <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-accent/60 to-transparent to-65%" /> : null}
                     <SidebarContent variant="responsive" showBrand={!isLumen} />
                 </section>
             </aside>

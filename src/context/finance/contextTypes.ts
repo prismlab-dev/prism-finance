@@ -1,12 +1,16 @@
 import type { AppUser } from "../../auth/appUser";
 import type { UserProfileData } from "../../lib/userProfile";
 import type { FamilyInvite, FamilySummary, SharedWishlistSnapshot } from "../familyTypes";
+import type { GoalPayment } from "./goals/goalCompletion";
+import type { ImportStatementDraft, StatementImportBatch, StatementImportPreview, StatementImportResult, StatementImportRow, StatementImportUndoResult } from "./statementImport/types";
 import type {
     Beneficiary,
     Category,
     CreditCard,
     CreditCardInvoice,
     FinanceSnapshot,
+    GoalBalance,
+    GoalSettings,
     LedgerEntry,
     PlanningState,
     StoredTransaction,
@@ -78,6 +82,9 @@ export interface FinanceSyncValue {
     lastSyncedAt: string | null;
     lastError: string | null;
     hasPendingSync: boolean;
+    /** Falha da carga inicial sem snapshot: o app não pode mostrar nem gravar dados. */
+    loadError: string | null;
+    retryLoad: () => void;
     retrySync: () => void;
     restoreConfirmedData: () => Promise<void>;
     copySyncDiagnostic: () => Promise<void>;
@@ -95,12 +102,21 @@ export interface FinanceActionsValue {
     updateTransactionsBulk: (draft: BulkUpdateTransactionsDraft) => Promise<void>;
     materializeTransaction: (transactionId: string) => Promise<void>;
     markTransactionAsPaid: (transaction: Transaction) => Promise<void>;
-    setTransactionStatus: (transaction: Transaction, status: TransactionStatus) => Promise<void>;
+    setTransactionStatus: (transaction: Transaction, status: TransactionStatus, effectiveDate?: string) => Promise<void>;
     deleteTransaction: (transaction: Transaction) => Promise<void>;
+    deleteTransactionsBulk: (transactionIds: string[]) => Promise<void>;
     deleteTransactionWithScope: (transaction: Transaction, scope?: TransactionSeriesScope) => Promise<void>;
     updateInvoicePaymentTransaction: (draft: UpdateInvoicePaymentTransactionDraft) => Promise<void>;
-    updatePlanningState: (planning: PlanningState) => Promise<void>;
+    /** Com função, a alteração é aplicada sobre o planejamento mais recente (ex.: vindo de outra aba). */
+    updatePlanningState: (planning: PlanningState | ((current: PlanningState) => PlanningState)) => Promise<void>;
+    updateGoalSettings: (settings: GoalSettings) => void;
     clearTransactions: () => Promise<void>;
+    /** Classifica as linhas no servidor, sem gravar nada. */
+    previewStatementImport: (walletId: string, rows: StatementImportRow[]) => Promise<StatementImportPreview>;
+    /** Grava todas as linhas escolhidas ou nenhuma. Exige conexão: não passa pela fila offline. */
+    importStatement: (draft: ImportStatementDraft) => Promise<StatementImportResult>;
+    listStatementImports: () => Promise<StatementImportBatch[]>;
+    undoStatementImport: (batchId: string) => Promise<StatementImportUndoResult>;
     addWallet: (newWallet: Wallet) => Promise<void>;
     addBeneficiary: (newBeneficiary: Beneficiary) => Promise<void>;
     addCategory: (newCategory: Category) => Promise<void>;
@@ -123,6 +139,8 @@ export interface FinanceActionsValue {
     payCreditCardInvoice: (draft: PayCreditCardInvoiceDraft) => Promise<void>;
     setCreditCardInvoicesPaidState: (draft: SetCreditCardInvoicesPaidStateDraft) => Promise<void>;
     removeWishItem: (wishItemId: string) => Promise<void>;
+    /** Registra a compra e conclui a meta num único commit. */
+    completeGoal: (goalId: string, paidAmount: number, payment: GoalPayment, date?: string) => Promise<void>;
     createFamily: (familyName?: string) => Promise<void>;
     generateFamilyInvite: () => Promise<FamilyInvite>;
     joinFamilyByCode: (code: string) => Promise<void>;
@@ -170,6 +188,7 @@ export interface PersistFields {
     creditCardInvoices?: CreditCardInvoice[];
     favoriteCreditCardId?: string | null;
     planning?: PlanningState;
+    goalSettings?: GoalSettings;
 }
 
 export interface FinanceStoreValue extends FinanceActionsValue {
@@ -194,6 +213,8 @@ export interface FinanceStoreValue extends FinanceActionsValue {
     ledgerEntries: LedgerEntry[];
     transactions: Transaction[];
     planning: PlanningState;
+    goalBalances: GoalBalance[];
+    goalSettings: GoalSettings;
     despesas: number;
     receitas: number;
     balance: number;

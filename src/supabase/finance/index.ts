@@ -6,4 +6,6 @@ export type { FinanceRevisionChange } from "./financeRealtime";
 export { subscribeToFinanceRevisionChanges } from "./financeRealtime";
 export { applySupabaseFinanceChangesPage, loadSupabaseFinanceChanges, loadSupabaseFinanceIncrementally } from "./financeIncrementalService";
 export type { SupabaseFinanceChangesPage, SupabaseIncrementalLoadResult } from "./financeIncrementalService";
+export { importStatement, listStatementImports, previewStatementImport, undoStatementImport } from "./statementImportService";
 export { drainAttachmentDeletionQueue } from "./attachmentCleanupService";
+export { sendSyncErrorReport } from "./syncErrorReportService";

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, FileText, Hexagon, Home, PiggyBank, Search, TrendingUp } from "lucide-react";
+import { ArrowLeftRight, FileText, Hexagon, Home, PieChart, Search, TrendingUp } from "lucide-react";
 import type { LayoutId, ThemeId } from "../../../lib/appearance";
 
 // Miniatura do app: monta a tela em 1200×750 com as mesmas classes do header/sidebar reais e reduz com scale.
@@ -9,7 +9,7 @@ const NAV_ITEMS = [
     { label: "Transações", icon: ArrowLeftRight },
     { label: "Faturas", icon: FileText },
     { label: "Planejamento", icon: TrendingUp },
-    { label: "Orçamentos", icon: PiggyBank },
+    { label: "Orçamentos", icon: PieChart },
 ];
 
 const METRICS = [

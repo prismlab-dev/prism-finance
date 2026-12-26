@@ -12,8 +12,12 @@ export function getTransactionCategoryDisplayLabel(category: Pick<ResolvedTransa
         return category.label;
     }
 
-    const parts = category.label.split("/");
-    const subcategoryLabel = parts[parts.length - 1]?.trim();
+    const parentPrefix = `${category.parentLabel} / `;
+    if (!category.label.startsWith(parentPrefix)) {
+        return category.label;
+    }
+
+    const subcategoryLabel = category.label.slice(parentPrefix.length).trim();
     return subcategoryLabel || category.label;
 }
 

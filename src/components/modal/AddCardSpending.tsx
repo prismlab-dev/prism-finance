@@ -1,8 +1,5 @@
-import { useState } from "react";
 import { CardSpendingForm, type CardSpendingFormPrefill } from "../transactions/CardSpendingForm";
-import type { InstallmentPlan } from "../transactions/installmentPreview";
-import { InstallmentPreviewAside } from "../transactions/InstallmentPreviewPanel";
-import { TransactionFormTabs, type TransactionFormTab } from "../transactions/TransactionFormTabs";
+import { useOpenTransactionKind } from "./AddTransaction";
 import { ModalStructure } from "./ModalStructure";
 
 interface AddCardSpendingProps {
@@ -10,17 +7,11 @@ interface AddCardSpendingProps {
 }
 
 export function AddCardSpending({ prefill }: AddCardSpendingProps) {
-    const [activeTab, setActiveTab] = useState<TransactionFormTab>("simple");
-    const [installmentPlan, setInstallmentPlan] = useState<InstallmentPlan | null>(null);
+    const openKind = useOpenTransactionKind();
 
     return (
-        <ModalStructure
-            height="650px"
-            width="720px"
-            topContent={<TransactionFormTabs activeTab={activeTab} onChange={setActiveTab} />}
-            aside={<InstallmentPreviewAside plan={installmentPlan} />}
-        >
-            <CardSpendingForm prefill={prefill} activeTab={activeTab} onInstallmentPlanChange={setInstallmentPlan} />
+        <ModalStructure height="auto" width="1040px">
+            <CardSpendingForm prefill={prefill} onTypeChange={prefill ? undefined : openKind} />
         </ModalStructure>
     );
 }

@@ -1,5 +1,9 @@
+import { countedValue } from "../context/finance/teamExpense";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { EditTransaction } from "../components/modal/EditTransaction";
+import { useRowHighlight } from "../components/common/useRowHighlight";
 import { MiniTransactionBlock } from "../components/pages/home/SmTransactionBlock";
 import {
     compareTransactions,
@@ -12,10 +16,13 @@ import {
 } from "../components/pages/transactions/transactionsPageShared";
 import { type Transaction, useFinanceTransactions, useFinanceWallets } from "../context/FinanceContext";
 import { normalizeComparisonText } from "../context/finance/helpers";
+import { monthPeriod } from "../context/finance/recurrence/period";
+import { useModal } from "../context/ModalContext";
 import { MobileAccountCombobox } from "./MobileAccountCombobox";
 import { MobileProgressSummary } from "./MobileProgressSummary";
 import { usePage } from "../context/PageContext";
 import { parseAppDate } from "../lib/localDate";
+import { SegmentedControl } from "../components/ui/SegmentedControl";
 
 // Same order and tones as the desktop TransactionsOverviewPanel tabs.
 const TABS: { key: TransactionsTabKey; label: string; active: string }[] = [
@@ -46,20 +53,48 @@ export function groupByDay(items: Transaction[]) {
 }
 
 export function MobileTransactions() {
-    const transactions = useFinanceTransactions();
     const wallets = useFinanceWallets();
-    const { currentPage } = usePage();
+    const { consumePendingNavigation, currentPage } = usePage();
+    const { key: locationKey } = useLocation();
+    const { openModal } = useModal();
     const [tab, setTab] = useState<TransactionsTabKey>(currentPage === "income" ? "income" : currentPage === "transfer" ? "transfer" : "spending");
     const [month, setMonth] = useState(getCurrentMonthKey);
     const [query, setQuery] = useState("");
     const [walletIds, setWalletIds] = useState<string[]>([]);
+    const [targetId, setTargetId] = useState<string | null>(null);
+    const [highlightId, setHighlightId] = useState<string | null>(null);
+    const transactions = useFinanceTransactions(monthPeriod(month));
+    const allTransactions = useFinanceTransactions();
+
+    useEffect(() => {
+        const intent = consumePendingNavigation();
+        if (intent?.page !== "transactions") return;
+        setTab(intent.tab);
+        if (intent.selectedMonth) setMonth(intent.selectedMonth);
+        setQuery("");
+        setWalletIds([]);
+        setTargetId(intent.targetTransactionId ?? null);
+        setHighlightId(intent.highlightTransactionId ?? null);
+    }, [consumePendingNavigation, locationKey]);
+
+    useEffect(() => {
+        if (!targetId) return;
+        const transaction = allTransactions.find((item) => item.id === targetId);
+        if (!transaction) return;
+        setTab(transaction.type);
+        setMonth(getTransactionMonthKey(transaction.date));
+        setTargetId(null);
+        openModal(<EditTransaction transaction={transaction} />);
+    }, [allTransactions, openModal, targetId]);
+
+    useRowHighlight(highlightId, () => setHighlightId(null));
 
     const { pending, done, pendingTotal, doneTotal } = useMemo(() => {
         const walletName = new Map(wallets.map((wallet) => [wallet.id, wallet.name]));
         const search = query.trim() ? normalizeComparisonText(query) : "";
         // Card purchases live on the Faturas page, like on desktop.
         const visible = transactions
-            .filter((item) => item.type === tab && item.paymentMethod !== "credit_card" && item.status !== "cancelled" && item.status !== "skipped")
+            .filter((item) => (tab === "transfer" ? item.type === "transfer" || item.systemKind === "team_repayment" || item.isTeamIncome : item.type === tab && item.systemKind !== "team_repayment") && item.paymentMethod !== "credit_card" && item.status !== "cancelled" && item.status !== "skipped")
             .filter((item) => getTransactionMonthKey(item.date) === month)
             .filter((item) => walletIds.length === 0 || walletIds.includes(item.inWallet) || walletIds.includes(item.destinationWalletId ?? ""))
             .filter(
@@ -70,7 +105,7 @@ export function MobileTransactions() {
             .sort((a, b) => compareTransactions(a, b, "date-desc"));
         const pendingItems = visible.filter((item) => item.status === "pending").reverse();
         const doneItems = visible.filter((item) => item.status === "paid");
-        const sum = (items: Transaction[]) => items.reduce((total, item) => total + item.value, 0);
+        const sum = (items: Transaction[]) => items.reduce((total, item) => total + countedValue(item), 0);
         return { pending: pendingItems, done: doneItems, pendingTotal: sum(pendingItems), doneTotal: sum(doneItems) };
     }, [transactions, wallets, tab, month, query, walletIds]);
 
@@ -88,20 +123,14 @@ export function MobileTransactions() {
                 </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.04] p-1" role="tablist">
-                {TABS.map((item) => (
-                    <button
-                        key={item.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === item.key}
-                        onClick={() => setTab(item.key)}
-                        className={`rounded-xl border py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sky-400/60 ${tab === item.key ? item.active : "border-transparent text-neutral-400"}`}
-                    >
-                        {item.label}
-                    </button>
-                ))}
-            </div>
+            <SegmentedControl
+                variant="tabs"
+                role="tab"
+                ariaLabel="Tipo de transação"
+                options={TABS.map((item) => ({ value: item.key, label: item.label, activeClassName: item.active }))}
+                value={tab}
+                onChange={setTab}
+            />
 
             <MobileAccountCombobox label="Carteiras" placeholder="Todas as carteiras" emptyMessage="Nenhuma carteira encontrada." accounts={wallets} values={walletIds} onChange={setWalletIds} />
 

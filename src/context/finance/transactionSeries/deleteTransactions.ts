@@ -56,3 +56,15 @@ export function deleteTransactionsSnapshot(before: FinanceSnapshot, transactionI
     assertInvoiceMutation(before, { ...next, creditCardInvoices: invoices });
     return next;
 }
+
+/**
+ * Exclusão em lote: só as linhas escolhidas (escopo "single"), com as mesmas proteções da exclusão de uma.
+ * Tudo ou nada: se uma falhar, o erro sobe e nenhum snapshot sai daqui. Pagamentos de fatura ficam fora.
+ */
+export function deleteTransactionsBulkSnapshot(before: FinanceSnapshot, transactionIds: string[], today = getLocalTodayDate()): FinanceSnapshot {
+    return [...new Set(transactionIds)].reduce((snapshot, id) => {
+        const stored = snapshot.transactions.find((item) => item.id === id);
+        if (stored && (stored.paymentForInvoiceId || parseInvoicePaymentNote(stored.notes))) return snapshot;
+        return deleteTransactionsSnapshot(snapshot, id, "single", today);
+    }, before);
+}

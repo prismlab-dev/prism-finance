@@ -66,7 +66,7 @@ export function projectOccurrences({ groups, transactions, transactionTags, cred
                 id, groupId: group.id, occurrenceNumber: number, isProjected: true, commitment: "forecast",
                 scheduledDate: date, amount: rule.amount, status: "pending", notes: rule.notes,
                 sourceWalletId: rule.sourceWalletId, destinationWalletId: rule.destinationWalletId, creditCardId: rule.creditCardId,
-                invoiceId,
+                invoiceId, goalId: rule.goalId ?? null,
                 createdAt: group.createdAt,
             }));
             projectedTags.push(...rule.tagIds.map((tagId) => ({ transactionId: id, tagId })));

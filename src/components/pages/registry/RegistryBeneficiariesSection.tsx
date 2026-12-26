@@ -1,3 +1,4 @@
+import { useTeamBeneficiaryId } from "../../../context/team/TeamContext";
 import { Reorder } from "framer-motion";
 import { GripVertical } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -7,6 +8,8 @@ import { BeneficiaryAvatar } from "../../common/BeneficiaryAvatar";
 import { AddBeneficiary } from "../../modal/AddBeneficiary";
 import { RegistryListItemEntrance } from "./RegistryListItemEntrance";
 import { RegistrySectionHeader } from "./RegistrySectionHeader";
+import { Badge } from "../../ui/Badge";
+import { EmptyState } from "../../ui/EmptyState";
 
 const BENEFICIARY_TYPE_LABELS: Record<string, string> = {
     person: "Pessoa",
@@ -51,7 +54,7 @@ export function RegistryBeneficiariesSection() {
             <div className="elegant-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-2">
                 {orderedBeneficiaries.length < 1 ? (
                     <RegistryListItemEntrance index={0}>
-                        <div className="py-4 text-sm text-white/45">Nenhum beneficiário para os filtros atuais.</div>
+                        <EmptyState variant="plain" size="sm">Nenhum beneficiário para os filtros atuais.</EmptyState>
                     </RegistryListItemEntrance>
                 ) : (
                     <Reorder.Group axis="y" values={orderedBeneficiaries} onReorder={setOrderedBeneficiaries} className="divide-y divide-white/[0.06]">
@@ -73,7 +76,8 @@ export function RegistryBeneficiariesSection() {
 }
 
 function BeneficiaryCard({ beneficiary, onEdit }: { beneficiary: Beneficiary; onEdit?: () => void }) {
-    const originLabel = beneficiary.source === "family_shared" ? "Membro da família" : beneficiary.isSelfProfile ? "Perfil" : (BENEFICIARY_TYPE_LABELS[beneficiary.type] ?? beneficiary.type);
+    const teamBeneficiaryId = useTeamBeneficiaryId();
+    const originLabel = beneficiary.source === "family_shared" ? "Membro da família" : beneficiary.isSelfProfile ? "Perfil" : beneficiary.id === teamBeneficiaryId ? "Equipe" : (BENEFICIARY_TYPE_LABELS[beneficiary.type] ?? beneficiary.type);
     const isMe = beneficiary.isSelfProfile && beneficiary.source === "personal";
 
     return (
@@ -88,15 +92,15 @@ function BeneficiaryCard({ beneficiary, onEdit }: { beneficiary: Beneficiary; on
                 disabled={!onEdit}
                 className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1.5 text-left outline-none transition-colors enabled:hover:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-white/35"
             >
-                <BeneficiaryAvatar beneficiary={beneficiary} className="h-11 w-11 shrink-0 rounded-full" textClassName="text-base font-semibold text-white" />
+                <BeneficiaryAvatar beneficiary={beneficiary} className={`h-11 w-11 shrink-0 ${beneficiary.id === teamBeneficiaryId ? "rounded-xl" : "rounded-full"}`} textClassName="text-base font-semibold text-white" />
                 <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                         <span className="truncate font-medium text-white">{beneficiary.name}</span>
-                        {isMe ? <span className="shrink-0 rounded-full bg-white/[0.08] px-2 py-0.5 text-[11px] font-medium text-white/80">Você</span> : null}
+                        {isMe ? <Badge tone="soft" size="sm" className="bg-white/[0.08] font-medium text-white/80">Você</Badge> : null}
                     </span>
                     <span className="block truncate text-xs text-white/45">{originLabel}</span>
                 </span>
-                {!beneficiary.isActive && <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-white/50">Inativo</span>}
+                {!beneficiary.isActive && <Badge tone="soft" size="sm">Inativo</Badge>}
             </button>
         </div>
     );

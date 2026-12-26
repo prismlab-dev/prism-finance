@@ -10,13 +10,14 @@ export const HOME_WIDGETS = [
     { id: "wealth", label: "Patrimônio" },
     { id: "alerts", label: "Alertas de gastos e contas" },
     { id: "balance", label: "Balanço mensal" },
+    { id: "goals", label: "Metas" },
 ] as const;
 
 export type HomeWidgetId = (typeof HOME_WIDGETS)[number]["id"];
 export type HomeLayout = { columns: [HomeWidgetId[], HomeWidgetId[], HomeWidgetId[]]; hidden: HomeWidgetId[] };
 
 export const DEFAULT_HOME_LAYOUT: HomeLayout = {
-    columns: [["upcoming", "recent"], ["spending", "invoices"], ["wealth", "alerts", "balance"]],
+    columns: [["upcoming", "recent"], ["spending", "invoices"], ["wealth", "goals", "alerts", "balance"]],
     hidden: [],
 };
 

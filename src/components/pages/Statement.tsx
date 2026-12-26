@@ -28,35 +28,15 @@ import {
     compareInvoicesByDueDate,
     resolveCurrentInvoiceMonth,
     INITIAL_STATEMENT_FILTER_STATE,
+    normalizeStatementFilterState,
     resolveDefaultStatementFilters,
     selectInvoicePayments,
     type StatementFilterState,
 } from "./statement/statementPageShared";
 import { StatementOverviewPanel } from "./statement/StatementOverviewPanel";
+import { Button } from "../ui/Button";
 
 const STATEMENT_PAGE_PREFERENCES_SECTION = "statement";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function normalizeStatementFilterState(value: unknown): StatementFilterState {
-    if (!isRecord(value)) {
-        return INITIAL_STATEMENT_FILTER_STATE;
-    }
-
-    const selectedMonth = typeof value.selectedMonth === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.selectedMonth) ? value.selectedMonth : INITIAL_STATEMENT_FILTER_STATE.selectedMonth;
-    const selectedCardIds = Array.isArray(value.selectedCardIds)
-        ? value.selectedCardIds.filter((cardId): cardId is string => typeof cardId === "string")
-        : typeof value.selectedCardId === "string" && value.selectedCardId
-          ? [value.selectedCardId]
-          : INITIAL_STATEMENT_FILTER_STATE.selectedCardIds;
-
-    return {
-        selectedMonth,
-        selectedCardIds,
-    };
-}
 
 export function StatementPage() {
     const creditCards = useFinanceCreditCards();
@@ -129,7 +109,7 @@ export function StatementPage() {
     }, [creditCardInvoices, creditCards, favoriteCreditCardId, sessionLoading, setFilters]);
 
     const { selectedMonth: selectedDueMonth, selectedCardIds } = filters;
-    // ponytail: só o primeiro cartão selecionado escopa fatura/resumo; o multiselect no overview é preparo para agregação futura, ainda não pedida.
+    // O extrato opera por cartão; filtros antigos com vários cartões valem só pelo primeiro.
     const selectedCardId = selectedCardIds[0] ?? "";
 
     const setFilter = <K extends keyof StatementFilterState>(key: K, value: StatementFilterState[K]) => {
@@ -323,15 +303,10 @@ export function StatementPage() {
                                     onPayInvoice={handlePayInvoice}
                                     onInvoiceStateAdjustment={handleInvoiceStateAdjustment}
                                 />
-                                <button
-                                    type="button"
-                                    onClick={handleCreateCardSpendingFromStatement}
-                                    disabled={cardById.size < 1}
-                                    className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-emerald-100 transition-all hover:border-emerald-300/45 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
+                                <Button variant="primary" className="mt-2 w-full cursor-pointer text-xs! uppercase tracking-[0.05em]" type="button" onClick={handleCreateCardSpendingFromStatement} disabled={cardById.size < 1}>
                                     <Plus size={14} />
                                     Adicionar gasto
-                                </button>
+                                </Button>
                             </>
                         }
                     />

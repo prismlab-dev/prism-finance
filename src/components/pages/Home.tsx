@@ -3,6 +3,7 @@ import { RecentTransactionsPanel } from "./home/RecentTransactionsPanel";
 import { SpendingBillsAlertCard } from "./home/SpendingBillsAlertCard";
 import { UpcomingPanel } from "./home/UpcomingPanel";
 import { CreditCardInvoicesCard } from "./home/CreditCardInvoicesCard";
+import { GoalsHomeCard } from "./home/GoalsHomeCard";
 import { useFinanceTransactions } from "../../context/FinanceContext";
 import { Suspense, lazy, type ReactNode } from "react";
 import { ChartSkeleton } from "../loading/CompactSkeletons";
@@ -25,6 +26,7 @@ export function HomePage() {
         ),
         invoices: <CreditCardInvoicesCard />,
         wealth: <WealthCard />,
+        goals: <GoalsHomeCard />,
         alerts: <SpendingBillsAlertCard transactions={transactions} />,
         balance: (
             <Suspense fallback={<ChartSkeleton />}>

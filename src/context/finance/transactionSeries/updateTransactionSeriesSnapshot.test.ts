@@ -185,6 +185,26 @@ function metadataDraft(snapshot: FinanceSnapshot, transactionId: string, descrip
 }
 
 describe("updateTransactionSeriesSnapshot", () => {
+    it("editar a serie limpa marcacoes antigas de meta das linhas editadas", () => {
+        const base = standardSeries();
+        const before: FinanceSnapshot = {
+            ...base,
+            wishItems: [{ id: "goal-1", status: "active" } as FinanceSnapshot["wishItems"][number]],
+            transactions: base.transactions.map((transaction) => ({ ...transaction, goalId: "goal-1" })),
+        };
+        const result = updateTransactionSeriesSnapshot({
+            snapshot: before,
+            transactionId: "tx-august",
+            draft: { ...metadataDraft(before, "tx-august", "ChatGPT Plus"), inWallet: secondWallet.id },
+            scope: "all",
+            now: "2026-08-06T12:00:00.000Z",
+        });
+        const goalById = new Map(result.snapshot.transactions.map((transaction) => [transaction.id, transaction.goalId ?? null]));
+        expect(goalById.get("tx-august")).toBeNull();
+        expect(goalById.get("tx-september")).toBeNull();
+        expect(goalById.get("tx-june")).toBe("goal-1");
+    });
+
     it("Caso A: edita metadados de toda a serie sem trocar IDs, pagamentos ou saldo", () => {
         const before = standardSeries();
         const beforeIds = before.transactions.map((transaction) => transaction.id);

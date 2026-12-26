@@ -1,8 +1,11 @@
+import { countedValue } from "../../../../context/finance/teamExpense";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useFinanceCategories, useFinanceTransactions } from "../../../../context/FinanceContext";
 import { transactionSettlementDate } from "../../../../lib/transactionSettlementDate";
 import { getCategoryIconComponent } from "../../../../lib/categoryIcons";
+import { getTransactionCategoryDisplayLabel } from "../../../../lib/transactionCategory";
+import { EmptyState } from "../../../ui/EmptyState";
 
 interface CategoryChartItem {
     key: string;
@@ -18,6 +21,10 @@ interface CategoryGroup extends CategoryChartItem {
 }
 
 const FALLBACK_COLOR = "#6B7280";
+
+function directSpendingKey(parentKey: string) {
+    return `${parentKey}:direct`;
+}
 
 function addTo(map: Map<string, CategoryChartItem>, item: CategoryChartItem) {
     const current = map.get(item.key);
@@ -51,7 +58,7 @@ export function GastosPorCategoria() {
         const childrenByParent = new Map<string, Map<string, CategoryChartItem>>();
 
         transactions.forEach((transaction) => {
-            if (transaction.type !== "spending" || transaction.paymentMethod === "credit_card" || transaction.status !== "paid") return;
+            if (transaction.type !== "spending" || transaction.paymentMethod === "credit_card" || transaction.status !== "paid" || transaction.ownValue === 0) return;
             const transactionDate = transactionSettlementDate(transaction);
             if (!transactionDate || transactionDate.getMonth() !== currentMonth || transactionDate.getFullYear() !== currentYear) return;
 
@@ -64,19 +71,19 @@ export function GastosPorCategoria() {
             const icon = parent?.icon ?? transaction.category.icon;
             const type = parent?.type ?? transaction.category.type;
 
-            addTo(parents, { key: parentKey, label: parentLabel, value: transaction.value, color: parentColor, icon, type });
+            addTo(parents, { key: parentKey, label: parentLabel, value: countedValue(transaction), color: parentColor, icon, type });
 
             const isSub = Boolean(parentCategory) || Boolean(!resolved && transaction.category.parentLabel);
             const child: CategoryChartItem = isSub
                 ? {
                       key: resolved ? `id:${resolved.id}` : `fallback:${transaction.category.label}`,
-                      label: resolved?.name ?? transaction.category.label,
-                      value: transaction.value,
+                      label: resolved?.name ?? getTransactionCategoryDisplayLabel(transaction.category),
+                      value: countedValue(transaction),
                       color: resolved?.color ?? transaction.category.color ?? parentColor,
                       icon: resolved?.icon ?? transaction.category.icon,
                       type,
                   }
-                : { key: `${parentKey}:direct`, label: "Sem subcategoria", value: transaction.value, color: parentColor, icon, type };
+                : { key: directSpendingKey(parentKey), label: "Sem subcategoria", value: countedValue(transaction), color: parentColor, icon, type };
 
             const children = childrenByParent.get(parentKey) ?? new Map<string, CategoryChartItem>();
             addTo(children, child);
@@ -100,7 +107,7 @@ export function GastosPorCategoria() {
         });
 
     const share = (value: number) => (totalGastos > 0 ? (value / totalGastos) * 100 : 0);
-    const hasSubcategories = (group: CategoryGroup) => group.children.length > 1 || group.children[0]?.label !== "Sem subcategoria";
+    const hasSubcategories = (group: CategoryGroup) => group.children.some((child) => child.key !== directSpendingKey(group.key));
 
     const toggle = (key: string) =>
         setExpanded((current) => {
@@ -131,7 +138,7 @@ export function GastosPorCategoria() {
             </div>
 
             {groups.length === 0 ? (
-                <p className="mt-5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-6 text-center text-sm text-neutral-400">Nenhuma despesa paga neste mês</p>
+                <EmptyState variant="soft" size="md" className="mt-5">Nenhuma despesa paga neste mês</EmptyState>
             ) : (
                 <>
                     <div className="mt-4 flex h-3 gap-[3px]" role="img" aria-label="Distribuição dos gastos por categoria">

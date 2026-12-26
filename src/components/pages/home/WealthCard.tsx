@@ -4,7 +4,8 @@ import { normalizeWalletColor } from "../../../lib/walletVisual";
 import { WalletAvatar } from "../../common/WalletAvatar";
 import { formatCurrencyBRL } from "../../transactions/transactionView";
 
-export function WealthCard() {
+// hideAmounts: set by the mobile shell (eye button); desktop never passes it.
+export function WealthCard({ hideAmounts = false }: { hideAmounts?: boolean }) {
     const allWallets = useFinanceWallets();
     const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -28,7 +29,7 @@ export function WealthCard() {
                     </p>
                 </div>
                 <p className={`text-2xl font-semibold leading-none tabular-nums ${total < 0 ? "text-rose-300" : "text-white"}`}>
-                    {total < 0 && "− "}R$ {formatCurrencyBRL(Math.abs(total))}
+                    {hideAmounts ? "R$ ••••" : `${total < 0 ? "− " : ""}R$ ${formatCurrencyBRL(Math.abs(total))}`}
                 </p>
             </div>
 
@@ -65,7 +66,7 @@ export function WealthCard() {
                             <span className="min-w-0 flex-1 truncate text-sm text-neutral-200">{wallet.name}</span>
                             {share > 0 && <span className="shrink-0 text-xs tabular-nums text-neutral-500">{share.toFixed(0)}%</span>}
                             <span className={`shrink-0 text-right text-sm font-medium tabular-nums ${wallet.balance < 0 ? "text-rose-300" : "text-white"}`}>
-                                {wallet.balance < 0 && "− "}R$ {formatCurrencyBRL(Math.abs(wallet.balance))}
+                                {hideAmounts ? "R$ ••••" : `${wallet.balance < 0 ? "− " : ""}R$ ${formatCurrencyBRL(Math.abs(wallet.balance))}`}
                             </span>
                         </li>
                     );

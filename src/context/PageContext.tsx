@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { parseDateOnlyToLocalDate } from "../lib/localDate";
 
 export type AppPage =
     | "home"
@@ -18,7 +19,11 @@ export type AppPage =
     | "transactions"
     | "transfer"
     | "registry"
-    | "wishlist";
+    | "goals"
+    | "team"
+    | "teamTransactions"
+    | "teamBudgets"
+    | "teamMembers";
 export type TransactionsIntentTab = "income" | "spending" | "transfer";
 export type PageNavigationIntent =
     | {
@@ -63,8 +68,40 @@ const PAGE_PATHS: Record<AppPage, string> = {
     statement: "/statement",
     transactions: "/transactions",
     registry: "/registry",
-    wishlist: "/wishlist",
+    goals: "/metas",
+    team: "/equipe",
+    teamTransactions: "/equipe/transacoes",
+    teamBudgets: "/equipe/orcamentos",
+    teamMembers: "/equipe/membros",
 };
+
+const TRANSACTION_LINK_PARAM = "transacao";
+const MONTH_LINK_PARAM = "mes";
+
+/** Link que abre a transação; só funciona para quem tem a transação (ou a equipe) carregada. */
+export function buildTransactionLink(transaction: { id: string; date: string; type: TransactionsIntentTab }, team = false): string {
+    const path = team ? PAGE_PATHS.teamTransactions : getPathForPage("transactions", { page: "transactions", tab: transaction.type });
+    const params = new URLSearchParams({ [TRANSACTION_LINK_PARAM]: transaction.id, [MONTH_LINK_PARAM]: transaction.date.slice(0, 7) });
+    return `${window.location.origin}${path}?${params}`;
+}
+
+/** Lê o id da transação de um link compartilhado. */
+export function readTransactionLinkParams(search: string): { transactionId: string; selectedMonth: string | undefined } | null {
+    const params = new URLSearchParams(search);
+    const transactionId = params.get(TRANSACTION_LINK_PARAM);
+    if (!transactionId) return null;
+
+    const month = params.get(MONTH_LINK_PARAM)?.trim();
+    const selectedMonth = month && parseDateOnlyToLocalDate(`${month}-01`) ? month : undefined;
+    return { transactionId, selectedMonth };
+}
+
+function readTransactionLink(pathname: string, search: string): PageNavigationIntent | null {
+    const link = readTransactionLinkParams(search);
+    const page = getPageFromPathname(pathname);
+    if (!link || (page !== "spending" && page !== "income" && page !== "transfer")) return null;
+    return { page: "transactions", tab: page, selectedMonth: link.selectedMonth, targetTransactionId: link.transactionId };
+}
 
 function normalizePathname(pathname: string) {
     const normalized = pathname.toLowerCase().replace(/\/+$/, "");
@@ -102,7 +139,11 @@ export function getPageFromPathname(pathname: string): AppPage {
     if (path === "/reports" || path === "/relatorios") return "reports";
     if (path === "/budgets" || path === "/orcamentos" || path.startsWith("/budgets/") || path.startsWith("/orcamentos/")) return "budgets";
     if (path === "/statement" || path === "/fatura") return "statement";
-    if (path === "/wishlist") return "wishlist";
+    if (path === "/metas" || path === "/goals" || path.startsWith("/metas/") || path.startsWith("/goals/") || path === "/wishlist" || path === "/lista-de-desejos") return "goals";
+    if (path === "/equipe" || path === "/team") return "team";
+    if (path === "/equipe/transacoes" || path === "/team/transactions") return "teamTransactions";
+    if (path === "/equipe/orcamentos" || path === "/team/budgets") return "teamBudgets";
+    if (path === "/equipe/membros" || path === "/team/members") return "teamMembers";
     if (path === "/settings" || path === "/configuracoes") return "settings";
 
     return "home";
@@ -129,10 +170,14 @@ export function PageProvider({ children }: { children: ReactNode }) {
     );
 
     const consumePendingNavigation = useCallback(() => {
-        const pendingNavigation = pendingNavigationRef.current;
+        const pendingNavigation = pendingNavigationRef.current ?? readTransactionLink(location.pathname, location.search);
         pendingNavigationRef.current = null;
+        if (new URLSearchParams(location.search).has(TRANSACTION_LINK_PARAM)) {
+            // Consome o link compartilhado uma vez; recarregar a página não reabre a transação.
+            navigate(location.pathname, { replace: true });
+        }
         return pendingNavigation;
-    }, []);
+    }, [location.pathname, location.search, navigate]);
 
     const value = useMemo<PageContextType>(
         () => ({

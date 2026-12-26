@@ -4,6 +4,7 @@ import {
     type PlanningState,
     type ReportPeriod,
 } from "../context/finance/financeCore";
+import { isRecord } from "./primitives";
 
 export const PLANNING_LOCAL_PREFERENCES_SECTION = "planning";
 
@@ -13,6 +14,9 @@ export type PlanningLocalPreferences = Pick<
     | "disabledIncomeIds"
     | "disabledSimulatedExpenseIds"
     | "disabledSimulatedIncomeIds"
+    | "ignoredPlanningTables"
+    | "toggledGoalProjectionIds"
+    | "simulatedBudgetMonths"
     | "invoiceMonthOverrides"
     | "timelineSelectedWalletIds"
     | "timelineSelectedCreditCardIds"
@@ -24,11 +28,7 @@ export type PlanningLocalPreferences = Pick<
     | "reportsPeriod"
 >;
 
-export type SyncedPlanningPayload = Pick<PlanningState, "simulatedExpenses" | "simulatedIncomes" | "wishlistSelections" | "revenueOverrides" | "budgets">;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+export type SyncedPlanningPayload = Pick<PlanningState, "simulatedExpenses" | "simulatedIncomes" | "revenueOverrides" | "budgets">;
 
 function asStringArray(value: unknown, fallback: string[]): string[] {
     if (!Array.isArray(value)) {
@@ -75,6 +75,9 @@ export function normalizePlanningLocalPreferences(value: unknown): PlanningLocal
         disabledIncomeIds: asStringArray(value.disabledIncomeIds, fallback.disabledIncomeIds),
         disabledSimulatedExpenseIds: asStringArray(value.disabledSimulatedExpenseIds, fallback.disabledSimulatedExpenseIds),
         disabledSimulatedIncomeIds: asStringArray(value.disabledSimulatedIncomeIds, fallback.disabledSimulatedIncomeIds),
+        ignoredPlanningTables: asStringArray(value.ignoredPlanningTables, fallback.ignoredPlanningTables),
+        toggledGoalProjectionIds: asStringArray(value.toggledGoalProjectionIds, fallback.toggledGoalProjectionIds),
+        simulatedBudgetMonths: asStringArray(value.simulatedBudgetMonths, fallback.simulatedBudgetMonths),
         invoiceMonthOverrides: normalizeInvoiceMonthOverrides(value.invoiceMonthOverrides),
         timelineSelectedWalletIds: asStringArray(value.timelineSelectedWalletIds, fallback.timelineSelectedWalletIds),
         timelineSelectedCreditCardIds: asStringArray(value.timelineSelectedCreditCardIds, fallback.timelineSelectedCreditCardIds),
@@ -93,6 +96,9 @@ export function extractPlanningLocalPreferences(planning: PlanningState): Planni
         disabledIncomeIds: planning.disabledIncomeIds ?? [],
         disabledSimulatedExpenseIds: planning.disabledSimulatedExpenseIds ?? [],
         disabledSimulatedIncomeIds: planning.disabledSimulatedIncomeIds ?? [],
+        ignoredPlanningTables: planning.ignoredPlanningTables ?? [],
+        toggledGoalProjectionIds: planning.toggledGoalProjectionIds ?? [],
+        simulatedBudgetMonths: planning.simulatedBudgetMonths ?? [],
         invoiceMonthOverrides: planning.invoiceMonthOverrides ?? {},
         timelineSelectedWalletIds: planning.timelineSelectedWalletIds ?? [],
         timelineSelectedCreditCardIds: planning.timelineSelectedCreditCardIds ?? [],
@@ -116,7 +122,6 @@ export function toSyncedPlanningPayload(planning: PlanningState): SyncedPlanning
     return {
         simulatedExpenses: planning.simulatedExpenses,
         simulatedIncomes: planning.simulatedIncomes,
-        wishlistSelections: planning.wishlistSelections,
         revenueOverrides: planning.revenueOverrides,
         budgets: planning.budgets ?? [],
     };

@@ -32,6 +32,6 @@ export function buildCreatedOccurrences(params: {
         occurrenceNumber: group.transactionMode === "recurring" ? 1 : null,
         commitment: item.status === "paid" ? "posted" : group.creditCardId ? draft.commitment ?? (group.transactionMode === "recurring" && item.scheduledDate > today ? "forecast" : "posted") : "posted",
         paidAt: item.status === "paid" ? resolveLedgerEntryDateIso(item.scheduledDate, now) : null,
-        invoiceId: creationInvoiceId(snapshot, group, draft, item.scheduledDate, index), notes: draft.notes || null, createdAt: now,
+        invoiceId: creationInvoiceId(snapshot, group, draft, item.scheduledDate, index), notes: draft.notes || null, goalId: draft.goalId ?? null, createdAt: now,
     }));
 }

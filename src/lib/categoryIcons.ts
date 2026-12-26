@@ -1,7 +1,8 @@
-import type { ComponentType } from "react";
+import { createElement, type ComponentType } from "react";
 import * as LucideIcons from "lucide-react";
 import type { LucideProps } from "lucide-react";
 import { Circle } from "lucide-react";
+import { D2Icon, parseD2Name } from "./d2Icons";
 
 type CategoryIconKind = "expense" | "income" | null | undefined;
 
@@ -72,8 +73,16 @@ const INCOME_ICON_NAME = resolveFirstAvailable(["badge-dollar-sign", "coins", "t
 export const CATEGORY_ICON_NAMES = Object.keys(CATEGORY_ICON_COMPONENTS).sort((a, b) => a.localeCompare(b));
 
 export function hasCategoryIconName(iconName: string): boolean {
-    return Boolean(CATEGORY_ICON_COMPONENTS[normalizeRawIconName(iconName)]);
+    const normalized = normalizeRawIconName(iconName);
+    return Boolean(CATEGORY_ICON_COMPONENTS[normalized] || parseD2Name(normalized));
 }
+
+/** Chave no registro a partir do nome canônico do Lucide ("arrow-down-0-1" → "arrow-down01"). */
+export function lucideRegistryName(canonicalName: string): string {
+    return toKebabCase(canonicalName.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(""));
+}
+
+const D2_COMPONENTS: Record<string, ComponentType<LucideProps>> = {};
 
 export function getDefaultCategoryIconName(type: CategoryIconKind): string {
     if (type === "income") {
@@ -88,7 +97,7 @@ export function getDefaultCategoryIconName(type: CategoryIconKind): string {
 export function normalizeCategoryIconName(iconName: string | null | undefined, type: CategoryIconKind): string {
     if (typeof iconName === "string") {
         const normalized = normalizeRawIconName(iconName);
-        if (CATEGORY_ICON_COMPONENTS[normalized]) {
+        if (CATEGORY_ICON_COMPONENTS[normalized] || parseD2Name(normalized)) {
             return normalized;
         }
     }
@@ -97,5 +106,9 @@ export function normalizeCategoryIconName(iconName: string | null | undefined, t
 
 export function getCategoryIconComponent(iconName: string | null | undefined, type?: CategoryIconKind): ComponentType<LucideProps> {
     const normalized = normalizeCategoryIconName(iconName, type);
+    if (parseD2Name(normalized)) {
+        // Um componente por nome: identidade estável entre renders.
+        return (D2_COMPONENTS[normalized] ??= (props) => createElement(D2Icon, { ...props, name: normalized }));
+    }
     return CATEGORY_ICON_COMPONENTS[normalized] ?? CATEGORY_ICON_COMPONENTS[DEFAULT_ICON_NAME] ?? Circle;
 }
