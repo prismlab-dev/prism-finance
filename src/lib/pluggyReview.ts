@@ -1,4 +1,5 @@
-import type { Category, Transaction } from "../context/FinanceContext";
+import type { Category, CreditCard, CreditCardInvoice, Transaction } from "../context/FinanceContext";
+import { resolveCreditCardInvoiceCycle } from "../context/finance/invoiceCycles";
 
 export interface BankRow {
     date: string;
@@ -129,4 +130,10 @@ export function findExistingOnCard(rows: (BankRow & { index: number })[], transa
     }
 
     return matches;
+}
+
+/** Fatura com pagamento é só consulta: compra que cairia nela não pode entrar. */
+export function isInPaidInvoice(date: string, card: CreditCard, invoices: CreditCardInvoice[]): boolean {
+    const { cycleKey } = resolveCreditCardInvoiceCycle(date, card.closingDay, card.dueDay);
+    return invoices.some((invoice) => invoice.creditCardId === card.id && invoice.cycleKey === cycleKey && invoice.paidAmount > 0);
 }

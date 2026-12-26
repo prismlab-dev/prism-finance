@@ -116,6 +116,7 @@ const migrationNames = [
     "061_statement_import_category.sql",
     "059_sync_error_reports.sql",
     "060_team_repayment.sql",
+    "062_restore_commitment_defaults.sql",
 ];
 
 let legacyRecurrences;
